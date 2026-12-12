@@ -68,13 +68,14 @@ export function jsonPathRows(obj, path) {
  * A raw value as the field's type. Numbers in text are read the locale's way ("12,5" and "1.234,56" in de-DE, "1,234.5"
  * and "(1,234)" in en-US); dates without a zone are the wall clock of the report's zone. A value that does not read
  * is null, and opt.bad hears of it (the data set warns once).
- * @param {any} v @param {string} type @param {{ locale?: string, timeZone?: string, bad?: (v: any) => void, empty?: () => void }} [opt]
+ * @param {any} v @param {string} type @param {{ locale?: string, timeZone?: string, csv?: boolean, bad?: (v: any) => void, empty?: () => void }} [opt]
  */
 export function coerce(v, type, opt) {
   if (v == null || v === '') { if (type === 'number' || type === 'date') opt?.empty?.(); return v === '' && type === 'string' ? '' : null; }
   switch (type) {
     case 'number': {
-      const n = typeof v === 'number' ? v : typeof v === 'boolean' ? (v ? 1 : 0) : parseNumber(String(v), opt?.locale);
+      // a number column detected in a CSV holds plain numbers only: "12A" is not 12 there (parseNumber drops a trailing currency code)
+      const n = typeof v === 'number' ? v : typeof v === 'boolean' ? (v ? 1 : 0) : opt?.csv && !csvNumber(String(v), opt.locale) ? NaN : parseNumber(String(v), opt?.locale);
       if (Number.isNaN(n)) { opt?.bad?.(v); return null; }
       return n;
     }
@@ -118,9 +119,14 @@ export function badValues(dsName, warn) {
  * Guess field names and types from sample rows. A string that looks like an ISO date (2024-01-31, 2024-01-31T10:00Z)
  * becomes a date field; dates: false (a data set's detectDates: false) keeps it text. To keep one field as text,
  * declare the data set's fields with that one as type "string".
- * @param {any[]} rows @param {{ dates?: boolean }} [opt]
+ * numbers: true is for a CSV source, where every value is text: a column whose values are all plain numbers (in the
+ * locale's writing) is a number field, and an empty value says nothing about the type. Without it Max of 9, 10 and 100
+ * was 9, a sort went 10, 100, 9 and a + b joined the digits.
+ * ponytail: the first 50 rows decide, as for dates; a later value that is not a plain number is blank, with the data
+ * set's warning (coerce's csv option). Declare the field as "string" for such a column.
+ * @param {any[]} rows @param {{ dates?: boolean, numbers?: boolean, locale?: string }} [opt]
  */
-export function detectFields(rows, { dates = true } = {}) {
+export function detectFields(rows, { dates = true, numbers = false, locale } = {}) {
   const out = new Map();
   for (const r of rows.slice(0, 50)) {
     if (!r || typeof r !== 'object') continue;
@@ -128,15 +134,29 @@ export function detectFields(rows, { dates = true } = {}) {
       // an array of plain values is a list field (an array of objects is rows: a nested data set)
       const list = Array.isArray(v) && v.every(x => x == null || typeof x !== 'object');
       if (v != null && typeof v === 'object' && !(v instanceof Date) && !list) continue;
-      const t = list ? 'list' : guessType(v, dates);
+      const t = list ? 'list' : guessType(v, { dates, numbers, locale });
       if (!out.has(k) || out.get(k) === 'null') out.set(k, t);
       else if (out.get(k) !== t && t !== 'null') out.set(k, 'string');
     }
   }
   return [...out].map(([name, type]) => ({ name, type: type === 'null' ? 'string' : type }));
 }
-function guessType(v, dates = true) {
+/**
+ * CSV text that is a number written plainly: digits, the locale's separators and a leading minus. Text that a number
+ * would lose stays text: leading zeros ("007"), a plus sign ("+61400123456"), an exponent ("1E5"), more than 15 digits.
+ */
+function csvNumber(v, locale) {
+  const s = v.trim();
+  if (!/^-?\d[\d.,' \u00a0\u202f\u2019]*$/.test(s) || /^-?0\d/.test(s) || s.replace(/\D/g, '').length > 15) return false;
+  return Number.isFinite(parseNumber(s, locale));
+}
+/** @param {any} v @param {{ dates?: boolean, numbers?: boolean, locale?: string }} [opt] as detectFields */
+function guessType(v, { dates = true, numbers = false, locale } = {}) {
   if (v == null) return 'null';
+  if (numbers && typeof v === 'string') { // a CSV value: empty says nothing about the column's type
+    if (v.trim() === '') return 'null';
+    if (csvNumber(v, locale)) return 'number';
+  }
   if (typeof v === 'number') return 'number';
   if (typeof v === 'boolean') return 'boolean';
   if (v instanceof Date) return 'date';
@@ -279,6 +299,8 @@ export async function loadSources(def, opt) {
   return out;
 }
 
+/** Is the data set's source a CSV one? Its values are all text, so detectFields reads its numbers from text. */
+export const isCsv = (def, ds) => (def?.dataSources || []).some(x => x.name === ds?.source && x.type === 'csv') && !ds?.relation;
 /** Source types whose data is fetched (an xml or csv source with inline data is not). */
 export const FETCHED_TYPES = ['rest', 'csv', 'graphql', 'xml', 'soap', 'odata'];
 
@@ -556,13 +578,14 @@ export function buildDataSets(def, sources, baseCtx) {
         }
       }
     }
-    const fields = ds.fields && ds.fields.length ? ds.fields : detectFields(list, { dates: ds.detectDates !== false });
+    const csv = !ds.fields?.length && isCsv(def, ds); // types read from CSV text
+    const fields = ds.fields && ds.fields.length ? ds.fields : detectFields(list, { dates: ds.detectDates !== false, numbers: csv, locale: ds.locale || baseCtx.locale });
     const plain = fields.filter(fd => !fd.expr);
     const calc = fields.filter(fd => fd.expr);
     const keepRaw = raws.has(ds.name);
     // values that do not read as their field's type: one warning per field, with the first one
     const watch = badValues(ds.name, baseCtx.warn || (() => {}));
-    const opts = new Map(fields.map(fd => [fd, watch.opt(fd, { locale: ds.locale || baseCtx.locale, timeZone: baseCtx.timeZone })]));
+    const opts = new Map(fields.map(fd => [fd, watch.opt(fd, { locale: ds.locale || baseCtx.locale, timeZone: baseCtx.timeZone, csv })]));
     let rows = list.map((r, i) => {
       watch.at(i + 1);
       const o = {};

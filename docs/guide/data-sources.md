@@ -46,5 +46,6 @@ Pushed data (render and batch items) needs a designer or a service key (`docs/AP
 - Released SQL drivers: SQLite and MySQL. Not released: PostgreSQL and SQL Server (live-tested), Oracle (experimental: LOB columns refused, some live tests skipped), BigQuery (tested against an emulator), Snowflake (built, not live-tested). See `docs/DATA-SQL.md`, Release status.
 - Data URLs are fixed by default in production (`PW_FIXED_FETCH_HOSTS`): write the host out, and let parameters fill only the path and query.
 - A REST source may only GET from this server (or a public host through `useProxy`).
+- CSV: every value arrives as text. When the data set declares no fields, a column whose first 50 values are all plain numbers (in the report locale's writing) is a number field, and an ISO date column is a date field. Values a number would lose stay text: `007`, `+61400123456`, `1E5`, more than 15 digits. To keep a column as text, declare the data set's fields with that one as `string`.
 - XML is read without DTDs. SOAP sends `{Parameters.x}` XML-escaped.
 - Details: [docs/DATA-SQL.md](../DATA-SQL.md), [docs/CONFIG.md](../CONFIG.md).

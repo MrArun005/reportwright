@@ -13,7 +13,11 @@ function nf(locale, opts) {
   const key = locale + JSON.stringify(opts);
   let f = nfCache.get(key);
   // Latin digits, as .NET (and so SSRS) formats in every culture: ar-SA -5 is "-5", not "٥" with its minus lost (N5)
-  if (!f) { f = new Intl.NumberFormat(locale, { numberingSystem: 'latn', ...opts }); if (nfCache.size >= 500) nfCache.clear(); nfCache.set(key, f); } // bounded: a server renders many reports
+  if (!f) {
+    f = new Intl.NumberFormat(locale, { numberingSystem: 'latn', ...opts });
+    if (nfCache.size >= 500) nfCache.clear();
+    nfCache.set(key, f);
+  } // bounded: a server renders many reports
   return f;
 }
 
@@ -33,7 +37,20 @@ function offsetAt(t, tz) {
   let z = zoneFmt.get(tz);
   if (!z) {
     let f = null;
-    try { f = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }); } catch { /* unknown zone: the host's */ }
+    try {
+      f = new Intl.DateTimeFormat('en-US', {
+        timeZone: tz,
+        hourCycle: 'h23',
+        year: 'numeric',
+        month: 'numeric',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: 'numeric',
+        second: 'numeric',
+      });
+    } catch {
+      /* unknown zone: the host's */
+    }
     z = { f, cache: new Map() };
     if (zoneFmt.size >= 100) zoneFmt.clear();
     zoneFmt.set(tz, z);
@@ -52,9 +69,19 @@ function offsetAt(t, tz) {
   return o;
 }
 /** True for a time zone Intl knows ("UTC", "Europe/Berlin"); the host's zone is used for any other. */
-export const validTimeZone = (tz) => { try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); return true; } catch { return false; } };
+export const validTimeZone = (tz) => {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+};
 /** An instant → its wall clock in the zone, as a UTC timestamp (getUTC* parts are the zone's parts). */
-export const toWall = (d, tz) => { const t = d instanceof Date ? d.getTime() : d; return t + offsetAt(t, tz) * 60000; };
+export const toWall = (d, tz) => {
+  const t = d instanceof Date ? d.getTime() : d;
+  return t + offsetAt(t, tz) * 60000;
+};
 /** A wall clock in the zone (as a UTC timestamp) → the instant; a time skipped by DST moves forward as Date does. */
 export function fromWall(w, tz) {
   const a = w - offsetAt(w, tz) * 60000;
@@ -87,9 +114,14 @@ export function dateOrder(locale) {
   let o = orderCache.get(l);
   if (!o) {
     try {
-      o = new Intl.DateTimeFormat(l, { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'UTC' }).formatToParts(new Date(Date.UTC(2026, 2, 5)))
-        .filter(p => p.type === 'year' || p.type === 'month' || p.type === 'day').map(p => p.type[0]).join('');
-    } catch { o = 'mdy'; }
+      o = new Intl.DateTimeFormat(l, { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'UTC' })
+        .formatToParts(new Date(Date.UTC(2026, 2, 5)))
+        .filter((p) => p.type === 'year' || p.type === 'month' || p.type === 'day')
+        .map((p) => p.type[0])
+        .join('');
+    } catch {
+      o = 'mdy';
+    }
     if (!/^(mdy|dmy|ymd)$/.test(o)) o = 'mdy';
     if (orderCache.size >= 200) orderCache.clear();
     orderCache.set(l, o);
@@ -97,7 +129,8 @@ export function dateOrder(locale) {
   return o;
 }
 const year2 = (y) => (y < 100 ? y + (y < 30 ? 2000 : 1900) : y); // VB: 00–29 → 2000s, 30–99 → 1900s
-const validParts = (y, mo, d, h = 0, mi = 0, s = 0) => mo >= 1 && mo <= 12 && d >= 1 && d <= new Date(Date.UTC(y, mo, 0)).getUTCDate() && h <= 23 && mi <= 59 && s <= 59;
+const validParts = (y, mo, d, h = 0, mi = 0, s = 0) =>
+  mo >= 1 && mo <= 12 && d >= 1 && d <= new Date(Date.UTC(y, mo, 0)).getUTCDate() && h <= 23 && mi <= 59 && s <= 59;
 /**
  * Read a value as a Date, or null. A date without a zone ("2026-03-01", "05/03/2026 14:30") is that wall clock in the
  * report's zone; one with a zone ("…T02:00:00Z") is that instant.
@@ -106,27 +139,41 @@ const validParts = (y, mo, d, h = 0, mi = 0, s = 0) => mo >= 1 && mo <= 12 && d 
 export function toDate(v, opt) {
   if (v == null || v === '') return null;
   if (v instanceof Date) return Number.isNaN(v.getTime()) ? null : v;
-  if (typeof v === 'number') { const d = new Date(v); return Number.isNaN(d.getTime()) ? null : d; }
+  if (typeof v === 'number') {
+    const d = new Date(v);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
   const s = String(v).trim();
   const tz = opt?.timeZone;
   let m = ISO.exec(s);
   if (m) {
-    const [y, mo, d, h = 0, mi = 0, sec = 0] = [m[1], m[2], m[3], m[4], m[5], m[6]].map(x => (x == null ? undefined : Number(x)));
+    const [y, mo, d, h = 0, mi = 0, sec = 0] = [m[1], m[2], m[3], m[4], m[5], m[6]].map((x) =>
+      x == null ? undefined : Number(x),
+    );
     if (!validParts(y, mo, d, h, mi, sec)) return null;
     const ms = m[7] ? Math.round(Number(`0.${m[7]}`) * 1000) : 0;
     if (!m[8]) return zoneDate(y, mo - 1, d, tz, h, mi, sec, ms);
-    const off = m[8].toUpperCase() === 'Z' ? 0 : (m[8][0] === '-' ? -1 : 1) * (Number(m[8].slice(1, 3)) * 60 + Number(m[8].slice(-2)));
+    const off =
+      m[8].toUpperCase() === 'Z'
+        ? 0
+        : (m[8][0] === '-' ? -1 : 1) * (Number(m[8].slice(1, 3)) * 60 + Number(m[8].slice(-2)));
     return new Date(Date.UTC(y, mo - 1, d, h, mi, sec, ms) - off * 60000);
   }
   m = NUMERIC.exec(s);
   if (m) {
-    const a = Number(m[1]), b = Number(m[3]), c = Number(m[4]);
+    const a = Number(m[1]),
+      b = Number(m[3]),
+      c = Number(m[4]);
     const ord = m[1].length === 4 ? 'ymd' : dateOrder(opt?.locale);
     let [y, mo, d] = ord === 'ymd' ? [a, b, c] : ord === 'dmy' ? [c, b, a] : [c, a, b];
     y = year2(y);
     let h = m[5] ? Number(m[5]) : 0;
-    const mi = m[6] ? Number(m[6]) : 0, sec = m[7] ? Number(m[7]) : 0;
-    if (m[8]) { if (h < 1 || h > 12) return null; h = (h % 12) + (/p/i.test(m[8]) ? 12 : 0); }
+    const mi = m[6] ? Number(m[6]) : 0,
+      sec = m[7] ? Number(m[7]) : 0;
+    if (m[8]) {
+      if (h < 1 || h > 12) return null;
+      h = (h % 12) + (/p/i.test(m[8]) ? 12 : 0);
+    }
     if (!validParts(y, mo, d, h, mi, sec)) return null;
     return zoneDate(y, mo - 1, d, tz, h, mi, sec);
   }
@@ -135,7 +182,18 @@ export function toDate(v, opt) {
   const d = new Date(s);
   if (Number.isNaN(d.getTime())) return null;
   // the JS parser reads a text without a zone on the host clock: move it to the report's
-  return /(Z|GMT|UTC|[+-]\d{2}:?\d{2})\s*$/i.test(s) || !tz ? d : zoneDate(d.getFullYear(), d.getMonth(), d.getDate(), tz, d.getHours(), d.getMinutes(), d.getSeconds(), d.getMilliseconds());
+  return /(Z|GMT|UTC|[+-]\d{2}:?\d{2})\s*$/i.test(s) || !tz
+    ? d
+    : zoneDate(
+        d.getFullYear(),
+        d.getMonth(),
+        d.getDate(),
+        tz,
+        d.getHours(),
+        d.getMinutes(),
+        d.getSeconds(),
+        d.getMilliseconds(),
+      );
 }
 
 /** A calendar date as "yyyy-MM-dd" in the zone (toISOString would give the UTC day). */
@@ -153,14 +211,23 @@ export function separators(locale) {
   const l = locale || 'en-US';
   let r = sepCache.get(l);
   if (!r) {
-    let dec = '.', grp = ',';
-    try { for (const p of new Intl.NumberFormat(l).formatToParts(12345.6)) { if (p.type === 'decimal') dec = p.value; else if (p.type === 'group') grp = p.value; } } catch { /* en-US */ }
+    let dec = '.',
+      grp = ',';
+    try {
+      for (const p of new Intl.NumberFormat(l).formatToParts(12345.6)) {
+        if (p.type === 'decimal') dec = p.value;
+        else if (p.type === 'group') grp = p.value;
+      }
+    } catch {
+      /* en-US */
+    }
     r = { dec, grp };
     if (sepCache.size >= 200) sepCache.clear();
     sepCache.set(l, r);
   }
   return r;
 }
+const MAX_WRITTEN_NUMBER = 100; // characters: the longest text parseNumber reads as a grouped or currency form
 /**
  * Text as a number the way the locale writes it: "1,234.5" (en-US), "1.234,56" / "12,5" (de-DE), with grouping
  * (also a space or a narrow no-break space), a currency symbol, a leading or trailing sign, accounting parentheses
@@ -170,26 +237,54 @@ export function separators(locale) {
 export function parseNumber(text, locale) {
   let s = String(text).trim();
   if (s === '') return NaN;
-  if (/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(s)) {
+  // one way to read each text (digits, then a point and digits): "\d+\.?\d*" tried every split of a long digit run
+  if (/^[+-]?(\d+(?:\.\d*)?|\.\d+)(e[+-]?\d+)?$/i.test(s)) {
     // plain digits: a comma-decimal locale reads "1.234" as 1234 only with grouping in threes, never "12.5"
     const { dec, grp } = separators(locale);
     if (dec === ',' && grp === '.' && /^[+-]?\d{1,3}(\.\d{3})+$/.test(s)) return Number(s.replace(/\./g, ''));
     return Number(s);
   }
+  // ponytail: the written forms below (grouping, currency, parentheses) are read with patterns that take quadratic time
+  // on long text, and one long value held a render; no number written that way is this long. Linear patterns if it is.
+  if (s.length > MAX_WRITTEN_NUMBER) return NaN;
   let neg = false;
-  if (/^\(.*\)$/.test(s)) { neg = true; s = s.slice(1, -1).trim(); }
+  if (/^\(.*\)$/.test(s)) {
+    neg = true;
+    s = s.slice(1, -1).trim();
+  }
   let pct = false;
-  if (s.endsWith('%')) { pct = true; s = s.slice(0, -1).trim(); }
-  s = s.replace(/^[\p{L}\p{Sc}]+\.?\s*|\s*[\p{L}\p{Sc}]+\.?$/gu, '').replace(/^[^\d.,+-]+|[^\d.,+-]+$/g, '').trim(); // currency symbols and codes ("$", "€", "Rs.", "USD")
-  if (/^[+-]/.test(s)) { neg = neg !== (s[0] === '-'); s = s.slice(1).trim(); } else if (/[+-]$/.test(s)) { neg = neg !== s.endsWith('-'); s = s.slice(0, -1).trim(); }
+  if (s.endsWith('%')) {
+    pct = true;
+    s = s.slice(0, -1).trim();
+  }
+  s = s
+    .replace(/^[\p{L}\p{Sc}]+\.?\s*|\s*[\p{L}\p{Sc}]+\.?$/gu, '')
+    .replace(/^[^\d.,+-]+|[^\d.,+-]+$/g, '')
+    .trim(); // currency symbols and codes ("$", "€", "Rs.", "USD")
+  if (/^[+-]/.test(s)) {
+    neg = neg !== (s[0] === '-');
+    s = s.slice(1).trim();
+  } else if (/[+-]$/.test(s)) {
+    neg = neg !== s.endsWith('-');
+    s = s.slice(0, -1).trim();
+  }
   s = s.replace(/^[^\d.,]+|[^\d.,]+$/g, '').trim(); // a symbol after the sign: "-$5", "- € 5" (N25)
   const { dec, grp } = separators(locale);
-  const g = grp === '\u00a0' || grp === '\u202f' || grp === ' ' ? '[ \u00a0\u202f]' : grp === '.' ? '\\.' : grp === "'" || grp === '\u2019' ? "['\u2019]" : grp;
+  const g =
+    grp === '\u00a0' || grp === '\u202f' || grp === ' '
+      ? '[ \u00a0\u202f]'
+      : grp === '.'
+        ? '\\.'
+        : grp === "'" || grp === '\u2019'
+          ? "['\u2019]"
+          : grp;
   const d = dec === '.' ? '\\.' : dec;
   // groups of three; the Indian shape (12,34,567: twos before the last three) only in -IN locales, so en-US "1,23" is
   // not 123 (N25)
   const india = /-IN$/i.test(locale || '');
-  const re = new RegExp(`^(\\d{1,3}(?:${g}\\d{3})+${india ? `|\\d{1,2}(?:${g}\\d{2})+${g}\\d{3}` : ''}|\\d+)(?:${d}(\\d+))?$`);
+  const re = new RegExp(
+    `^(\\d{1,3}(?:${g}\\d{3})+${india ? `|\\d{1,2}(?:${g}\\d{2})+${g}\\d{3}` : ''}|\\d+)(?:${d}(\\d+))?$`,
+  );
   const m = re.exec(s);
   if (!m) return NaN;
   // grouping: threes (and the Indian twos before the last three)
@@ -203,7 +298,10 @@ const shiftDecSafe = (x, e) => Number(`${x}e${e}`);
 
 const P10F = Array.from({ length: 23 }, (_, i) => 10 ** i);
 /** Shift a number's decimal point by e places through its decimal (exponent) form: no binary error (1.005 → 100.5). */
-export const shiftDec = (x, e) => { const [m, k = '0'] = String(x).split('e'); return Number(`${m}e${Number(k) + e}`); };
+export const shiftDec = (x, e) => {
+  const [m, k = '0'] = String(x).split('e');
+  return Number(`${m}e${Number(k) + e}`);
+};
 
 /**
  * Round half away from zero on the decimal value, like Intl, Excel and .NET format strings ("N2", "F0"): 1.005 → 1.01,
@@ -214,7 +312,10 @@ export function roundHalfAway(v, digits = 0) {
   if (!Number.isFinite(v)) return v;
   // already has no more decimals than asked for (8408.65 to 2): nothing to round. i / 10^d is the double nearest that
   // decimal, so when it is v, v's shortest form has at most d decimals and the decimal shift below gives v back.
-  if (digits >= 0 && digits <= 22) { const i = Math.round(v * P10F[digits]); if (i / P10F[digits] === v) return v + 0; }
+  if (digits >= 0 && digits <= 22) {
+    const i = Math.round(v * P10F[digits]);
+    if (i / P10F[digits] === v) return v + 0;
+  }
   return Math.sign(v) * shiftDec(Math.round(shiftDec(Math.abs(v), digits)), -digits) + 0; // + 0 turns -0 into 0
 }
 
@@ -226,16 +327,63 @@ export function roundHalfAway(v, digits = 0) {
 export function roundHalfEven(v, digits = 0) {
   if (!Number.isFinite(v)) return v;
   const x = shiftDec(Math.abs(v), digits);
-  const f = Math.floor(x), diff = x - f;
+  const f = Math.floor(x),
+    diff = x - f;
   const r = diff > 0.5 || (diff === 0.5 && f % 2 !== 0) ? f + 1 : f;
   return Math.sign(v) * shiftDec(r, -digits) + 0;
 }
 
 /** Currency of a country, for a locale with a region ("de-DE" → EUR), as .NET's culture gives "C" its symbol. */
-export const REGION_CURRENCY = { US: 'USD', IN: 'INR', GB: 'GBP', DE: 'EUR', FR: 'EUR', ES: 'EUR', IT: 'EUR', NL: 'EUR', BE: 'EUR', AT: 'EUR', PT: 'EUR', IE: 'EUR', FI: 'EUR',
-  GR: 'EUR', JP: 'JPY', CN: 'CNY', CA: 'CAD', AU: 'AUD', NZ: 'NZD', CH: 'CHF', SG: 'SGD', AE: 'AED', SA: 'SAR', BR: 'BRL', MX: 'MXN', ZA: 'ZAR', KR: 'KRW',
-  RU: 'RUB', ID: 'IDR', MY: 'MYR', PH: 'PHP', TH: 'THB', VN: 'VND', PK: 'PKR', BD: 'BDT', LK: 'LKR', NP: 'NPR', SE: 'SEK', NO: 'NOK', DK: 'DKK', PL: 'PLN',
-  TR: 'TRY', IL: 'ILS', EG: 'EGP', NG: 'NGN', KE: 'KES', HK: 'HKD', TW: 'TWD' };
+export const REGION_CURRENCY = {
+  US: 'USD',
+  IN: 'INR',
+  GB: 'GBP',
+  DE: 'EUR',
+  FR: 'EUR',
+  ES: 'EUR',
+  IT: 'EUR',
+  NL: 'EUR',
+  BE: 'EUR',
+  AT: 'EUR',
+  PT: 'EUR',
+  IE: 'EUR',
+  FI: 'EUR',
+  GR: 'EUR',
+  JP: 'JPY',
+  CN: 'CNY',
+  CA: 'CAD',
+  AU: 'AUD',
+  NZ: 'NZD',
+  CH: 'CHF',
+  SG: 'SGD',
+  AE: 'AED',
+  SA: 'SAR',
+  BR: 'BRL',
+  MX: 'MXN',
+  ZA: 'ZAR',
+  KR: 'KRW',
+  RU: 'RUB',
+  ID: 'IDR',
+  MY: 'MYR',
+  PH: 'PHP',
+  TH: 'THB',
+  VN: 'VND',
+  PK: 'PKR',
+  BD: 'BDT',
+  LK: 'LKR',
+  NP: 'NPR',
+  SE: 'SEK',
+  NO: 'NOK',
+  DK: 'DKK',
+  PL: 'PLN',
+  TR: 'TRY',
+  IL: 'ILS',
+  EG: 'EGP',
+  NG: 'NGN',
+  KE: 'KES',
+  HK: 'HKD',
+  TW: 'TWD',
+};
 /** @param {string|undefined|null} locale  none: en-US, so USD (1.0.1: as the designer shows and the README says) */
 export const currencyOf = (locale) => {
   const l = locale || 'en-US';
@@ -247,7 +395,20 @@ export const currencyOf = (locale) => {
 };
 const CURRENCY_OF = new Map();
 
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const MONTHS = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 /**
@@ -260,8 +421,12 @@ const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 
 export function formatValue(value, fmt, opt = {}) {
   if (value == null) return '';
   if (typeof fmt === 'string') capPattern('Format', fmt); // a format from data or an expression can be any length
-  if (isJavaFormat(fmt)) { // an imported JasperReports or BIRT pattern, formatted as that engine does (javafmt.js)
-    if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value)) { const d = toDate(value, opt); if (d) value = d; }
+  if (isJavaFormat(fmt)) {
+    // an imported JasperReports or BIRT pattern, formatted as that engine does (javafmt.js)
+    if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value)) {
+      const d = toDate(value, opt);
+      if (d) value = d;
+    }
     return formatJava(value, /** @type {string} */ (fmt), opt);
   }
   const locale = opt.locale || 'en-US';
@@ -276,15 +441,22 @@ export function formatValue(value, fmt, opt = {}) {
     // render's, so a time zone change between renders is seen)
     const memo = memoFor(opt.fmtMemo, 'i', fmt || 'dd MMM yyyy', locale);
     let out = memo.get(t);
-    if (out === undefined) { out = formatDate(value, fmt || 'dd MMM yyyy', locale, tz); memo.set(t, out); }
+    if (out === undefined) {
+      out = formatDate(value, fmt || 'dd MMM yyyy', locale, tz);
+      memo.set(t, out);
+    }
     return out;
   }
   if (typeof value === 'number') {
     // Infinity / NaN as SSRS prints them, unless the report says otherwise (def.nonFinite: 'blank' | 'error')
-    if (!Number.isFinite(value)) return opt.nonFinite === 'blank' ? '' : opt.nonFinite === 'error' ? '#Error' : String(value);
+    if (!Number.isFinite(value))
+      return opt.nonFinite === 'blank' ? '' : opt.nonFinite === 'error' ? '#Error' : String(value);
     // No format: as VB CStr, up to 15 significant digits with the locale's decimal sign and no grouping (a year stays
     // 2026). Use N0/N2/C2 to group. A safe integer reads the same.
-    if (!fmt) return Number.isSafeInteger(value) && !Object.is(value, -0) ? String(value) : general(value, 15, 'E', undefined, locale);
+    if (!fmt)
+      return Number.isSafeInteger(value) && !Object.is(value, -0)
+        ? String(value)
+        : general(value, 15, 'E', undefined, locale);
     return numberFn(fmt, locale, opt.currency || currencyOf(locale), opt.grouping)(value);
   }
   if (typeof value === 'boolean') return value ? 'True' : 'False';
@@ -310,10 +482,18 @@ export function formatValue(value, fmt, opt = {}) {
 export function plainText(v) {
   if (typeof v === 'number') {
     const s = String(v);
-    return Number.isFinite(v) && /e/.test(s) ? v.toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 100 }) : s;
+    return Number.isFinite(v) && /e/.test(s)
+      ? v.toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 100 })
+      : s;
   }
-  if (Array.isArray(v)) return v.map(x => (x == null ? '' : plainText(x))).join(', ');
-  if (v && typeof v === 'object' && !(v instanceof Date)) { try { return JSON.stringify(v) ?? String(v); } catch { return String(v); } }
+  if (Array.isArray(v)) return v.map((x) => (x == null ? '' : plainText(x))).join(', ');
+  if (v && typeof v === 'object' && !(v instanceof Date)) {
+    try {
+      return JSON.stringify(v) ?? String(v);
+    } catch {
+      return String(v);
+    }
+  }
   return String(v);
 }
 /** Formatted dates in one render: by text ('s') or instant ('i'), per format and locale. @param {Map<string, Map<any, string>>} all */
@@ -321,8 +501,11 @@ function memoFor(all, kind, fmt, locale) {
   const key = `${kind}\u0001${fmt}\u0001${locale}`;
   let memo = all.get(key);
   // bounded per render: 50 formats × 5,000 values. ponytail: cleared when full, an LRU if a profile ever asks
-  if (!memo) { if (all.size >= 50) all.clear(); memo = new Map(); all.set(key, memo); }
-  else if (memo.size >= 5000) memo.clear();
+  if (!memo) {
+    if (all.size >= 50) all.clear();
+    memo = new Map();
+    all.set(key, memo);
+  } else if (memo.size >= 5000) memo.clear();
   return memo;
 }
 /** @type {Map<string, (v: number) => string>} a number format, compiled once per format, locale and currency */
@@ -332,7 +515,8 @@ function numberFn(fmt, locale, currency, grouping) {
   let fn = numberFns.get(key);
   if (!fn) {
     fn = compileNumber(fmt, locale, currency, grouping);
-    if (key.length <= 128) { // formats from expressions can be any text: only short keys, at most 2,000
+    if (key.length <= 128) {
+      // formats from expressions can be any text: only short keys, at most 2,000
       if (numberFns.size >= 2000) numberFns.clear();
       numberFns.set(key, fn);
     }
@@ -349,18 +533,25 @@ function compileNumber(fmt, locale, currency, grouping) {
     // signDisplay 'negative': a value that rounds to zero shows 0.0, never -0.0
     // grouping as Intl's CLDR rules by default (es-ES: 1234,50 and 12.345,50); the report can force 'always' or 'never' (N13)
     const useGrouping = grouping === 'always' ? 'always' : grouping === 'never' ? false : 'auto';
-    const fixed = { minimumFractionDigits: d ?? 2, maximumFractionDigits: d ?? 2, signDisplay: 'negative', useGrouping };
+    const fixed = {
+      minimumFractionDigits: d ?? 2,
+      maximumFractionDigits: d ?? 2,
+      signDisplay: 'negative',
+      useGrouping,
+    };
     // en-US N and F without Intl: its first NumberFormat starts ICU's number data, about 10 ms of a cold render.
     // Rounded as ICU does: the shortest decimal that reads back as the double, half away from zero
     // (tests/engine/format-fast.test.js holds it to Intl's text)
     if ((k === 'N' || k === 'F') && (locale === 'en-US' || locale === 'en') && (d ?? 2) <= 20) {
-      const digits = d ?? 2, group = k === 'N' && useGrouping !== false;
+      const digits = d ?? 2,
+        group = k === 'N' && useGrouping !== false;
       return (v) => {
         const a = Math.abs(v);
         if (!(a < 1e21)) return nf(locale, k === 'F' ? { ...fixed, useGrouping: false } : fixed).format(v);
         let s = fixedShortest(a, digits);
         if (group) {
-          const dot = s.indexOf('.'), int = dot < 0 ? s : s.slice(0, dot);
+          const dot = s.indexOf('.'),
+            int = dot < 0 ? s : s.slice(0, dot);
           if (int.length > 3) s = int.replace(/\B(?=(\d{3})+$)/g, ',') + (dot < 0 ? '' : s.slice(dot));
         }
         return v < 0 && /[1-9]/.test(s) ? '-' + s : s; // signDisplay 'negative': never -0.00
@@ -368,19 +559,41 @@ function compileNumber(fmt, locale, currency, grouping) {
     }
     switch (k) {
       // ja-JP JPY comes out as the full-width ￥ (U+FFE5), which the bundled fonts lack; .NET ja-JP writes ¥ (U+00A5)
-      case 'C': { const f = nf(locale, currency ? { style: 'currency', currency, ...fixed } : fixed); return (v) => f.format(v).replace(/\uFFE5/g, '\u00A5'); }
-      case 'N': { const f = nf(locale, fixed); return (v) => f.format(v).replace(BIDI_MARKS, ''); } // .NET's plain "-" (CLDR ar adds U+200E)
-      case 'F': { const f = nf(locale, { ...fixed, useGrouping: false }); return (v) => f.format(v); } // the locale's decimal sign, no grouping
-      case 'P': { const f = nf(locale, { style: 'percent', ...fixed }); return (v) => f.format(v).replace(BIDI_MARKS, ''); }
-      case 'D': return (value) => { const t = Math.trunc(value); return (t < 0 ? '-' : '') + String(Math.abs(t)).padStart(d ?? 0, '0'); };
-      case 'E': { const dec = latinDecimal(locale); return (v) => scientific(v, d ?? 6, m[1] === 'e' ? 'e' : 'E', 3).replace('.', dec); }
-      case 'X': return (value) => {
-        const t = Math.trunc(value);
-        const h = t >= 0 ? t.toString(16) : BigInt.asUintN(t >= -(2 ** 31) ? 32 : 64, BigInt(t)).toString(16); // two's complement, as Int32 / Int64
-        return (m[1] === 'X' ? h.toUpperCase() : h).padStart(d ?? 0, '0');
-      };
-      case 'G': return (v) => general(v, d || 15, m[1] === 'g' ? 'e' : 'E', undefined, locale);
-      case 'R': return (v) => general(v, 17, 'E', String(v), locale);
+      case 'C': {
+        const f = nf(locale, currency ? { style: 'currency', currency, ...fixed } : fixed);
+        return (v) => f.format(v).replace(/\uFFE5/g, '\u00A5');
+      }
+      case 'N': {
+        const f = nf(locale, fixed);
+        return (v) => f.format(v).replace(BIDI_MARKS, '');
+      } // .NET's plain "-" (CLDR ar adds U+200E)
+      case 'F': {
+        const f = nf(locale, { ...fixed, useGrouping: false });
+        return (v) => f.format(v);
+      } // the locale's decimal sign, no grouping
+      case 'P': {
+        const f = nf(locale, { style: 'percent', ...fixed });
+        return (v) => f.format(v).replace(BIDI_MARKS, '');
+      }
+      case 'D':
+        return (value) => {
+          const t = Math.trunc(value);
+          return (t < 0 ? '-' : '') + String(Math.abs(t)).padStart(d ?? 0, '0');
+        };
+      case 'E': {
+        const dec = latinDecimal(locale);
+        return (v) => scientific(v, d ?? 6, m[1] === 'e' ? 'e' : 'E', 3).replace('.', dec);
+      }
+      case 'X':
+        return (value) => {
+          const t = Math.trunc(value);
+          const h = t >= 0 ? t.toString(16) : BigInt.asUintN(t >= -(2 ** 31) ? 32 : 64, BigInt(t)).toString(16); // two's complement, as Int32 / Int64
+          return (m[1] === 'X' ? h.toUpperCase() : h).padStart(d ?? 0, '0');
+        };
+      case 'G':
+        return (v) => general(v, d || 15, m[1] === 'g' ? 'e' : 'E', undefined, locale);
+      case 'R':
+        return (v) => general(v, 17, 'E', String(v), locale);
     }
   }
   if (/[#0]/.test(fmt)) return (v) => customNumber(v, fmt, locale);
@@ -393,14 +606,16 @@ function compileNumber(fmt, locale, currency, grouping) {
  */
 function fixedShortest(a, digits) {
   // String(a) is the same shortest digits; with no more than `digits` decimals nothing rounds: only zeros to pad
-  const p = String(a), dot = p.indexOf('.');
+  const p = String(a),
+    dot = p.indexOf('.');
   if (!p.includes('e')) {
     if (dot < 0) return digits ? `${p}.${'0'.repeat(digits)}` : p;
     const have = p.length - dot - 1;
     if (have <= digits && dot > 0) return have === digits ? p : p + '0'.repeat(digits - have);
   }
   const [m, e] = a.toExponential().split('e');
-  const ds = m.replace('.', ''), keep = Number(e) + 1 + digits; // digits of ds left of the cut
+  const ds = m.replace('.', ''),
+    keep = Number(e) + 1 + digits; // digits of ds left of the cut
   let n = 0n;
   if (keep >= 0) {
     n = BigInt(ds.slice(0, keep).padEnd(keep, '0') || '0');
@@ -422,10 +637,16 @@ function scientific(v, digits, e, expDigits) {
  */
 function general(v, p, e, shortest, locale) {
   if (v === 0) return '0';
-  const [mant, exp] = (shortest ? Number(shortest) : v).toExponential(shortest ? undefined : Math.min(p, 100) - 1).split('e');
-  const x = Number(exp), digits = mant.includes('.') ? mant.replace(/\.?0+$/, '') : mant;
+  const [mant, exp] = (shortest ? Number(shortest) : v)
+    .toExponential(shortest ? undefined : Math.min(p, 100) - 1)
+    .split('e');
+  const x = Number(exp),
+    digits = mant.includes('.') ? mant.replace(/\.?0+$/, '') : mant;
   const dec = locale ? latinDecimal(locale) : '.';
-  if (x > -5 && x < p) return nf('en-US', { maximumFractionDigits: 20, maximumSignificantDigits: 21, useGrouping: false }).format(Number(`${digits}e${x}`)).replace('.', dec);
+  if (x > -5 && x < p)
+    return nf('en-US', { maximumFractionDigits: 20, maximumSignificantDigits: 21, useGrouping: false })
+      .format(Number(`${digits}e${x}`))
+      .replace('.', dec);
   return `${digits.replace('.', dec)}${e}${x < 0 ? '-' : '+'}${String(Math.abs(x)).padStart(2, '0')}`;
 }
 
@@ -434,9 +655,22 @@ function sections(fmt) {
   const out = [''];
   for (let i = 0; i < fmt.length; i++) {
     const c = fmt[i];
-    if (c === '\\') { out[out.length - 1] += fmt.slice(i, i + 2); i++; continue; }
-    if (c === '"' || c === "'") { const j = fmt.indexOf(c, i + 1); const end = j < 0 ? fmt.length : j; out[out.length - 1] += fmt.slice(i, end + 1); i = end; continue; }
-    if (c === ';') { out.push(''); continue; }
+    if (c === '\\') {
+      out[out.length - 1] += fmt.slice(i, i + 2);
+      i++;
+      continue;
+    }
+    if (c === '"' || c === "'") {
+      const j = fmt.indexOf(c, i + 1);
+      const end = j < 0 ? fmt.length : j;
+      out[out.length - 1] += fmt.slice(i, end + 1);
+      i = end;
+      continue;
+    }
+    if (c === ';') {
+      out.push('');
+      continue;
+    }
     out[out.length - 1] += c;
   }
   return out;
@@ -446,8 +680,18 @@ function numTokens(sec) {
   const toks = [];
   for (let i = 0; i < sec.length; i++) {
     const c = sec[i];
-    if (c === '\\') { toks.push({ k: 'lit', s: sec[i + 1] ?? '' }); i++; continue; }
-    if (c === '"' || c === "'") { const j = sec.indexOf(c, i + 1); const end = j < 0 ? sec.length : j; toks.push({ k: 'lit', s: sec.slice(i + 1, end) }); i = end; continue; }
+    if (c === '\\') {
+      toks.push({ k: 'lit', s: sec[i + 1] ?? '' });
+      i++;
+      continue;
+    }
+    if (c === '"' || c === "'") {
+      const j = sec.indexOf(c, i + 1);
+      const end = j < 0 ? sec.length : j;
+      toks.push({ k: 'lit', s: sec.slice(i + 1, end) });
+      i = end;
+      continue;
+    }
     toks.push('0#.,%'.includes(c) ? { k: c } : { k: 'lit', s: c });
   }
   return toks;
@@ -461,8 +705,12 @@ function numTokens(sec) {
  */
 function customNumber(v, fmt, locale) {
   const secs = sections(fmt);
-  let sec = secs[0], minus = v < 0;
-  if (v < 0 && secs.length > 1 && secs[1] !== '') { sec = secs[1]; minus = false; }
+  let sec = secs[0],
+    minus = v < 0;
+  if (v < 0 && secs.length > 1 && secs[1] !== '') {
+    sec = secs[1];
+    minus = false;
+  }
   const sci = exponentOf(sec);
   if (sci) return (minus ? '-' : '') + scientificCustom(Math.abs(v), sci, locale);
   const shape = numShape(numTokens(sec));
@@ -471,7 +719,8 @@ function customNumber(v, fmt, locale) {
   if (shape.mille) x = shiftDec(x, 3 * shape.mille); // ‰ multiplies by 1,000 (N28)
   if (shape.scale) x = shiftDec(x, -3 * shape.scale);
   // a value that rounds to zero takes the zero section when there is one
-  if (secs.length > 2 && secs[2] !== '' && roundHalfAway(x, shape.decimals) === 0) return formatShape(numShape(numTokens(secs[2])), 0, false, locale);
+  if (secs.length > 2 && secs[2] !== '' && roundHalfAway(x, shape.decimals) === 0)
+    return formatShape(numShape(numTokens(secs[2])), 0, false, locale);
   return formatShape(shape, x, minus, locale);
 }
 /**
@@ -482,12 +731,28 @@ function exponentOf(sec) {
   let q = null;
   for (let i = 0; i < sec.length; i++) {
     const c = sec[i];
-    if (q) { if (c === q) q = null; continue; }
-    if (c === '"' || c === "'") { q = c; continue; }
-    if (c === '\\') { i++; continue; }
+    if (q) {
+      if (c === q) q = null;
+      continue;
+    }
+    if (c === '"' || c === "'") {
+      q = c;
+      continue;
+    }
+    if (c === '\\') {
+      i++;
+      continue;
+    }
     if (c === 'E' || c === 'e') {
       const m = /^([+-]?)(0+)/.exec(sec.slice(i + 1));
-      if (m && /[0#]/.test(sec.slice(0, i))) return { mant: sec.slice(0, i), e: c, plus: m[1] === '+', digits: m[2].length, rest: sec.slice(i + 1 + m[0].length) };
+      if (m && /[0#]/.test(sec.slice(0, i)))
+        return {
+          mant: sec.slice(0, i),
+          e: c,
+          plus: m[1] === '+',
+          digits: m[2].length,
+          rest: sec.slice(i + 1 + m[0].length),
+        };
     }
   }
   return null;
@@ -496,12 +761,19 @@ function exponentOf(sec) {
 function scientificCustom(x, sci, locale) {
   const intPh = (sci.mant.split('.')[0].match(/[0#]/g) || []).length || 1;
   const decimals = ((sci.mant.split('.')[1] || '').match(/[0#]/g) || []).length;
-  let exp = 0, m = x;
+  let exp = 0,
+    m = x;
   if (x !== 0) {
     exp = Math.floor(Math.log10(x)) - (intPh - 1);
     m = shiftDec(x, -exp);
-    if (roundHalfAway(m, decimals) >= 10 ** intPh) { exp++; m = shiftDec(x, -exp); } // 9.999 → 10.00: one more power
-    else if (m < 10 ** (intPh - 1)) { exp--; m = shiftDec(x, -exp); } // log10 rounding just below a power of ten
+    if (roundHalfAway(m, decimals) >= 10 ** intPh) {
+      exp++;
+      m = shiftDec(x, -exp);
+    } // 9.999 → 10.00: one more power
+    else if (m < 10 ** (intPh - 1)) {
+      exp--;
+      m = shiftDec(x, -exp);
+    } // log10 rounding just below a power of ten
   }
   const sign = exp < 0 ? '-' : sci.plus ? '+' : '';
   const mant = formatShape(numShape(numTokens(sci.mant)), roundHalfAway(m, decimals), false, locale);
@@ -511,33 +783,64 @@ function scientificCustom(x, sci, locale) {
 function numShape(toks) {
   const ph = (t) => t.k === '0' || t.k === '#';
   const last = toks.findLastIndex(ph);
-  const first = toks.findIndex(t => ph(t) || t.k === '.'); // ".00" starts at its point
-  if (last < 0) return { toks, pre: toks, post: [], int: [], frac: [], decimals: 0, minDec: 0, minInt: 0, grouping: false, scale: 0, pct: 0, inner: false };
+  const first = toks.findIndex((t) => ph(t) || t.k === '.'); // ".00" starts at its point
+  if (last < 0)
+    return {
+      toks,
+      pre: toks,
+      post: [],
+      int: [],
+      frac: [],
+      decimals: 0,
+      minDec: 0,
+      minInt: 0,
+      grouping: false,
+      scale: 0,
+      pct: 0,
+      inner: false,
+    };
   const span = toks.slice(first, last + 1);
-  let dot = span.findIndex(t => t.k === '.');
+  let dot = span.findIndex((t) => t.k === '.');
   if (dot < 0) dot = span.length;
-  const int = span.slice(0, dot), frac = span.slice(dot + 1).filter(ph);
+  const int = span.slice(0, dot),
+    frac = span.slice(dot + 1).filter(ph);
   // commas right before the point (or the end of the digits) divide by 1,000 each; others group
   let scale = 0;
   for (let i = int.length - 1; i >= 0 && int[i].k === ','; i--) scale++;
   const intCore = int.slice(0, int.length - scale);
   if (dot === span.length) for (let j = last + 1; j < toks.length && toks[j].k === ','; j++) scale++;
   const intPh = intCore.filter(ph);
-  const z = intPh.findIndex(t => t.k === '0');
-  const lastZero = frac.findLastIndex(t => t.k === '0');
+  const z = intPh.findIndex((t) => t.k === '0');
+  const lastZero = frac.findLastIndex((t) => t.k === '0');
   // explicit group sizes, right to left: "#,##,##0" is [3, 2] (Indian lakh grouping in any locale); null = the locale's
   const sizes = [];
-  for (let i = intCore.length - 1, n = 0; i >= 0; i--) { if (intCore[i].k === ',') { sizes.push(n); n = 0; } else if (ph(intCore[i])) n++; }
-  const groups = sizes.length > 1 && sizes.some(n => n !== sizes[0]) && sizes.every(n => n > 0) ? sizes : null;
-  capDigits('Format', frac.length); capDigits('Format', intPh.length);
+  for (let i = intCore.length - 1, n = 0; i >= 0; i--) {
+    if (intCore[i].k === ',') {
+      sizes.push(n);
+      n = 0;
+    } else if (ph(intCore[i])) n++;
+  }
+  const groups = sizes.length > 1 && sizes.some((n) => n !== sizes[0]) && sizes.every((n) => n > 0) ? sizes : null;
+  capDigits('Format', frac.length);
+  capDigits('Format', intPh.length);
   return {
-    pre: toks.slice(0, first), post: toks.slice(last + 1).filter(t => t.k !== ','), int: intCore, frac,
-    decimals: frac.length, minDec: lastZero + 1, minInt: z < 0 ? 0 : intPh.length - z,
-    grouping: intCore.some(t => t.k === ','), groups, inner: intCore.some(t => t.k === 'lit'), scale,
-    pct: toks.filter(t => t.k === '%').length, mille: toks.filter(t => t.k === 'lit' && t.s === '‰').length,
+    pre: toks.slice(0, first),
+    post: toks.slice(last + 1).filter((t) => t.k !== ','),
+    int: intCore,
+    frac,
+    decimals: frac.length,
+    minDec: lastZero + 1,
+    minInt: z < 0 ? 0 : intPh.length - z,
+    grouping: intCore.some((t) => t.k === ','),
+    groups,
+    inner: intCore.some((t) => t.k === 'lit'),
+    scale,
+    pct: toks.filter((t) => t.k === '%').length,
+    mille: toks.filter((t) => t.k === 'lit' && t.s === '‰').length,
   };
 }
-const litText = (toks) => toks.map(t => (t.k === 'lit' ? t.s : t.k === '%' ? '%' : t.k === '.' ? '.' : t.k === ',' ? ',' : '')).join('');
+const litText = (toks) =>
+  toks.map((t) => (t.k === 'lit' ? t.s : t.k === '%' ? '%' : t.k === '.' ? '.' : t.k === ',' ? ',' : '')).join('');
 function formatShape(s, x, minus, locale) {
   if (!s.int.length && !s.frac.length) return (minus ? '-' : '') + litText(s.pre);
   let body;
@@ -547,14 +850,21 @@ function formatShape(s, x, minus, locale) {
     const [ip, fp = ''] = r.toFixed(s.decimals).split('.');
     let digits = ip === '0' ? '' : ip;
     const out = [];
-    const phs = s.int.filter(t => t.k === '0' || t.k === '#').length;
+    const phs = s.int.filter((t) => t.k === '0' || t.k === '#').length;
     let k = 0;
     for (let i = s.int.length - 1; i >= 0; i--) {
       const t = s.int[i];
-      if (t.k === 'lit') { out.unshift(t.s); continue; }
+      if (t.k === 'lit') {
+        out.unshift(t.s);
+        continue;
+      }
       if (t.k !== '0' && t.k !== '#') continue;
       k++;
-      if (k === phs) { out.unshift(digits || (t.k === '0' ? '0' : '')); digits = ''; continue; } // the leftmost takes the rest
+      if (k === phs) {
+        out.unshift(digits || (t.k === '0' ? '0' : ''));
+        digits = '';
+        continue;
+      } // the leftmost takes the rest
       const dch = digits.slice(-1);
       digits = digits.slice(0, -1);
       out.unshift(dch || (t.k === '0' ? '0' : ''));
@@ -563,13 +873,25 @@ function formatShape(s, x, minus, locale) {
     body = out.join('') + (frac ? latinDecimal(locale) + frac : '');
     minus = minus && r !== 0;
   } else {
-    body = nf(locale, { useGrouping: s.grouping && !s.groups, minimumFractionDigits: s.minDec, maximumFractionDigits: s.decimals, minimumIntegerDigits: Math.max(1, s.minInt) }).format(x);
+    body = nf(locale, {
+      useGrouping: s.grouping && !s.groups,
+      minimumFractionDigits: s.minDec,
+      maximumFractionDigits: s.decimals,
+      minimumIntegerDigits: Math.max(1, s.minInt),
+    }).format(x);
     minus = minus && /[1-9]/.test(body);
-    if (s.groups) body = body.replace(/^\d+/, (d) => { // the last size repeats
-      const out = []; let k = 0;
-      while (d.length > s.groups[Math.min(k, s.groups.length - 1)]) { const n = s.groups[Math.min(k++, s.groups.length - 1)]; out.unshift(d.slice(-n)); d = d.slice(0, -n); }
-      return [d, ...out].join(separators(locale).grp);
-    });
+    if (s.groups)
+      body = body.replace(/^\d+/, (d) => {
+        // the last size repeats
+        const out = [];
+        let k = 0;
+        while (d.length > s.groups[Math.min(k, s.groups.length - 1)]) {
+          const n = s.groups[Math.min(k++, s.groups.length - 1)];
+          out.unshift(d.slice(-n));
+          d = d.slice(0, -n);
+        }
+        return [d, ...out].join(separators(locale).grp);
+      });
     if (s.minInt === 0) body = body.replace(/^0(?=\D|$)/, ''); // "#.##" shows .5, "#" shows nothing for 0
   }
   return (minus ? '-' : '') + litText(s.pre) + body + litText(s.post);
@@ -581,7 +903,11 @@ function localName(locale, kind, style, w) {
   const key = `${locale}|${kind}|${style}`;
   let f = dtfCache.get(key);
   if (f === undefined) {
-    try { f = new Intl.DateTimeFormat(locale, { [kind]: style, timeZone: 'UTC' }); } catch { f = null; } // an unknown locale: English
+    try {
+      f = new Intl.DateTimeFormat(locale, { [kind]: style, timeZone: 'UTC' });
+    } catch {
+      f = null;
+    } // an unknown locale: English
     if (dtfCache.size >= 500) dtfCache.clear();
     dtfCache.set(key, f);
   }
@@ -591,8 +917,16 @@ function localName(locale, kind, style, w) {
 function localPart(locale, opts, w, type) {
   const key = `p|${locale}|${JSON.stringify(opts)}`;
   let f = dtfCache.get(key);
-  if (f === undefined) { try { f = new Intl.DateTimeFormat(locale, { ...opts, timeZone: 'UTC' }); } catch { f = null; } if (dtfCache.size >= 500) dtfCache.clear(); dtfCache.set(key, f); }
-  return f ? f.formatToParts(w).find(p => p.type === type)?.value ?? null : null;
+  if (f === undefined) {
+    try {
+      f = new Intl.DateTimeFormat(locale, { ...opts, timeZone: 'UTC' });
+    } catch {
+      f = null;
+    }
+    if (dtfCache.size >= 500) dtfCache.clear();
+    dtfCache.set(key, f);
+  }
+  return f ? (f.formatToParts(w).find((p) => p.type === type)?.value ?? null) : null;
 }
 /** The culture's date separator (en-US "/", de-DE ".", nl-NL "-"), as .NET's DateTimeFormatInfo.DateSeparator. */
 function dateSep(locale) {
@@ -600,7 +934,22 @@ function dateSep(locale) {
   const key = `sep|${l}`;
   let v = dtfCache.get(key);
   if (v === undefined) {
-    try { v = new Intl.DateTimeFormat(l, { day: '2-digit', month: '2-digit', year: 'numeric', calendar: 'gregory', numberingSystem: 'latn', timeZone: 'UTC' }).formatToParts(new Date(Date.UTC(2026, 2, 5))).find(p => p.type === 'literal')?.value.trim() || '/'; } catch { v = '/'; }
+    try {
+      v =
+        new Intl.DateTimeFormat(l, {
+          day: '2-digit',
+          month: '2-digit',
+          year: 'numeric',
+          calendar: 'gregory',
+          numberingSystem: 'latn',
+          timeZone: 'UTC',
+        })
+          .formatToParts(new Date(Date.UTC(2026, 2, 5)))
+          .find((p) => p.type === 'literal')
+          ?.value.trim() || '/';
+    } catch {
+      v = '/';
+    }
     if (/[\u200e\u200f]/.test(v)) v = v.replace(/[\u200e\u200f]/g, '') || '/';
     dtfCache.set(key, v);
   }
@@ -623,22 +972,44 @@ const patCache = new Map();
 /** A .NET custom pattern from Intl's parts for the locale (5 March 2026 09:04:07 shows whether parts are padded). */
 function intlPattern(locale, opts) {
   // Gregorian, Latin digits: fa-IR's Persian calendar and digits would read the month as a name (N15)
-  const parts = new Intl.DateTimeFormat(locale, { ...opts, calendar: 'gregory', numberingSystem: 'latn', timeZone: 'UTC' }).formatToParts(new Date(Date.UTC(2026, 2, 5, 9, 4, 7)));
-  const h12 = parts.some(p => p.type === 'dayPeriod');
-  return parts.map(p => {
-    const v = p.value;
-    switch (p.type) {
-      case 'year': return 'yyyy';
-      case 'month': return /^[\d\u0660-\u0669\u06f0-\u06f9]+$/.test(v) ? (v.length > 1 ? 'MM' : 'M') : v.length > 4 || opts.month === 'long' ? 'MMMM' : 'MMM';
-      case 'day': return v.length > 1 ? 'dd' : 'd';
-      case 'weekday': return opts.weekday === 'long' ? 'dddd' : 'ddd';
-      case 'hour': return h12 ? (v.length > 1 ? 'hh' : 'h') : v.length > 1 ? 'HH' : 'H';
-      case 'minute': return 'mm';
-      case 'second': return 'ss';
-      case 'dayPeriod': return 'tt';
-      default: return !v ? '' : v.includes("'") ? [...v].map(c => `\\${c}`).join('') : `'${v}'`; // literal text
-    }
-  }).join('');
+  const parts = new Intl.DateTimeFormat(locale, {
+    ...opts,
+    calendar: 'gregory',
+    numberingSystem: 'latn',
+    timeZone: 'UTC',
+  }).formatToParts(new Date(Date.UTC(2026, 2, 5, 9, 4, 7)));
+  const h12 = parts.some((p) => p.type === 'dayPeriod');
+  return parts
+    .map((p) => {
+      const v = p.value;
+      switch (p.type) {
+        case 'year':
+          return 'yyyy';
+        case 'month':
+          return /^[\d\u0660-\u0669\u06f0-\u06f9]+$/.test(v)
+            ? v.length > 1
+              ? 'MM'
+              : 'M'
+            : v.length > 4 || opts.month === 'long'
+              ? 'MMMM'
+              : 'MMM';
+        case 'day':
+          return v.length > 1 ? 'dd' : 'd';
+        case 'weekday':
+          return opts.weekday === 'long' ? 'dddd' : 'ddd';
+        case 'hour':
+          return h12 ? (v.length > 1 ? 'hh' : 'h') : v.length > 1 ? 'HH' : 'H';
+        case 'minute':
+          return 'mm';
+        case 'second':
+          return 'ss';
+        case 'dayPeriod':
+          return 'tt';
+        default:
+          return !v ? '' : v.includes("'") ? [...v].map((c) => `\\${c}`).join('') : `'${v}'`; // literal text
+      }
+    })
+    .join('');
 }
 /** The locale's d, D, t, T, M, Y patterns. */
 function localePatterns(locale) {
@@ -653,7 +1024,9 @@ function localePatterns(locale) {
         M: intlPattern(locale, { month: 'long', day: 'numeric' }),
         Y: intlPattern(locale, { year: 'numeric', month: 'long' }),
       };
-    } catch { p = DAY_FIRST; } // an unknown locale
+    } catch {
+      p = DAY_FIRST;
+    } // an unknown locale
     if (patCache.size >= 200) patCache.clear();
     patCache.set(locale, p);
   }
@@ -662,15 +1035,31 @@ function localePatterns(locale) {
 export function standardDate(fmt, locale) {
   const p = !locale || /^en-US$/i.test(locale) ? US_DATES : localePatterns(locale);
   switch (fmt) {
-    case 'd': case 'D': case 't': case 'T': return p[fmt];
-    case 'f': return `${p.D} ${p.t}`;
-    case 'F': return `${p.D} ${p.T}`;
-    case 'g': return `${p.d} ${p.t}`;
-    case 'G': return `${p.d} ${p.T}`;
-    case 'M': case 'm': return p.M;
-    case 'Y': case 'y': return p.Y;
-    case 's': case 'u': case 'o': return INVARIANT[fmt];
-    case 'O': return INVARIANT.o;
+    case 'd':
+    case 'D':
+    case 't':
+    case 'T':
+      return p[fmt];
+    case 'f':
+      return `${p.D} ${p.t}`;
+    case 'F':
+      return `${p.D} ${p.T}`;
+    case 'g':
+      return `${p.d} ${p.t}`;
+    case 'G':
+      return `${p.d} ${p.T}`;
+    case 'M':
+    case 'm':
+      return p.M;
+    case 'Y':
+    case 'y':
+      return p.Y;
+    case 's':
+    case 'u':
+    case 'o':
+      return INVARIANT[fmt];
+    case 'O':
+      return INVARIANT.o;
   }
   return null;
 }
@@ -681,16 +1070,22 @@ export function standardDate(fmt, locale) {
  * @param {Date} d @param {string} fmt @param {string} [locale] month and day names follow it @param {string} [tz]
  */
 export function formatDate(d, fmt, locale, tz) {
-  if (fmt.length === 1) { const std = standardDate(fmt, locale); if (std) return formatDate(d, std, locale, tz); }
+  if (fmt.length === 1) {
+    const std = standardDate(fmt, locale);
+    if (std) return formatDate(d, std, locale, tz);
+  }
   if (fmt.length === 2 && fmt[0] === '%') fmt = fmt[1];
   const w = wallDate(d, tz);
   const en = english(locale);
-  const name = (kind, style, fallback) => (en ? fallback : localName(locale, kind, style, w) ?? fallback);
+  const name = (kind, style, fallback) => (en ? fallback : (localName(locale, kind, style, w) ?? fallback));
   // with a day in the pattern, the month takes its format (genitive) form: ru "5 марта", pl "5 marca" (N14)
   const withDay = /(^|[^d])d{1,2}([^d]|$)/.test(fmt.replace(/'[^']*'|"[^"]*"/g, ' '));
   const month = (style, fallback) => {
     if (en) return fallback;
-    if (withDay) { const g = localPart(locale, { day: 'numeric', month: style }, w, 'month'); if (g && !/^\d+$/.test(g)) return g; }
+    if (withDay) {
+      const g = localPart(locale, { day: 'numeric', month: style }, w, 'month');
+      if (g && !/^\d+$/.test(g)) return g;
+    }
     return localName(locale, 'month', style, w) ?? fallback;
   };
   const p2 = (n) => String(n).padStart(2, '0');
@@ -698,26 +1093,63 @@ export function formatDate(d, fmt, locale, tz) {
     if (!run) return q1 ?? q2 ?? esc ?? '';
     const n = run.length;
     switch (run[0]) {
-      case 'y': { const y = w.getUTCFullYear(); return n === 1 ? String(y % 100) : n === 2 ? p2(y % 100) : String(y).padStart(n, '0'); }
-      case 'M': return n >= 4 ? month('long', MONTHS[w.getUTCMonth()]) : n === 3 ? month('short', MONTHS[w.getUTCMonth()].slice(0, 3)) : n === 2 ? p2(w.getUTCMonth() + 1) : String(w.getUTCMonth() + 1);
-      case 'd': return n >= 4 ? name('weekday', 'long', DAYS[w.getUTCDay()]) : n === 3 ? name('weekday', 'short', DAYS[w.getUTCDay()].slice(0, 3)) : n === 2 ? p2(w.getUTCDate()) : String(w.getUTCDate());
-      case 'H': return n >= 2 ? p2(w.getUTCHours()) : String(w.getUTCHours());
-      case 'h': { const h = ((w.getUTCHours() + 11) % 12) + 1; return n >= 2 ? p2(h) : String(h); }
-      case 'm': return n >= 2 ? p2(w.getUTCMinutes()) : String(w.getUTCMinutes());
-      case 's': return n >= 2 ? p2(w.getUTCSeconds()) : String(w.getUTCSeconds());
-      case 'f': case 'F': { // fractions of a second; a Date holds milliseconds, so digits past the third are 0
+      case 'y': {
+        const y = w.getUTCFullYear();
+        return n === 1 ? String(y % 100) : n === 2 ? p2(y % 100) : String(y).padStart(n, '0');
+      }
+      case 'M':
+        return n >= 4
+          ? month('long', MONTHS[w.getUTCMonth()])
+          : n === 3
+            ? month('short', MONTHS[w.getUTCMonth()].slice(0, 3))
+            : n === 2
+              ? p2(w.getUTCMonth() + 1)
+              : String(w.getUTCMonth() + 1);
+      case 'd':
+        return n >= 4
+          ? name('weekday', 'long', DAYS[w.getUTCDay()])
+          : n === 3
+            ? name('weekday', 'short', DAYS[w.getUTCDay()].slice(0, 3))
+            : n === 2
+              ? p2(w.getUTCDate())
+              : String(w.getUTCDate());
+      case 'H':
+        return n >= 2 ? p2(w.getUTCHours()) : String(w.getUTCHours());
+      case 'h': {
+        const h = ((w.getUTCHours() + 11) % 12) + 1;
+        return n >= 2 ? p2(h) : String(h);
+      }
+      case 'm':
+        return n >= 2 ? p2(w.getUTCMinutes()) : String(w.getUTCMinutes());
+      case 's':
+        return n >= 2 ? p2(w.getUTCSeconds()) : String(w.getUTCSeconds());
+      case 'f':
+      case 'F': {
+        // fractions of a second; a Date holds milliseconds, so digits past the third are 0
         const f = String(w.getUTCMilliseconds()).padStart(3, '0').padEnd(7, '0').slice(0, Math.min(n, 7));
         return run[0] === 'F' ? f.replace(/0+$/, '') : f;
       }
-      case 't': { // the culture's designator: ko 오후, ja 午後, ar م (N16); English AM / PM
-        const s = (en ? null : localPart(locale, { hour: 'numeric', hour12: true }, w, 'dayPeriod')) || (w.getUTCHours() < 12 ? 'AM' : 'PM');
+      case 't': {
+        // the culture's designator: ko 오후, ja 午後, ar م (N16); English AM / PM
+        const s =
+          (en ? null : localPart(locale, { hour: 'numeric', hour12: true }, w, 'dayPeriod')) ||
+          (w.getUTCHours() < 12 ? 'AM' : 'PM');
         return n === 1 ? [...s][0] : s;
       }
-      case '/': return dateSep(locale); // .NET: the culture's date separator (de-DE 05.03.2026); '/' or \/ for a slash (N17)
-      case ':': return ':';
-      case 'z': { // the zone's offset from UTC: z +5, zz +05, zzz +05:30
-        const o = Math.round((w.getTime() - d.getTime()) / 60000), a = Math.abs(o), sg = o < 0 ? '-' : '+';
-        return n === 1 ? `${sg}${Math.floor(a / 60)}` : n === 2 ? `${sg}${p2(Math.floor(a / 60))}` : `${sg}${p2(Math.floor(a / 60))}:${p2(a % 60)}`;
+      case '/':
+        return dateSep(locale); // .NET: the culture's date separator (de-DE 05.03.2026); '/' or \/ for a slash (N17)
+      case ':':
+        return ':';
+      case 'z': {
+        // the zone's offset from UTC: z +5, zz +05, zzz +05:30
+        const o = Math.round((w.getTime() - d.getTime()) / 60000),
+          a = Math.abs(o),
+          sg = o < 0 ? '-' : '+';
+        return n === 1
+          ? `${sg}${Math.floor(a / 60)}`
+          : n === 2
+            ? `${sg}${p2(Math.floor(a / 60))}`
+            : `${sg}${p2(Math.floor(a / 60))}:${p2(a % 60)}`;
       }
     }
     return run;
