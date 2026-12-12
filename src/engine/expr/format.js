@@ -227,6 +227,7 @@ export function separators(locale) {
   }
   return r;
 }
+const MAX_WRITTEN_NUMBER = 100; // characters: the longest text parseNumber reads as a grouped or currency form
 /**
  * Text as a number the way the locale writes it: "1,234.5" (en-US), "1.234,56" / "12,5" (de-DE), with grouping
  * (also a space or a narrow no-break space), a currency symbol, a leading or trailing sign, accounting parentheses
@@ -236,12 +237,16 @@ export function separators(locale) {
 export function parseNumber(text, locale) {
   let s = String(text).trim();
   if (s === '') return NaN;
-  if (/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(s)) {
+  // one way to read each text (digits, then a point and digits): "\d+\.?\d*" tried every split of a long digit run
+  if (/^[+-]?(\d+(?:\.\d*)?|\.\d+)(e[+-]?\d+)?$/i.test(s)) {
     // plain digits: a comma-decimal locale reads "1.234" as 1234 only with grouping in threes, never "12.5"
     const { dec, grp } = separators(locale);
     if (dec === ',' && grp === '.' && /^[+-]?\d{1,3}(\.\d{3})+$/.test(s)) return Number(s.replace(/\./g, ''));
     return Number(s);
   }
+  // ponytail: the written forms below (grouping, currency, parentheses) are read with patterns that take quadratic time
+  // on long text, and one long value held a render; no number written that way is this long. Linear patterns if it is.
+  if (s.length > MAX_WRITTEN_NUMBER) return NaN;
   let neg = false;
   if (/^\(.*\)$/.test(s)) {
     neg = true;

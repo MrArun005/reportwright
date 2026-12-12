@@ -7,6 +7,7 @@ import {
   loadSources,
   buildDataSets,
   detectFields,
+  isCsv,
   jsonPath,
   sourceRows,
   isXmlDoc,
@@ -76,7 +77,13 @@ export function detectedFields(ds, def, sampleRows) {
       rows = null;
     }
   }
-  return rows?.length ? detectFields(rows.slice(0, 50), { dates: ds.detectDates !== false }) : null;
+  return rows?.length
+    ? detectFields(rows.slice(0, 50), {
+        dates: ds.detectDates !== false,
+        numbers: isCsv(def, ds),
+        locale: ds.locale || def?.locale,
+      })
+    : null;
 }
 
 export default function DataPanel() {
@@ -1284,7 +1291,7 @@ function DataSetDialog({ index, onClose, onSaved }) {
   // nested objects (customer: { name, address }) come as object fields with dotted children: Fields.customer.name
   const keepFields = (list) => {
     const keep = new Map(d.fields.map((f) => [f.name, f]));
-    return [...detectFields(list), ...nestedFields(list)]
+    return [...detectFields(list, { numbers: isCsv(def, d), locale: d.locale || def?.locale }), ...nestedFields(list)]
       .map((f) => (keep.has(f.name) && f.type !== 'object' ? keep.get(f.name) : f))
       .concat(d.fields.filter((f) => f.expr));
   };

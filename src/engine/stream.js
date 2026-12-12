@@ -34,6 +34,7 @@ import {
   coerce,
   badValues,
   detectFields,
+  isCsv,
   jsonPath,
   jsonPathRows,
   rowFilter,
@@ -389,7 +390,8 @@ export async function planStream(def0, opts) {
     let fields = ds.fields && ds.fields.length ? ds.fields : null;
     let head = fields ? null : [];
     const watch = badValues(ds.name, warn);
-    const optFor = (fd) => watch.opt(fd, { locale: ds.locale || baseCtx.locale, timeZone: baseCtx.timeZone });
+    const csv = !fields && isCsv(def, ds); // types read from CSV text, as buildDataSets
+    const optFor = (fd) => watch.opt(fd, { locale: ds.locale || baseCtx.locale, timeZone: baseCtx.timeZone, csv });
     let plain, calc, fopts, cc;
     const failed = new Set();
     const dsRun = ds.filters || [],
@@ -443,13 +445,15 @@ export async function planStream(def0, opts) {
       cc = { ...baseCtx, dataSets: {}, fields: null };
     };
     if (fields) ready(fields);
+    const detect = (rows) =>
+      detectFields(rows, { dates: ds.detectDates !== false, numbers: csv, locale: ds.locale || baseCtx.locale });
     for await (const batch of raw()) {
       opts.signal?.throwIfAborted();
       if (head) {
         // no declared fields: guessed from the first 50 rows, as buildDataSets does
         for (const r of batch) head.push(r);
         if (head.length < 50) continue;
-        ready(detectFields(head, { dates: ds.detectDates !== false }));
+        ready(detect(head));
         const h = head;
         head = null;
         yield build(h);
@@ -458,7 +462,7 @@ export async function planStream(def0, opts) {
       yield build(batch);
     }
     if (head) {
-      ready(detectFields(head, { dates: ds.detectDates !== false }));
+      ready(detect(head));
       yield build(head);
     }
     watch.done();

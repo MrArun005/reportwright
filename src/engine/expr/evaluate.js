@@ -233,7 +233,13 @@ export function evaluate(n, ctx) {
     case 'unary': {
       const v = evaluate(n.arg, ctx);
       if (n.op === 'neg')
-        return v == null ? (ctx.nullPropagation === true ? null : 0) : typeof v === 'boolean' ? -vbNum(v) : -Number(v);
+        return v == null
+          ? ctx.nullPropagation === true
+            ? null
+            : 0
+          : typeof v === 'boolean'
+            ? -vbNum(v)
+            : -Number(textNum(v, '-', ctx));
       return !truthy(v);
     }
     case 'cond':
@@ -493,6 +499,12 @@ export function groupKeyText(key, ctx) {
   return String(key);
 }
 
+const ARITH = new Set(['-', '*', '/', '%', 'mod', '^', '\\']);
+/**
+ * Text in arithmetic, as VB converts it to Double: number text reads the locale's way ("1,234.50" * 2 is 2469), a blank
+ * stays a blank, and other text is #Error ("abc" * 2 printed NaN with no warning; + already raised).
+ */
+const textNum = (v, op, ctx) => (typeof v === 'string' && v.trim() !== '' ? toNumber(op, v, ctx.locale) : v);
 function binary(n, ctx) {
   const op = n.op;
   if (op === 'and' || op === '&&' || op === 'andalso') return truthy(evaluate(n.a, ctx)) && truthy(evaluate(n.b, ctx));
@@ -529,6 +541,10 @@ function binary(n, ctx) {
   ) {
     a = vbNum(a);
     b = vbNum(b); // VB True is -1 in arithmetic (True + 1 = 0)
+  }
+  if ((typeof a === 'string' || typeof b === 'string') && ARITH.has(op)) {
+    a = textNum(a, op, ctx);
+    b = textNum(b, op, ctx);
   }
   switch (op) {
     case '+':
@@ -1080,7 +1096,14 @@ export const FUNCTIONS = {
   len: (ctx, s) => S(s).length,
   trim: (ctx, s) => S(s).trim(),
   replace: (ctx, s, a, b, start, count) => replaceText(S(s), S(a), S(b), start, count),
-  instr: (ctx, s, sub) => S(s).indexOf(S(sub)) + 1,
+  // VB: InStr(text, find) or InStr(start, text, find), 1-based, 0 when not found (the start was read as the text: 0)
+  instr: (ctx, ...a) => {
+    if (a.length < 3) return S(a[0]).indexOf(S(a[1])) + 1;
+    const start = Number(a[0]),
+      s = S(a[1]);
+    if (!(start >= 1)) throw new ExprError('InStr: the start position is 1 or more');
+    return start > s.length ? 0 : s.indexOf(S(a[2]), start - 1) + 1;
+  },
   join: (ctx, arr, sep) => {
     if (!Array.isArray(arr)) return toText(arr, null, ctx);
     const parts = arr.map((v) => toText(v, null, ctx)),

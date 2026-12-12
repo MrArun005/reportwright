@@ -5,6 +5,26 @@ All `@reportwright/*` packages (formerly `@pagewrightjs/*`) share one version. T
 ## Unreleased
 
 ### Engine and export
+- **Behaviour change: number columns of a CSV source are numbers.** A data set on a CSV source that declares no
+  fields read every column as text, so `Max` of 9, 10 and 100 was 9, a sort went 10, 100, 9, `Fields.a + Fields.b`
+  joined the digits ("91") and a number format did nothing. A column whose first 50 values are all plain numbers, in
+  the report locale's writing (`12,5` in de-DE), is now a number field, an empty value is Nothing (it no longer
+  counts in `Count`), and a date column with an empty value is still a date. Text a number would lose stays text:
+  leading zeros (`007`), a plus sign (`+61400123456`), an exponent (`1E5`), more than 15 digits, and a column that
+  mixes numbers and text. What changes on the page: a value written `25.50` with no format shows `25.5` (give the
+  cell a format such as `N2`). To keep a column as text, declare the data set's fields with that one as `string`. The
+  designer's Detect and the streaming CSV and Excel exports type the columns the same way. A value after the first
+  50 rows that is not a plain number (`12A`) is blank, with the data set's warning.
+- **Security: long text that is not a number is refused quickly.** The number parser took quadratic time on long
+  text (16,000 digits and a letter: seconds; 1 MB: hours), and a data value in a number field, `CDbl`, `IsNumeric`
+  and the report comparison all reach it, so one long value held a render until its time limit (or a browser tab for
+  good). Plain digits of any length still read; the grouped, currency and parenthesis forms read up to 100
+  characters, and longer text is not a number.
+- **Arithmetic on text that is not a number is `#Error` with a warning**, as `+` and `Sum` already were:
+  `"abc" * 2`, `Fields.name - 1` and `-Fields.name` printed `NaN` with no warning. Number text still calculates, now
+  in the locale's writing too (`"1,234.50" * 2` is 2469), and an empty text stays a blank.
+- **`InStr(start, text, find)`**, the VB form with a start position, searches from there. It read the start as the
+  text and returned 0. A start below 1 is `#Error`.
 - **A definition of the wrong shape is refused with a clear message** before anything walks it, by `validate()` and
   by `render()` (a `ReportError`): `sections` not an object, a band that is not an object, `items` that is not a
   list, an item that is not an object, `sections.content` that is not a list, or items nested more than 256 deep.
