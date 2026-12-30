@@ -1,4 +1,5 @@
 // @ts-check
+import { COLOR_NAMES } from '../colors.js';
 import { shapeErrors } from './shape.js';
 import { checkValue, checkFunctions, parseValue, callIssues, compile, isAggregate, didYouMean, noParam } from '../expr/evaluate.js';
 import { ITEMS } from '../items/index.js';
@@ -38,8 +39,8 @@ const DEF_KEYS = new Set(('$schema name description locale currency timeZone pag
   + 'stylesheet parts partProperties dashboard comment notes customCode libraries liveParameters parameterLayout drafts history nonFinite').split(' '));
 for (const k of Object.keys(REPORT_SCHEMA.$defs.Report.properties)) DEF_KEYS.add(k); // the schema's, too
 export { didYouMean };
-/** Colour names the renderer reads (exporters/color.js; the engine does not import the exporters). Another word is not drawn. */
-const COLOUR_NAMES = ['black', 'white', 'red', 'green', 'blue', 'gray', 'grey', 'orange', 'yellow'];
+/** Colour names the renderer reads (engine/colors.js). Another word is not drawn. */
+const COLOUR_NAMES = Object.keys(COLOR_NAMES);
 const COLOUR_KEYS = ['color', 'backgroundColor', 'fill', 'stroke', 'textDecorationColor'];
 /** A standard numeric format code with a stray letter after it: "N2x" (the code is "N2"). */
 const NUMERIC_FORMAT = /^([CcNnFfPpEeXxGgRr])(\d{1,2})[A-Za-z]/;

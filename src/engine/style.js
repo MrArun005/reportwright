@@ -1,6 +1,7 @@
 // @ts-check
 import { evalValue, isDynamic } from './expr/evaluate.js';
 import { normBox } from './units.js';
+import { namedColor } from './colors.js';
 
 export const BASE_STYLE = {
   fontFamily: 'Inter',
@@ -61,7 +62,9 @@ export function resolveStyle(layers, ctx) {
       const v = l[k];
       if (v === undefined) continue;
       if (!isDynamic(v)) { out[k] = v; continue; }
-      const x = out[k] = safe(v, ctx);
+      let x = safe(v, ctx);
+      if (COLOR_KEYS.has(k)) x = namedColor(x); // a name from the data: every export reads #rrggbb
+      out[k] = x;
       if (key === null) continue;
       const t = typeof x;
       if (t === 'string') key += `${k}${JSON.stringify(x)},`;
@@ -90,6 +93,7 @@ export function resolveStyle(layers, ctx) {
   return out;
 }
 const DYN_KEEP = 64;
+const COLOR_KEYS = new Set(['color', 'backgroundColor', 'fill', 'stroke', 'textDecorationColor']);
 const CACHE = new WeakMap();
 const DYN = new WeakMap();
 function hasDynamic(l) {
