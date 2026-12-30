@@ -586,6 +586,9 @@ export const REPORT_SCHEMA = {
         "properties": {
          "width": {
           "type": "number"
+         },
+         "hidden": {
+          "x-ts": "Expr<boolean>"
          }
         },
         "required": [

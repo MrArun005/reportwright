@@ -228,7 +228,7 @@ With accounts on, each report has a level for each user: `view` (open, run, expo
 
 ### SSRS import
 
-`POST /api/reports/import` with `content-type: application/xml` (the home page's **Import file** does this for `.rdl` and `.rdlc`) converts a Microsoft SQL Server Reporting Services or Report Builder report, RDL 2008, 2010 or 2016, into a ReportLeaf report. In code: `importRdl(xmlText, { name })` from `src/importers/rdl.js` returns `{ definition, warnings, stats, error? }` and never throws. RDLX-JSON (ActiveReportsJS) is RDL written as JSON, so the SSRS importer rewrites the XML into that shape and reuses the ActiveReports mapping and expression translator.
+`POST /api/reports/import` with `content-type: application/xml` (the home page's **Import file** does this for `.rdl` and `.rdlc`) converts a Microsoft SQL Server Reporting Services or Report Builder report, RDL 2008, 2010 or 2016, into a ReportLeaf report. In code (in the repository only: no npm package exports the importers, so from npm use `pw import` of `@reportleaf/cli`): `importRdl(xmlText, { name })` from `src/importers/rdl.js` returns `{ definition, warnings, stats, error? }` and never throws. RDLX-JSON (ActiveReportsJS) is RDL written as JSON, so the SSRS importer rewrites the XML into that shape and reuses the ActiveReports mapping and expression translator.
 
 **The file is untrusted.** The XML reader (`src/importers/xml.js`) refuses `<!DOCTYPE` and `<!ENTITY` (no XXE, no entity expansion), knows only the five XML entities and character references, caps the size (16 M characters; the route allows 5 MB), nesting (128), elements (250,000) and attributes per element (64), and runs in linear time. Expressions longer than 20,000 characters are left out; the expression translator and every pattern applied to the file are linear. Custom code (`<Code>`) is never run. The output is budgeted too, so a small file cannot become a huge report: `Variables!` and `ReportItems!` expansions are worked out once and capped (20,000 characters each, 16 M in all), tables are capped at 250,000 cells each and 1,000,000 in all (checked before cells are converted), data regions nest at most 8 deep, embedded images are stored once (`images`, referenced as `embedded:name`), and the finished definition is capped at 16 M characters. Going over a total refuses the import with `400 { error }`.
 
@@ -252,7 +252,7 @@ Tested on 32 Microsoft sample reports (`tests/fixtures/rdl/corpus`, MIT): all im
 
 ### JasperReports import
 
-`POST /api/reports/import` with `content-type: application/xml` (the home page's **Import file** does this for `.jrxml`) converts a JasperReports design, JasperReports 3 to 6 (`<textField><reportElement …/>`) or the 7.x format (`<element kind="…">`). XML imports are told apart by their root element (`src/importers/index.js`, `importXmlReport`). In code: `importJrxml(xmlText, { name })` from `src/importers/jrxml.js`, `{ definition, warnings, stats, error? }`, never throws. Like the SSRS importer it rewrites the design into the RDLX-JSON shape and reuses the ActiveReports mapping, notes and stats; the file is untrusted in the same way (the safe XML reader; the only DOCTYPE dropped is a bare reference to the JasperReports DTD, one with an internal subset is refused; expressions capped at 20,000 characters; variables inlined at most 16 deep; the output budget).
+`POST /api/reports/import` with `content-type: application/xml` (the home page's **Import file** does this for `.jrxml`) converts a JasperReports design, JasperReports 3 to 6 (`<textField><reportElement …/>`) or the 7.x format (`<element kind="…">`). XML imports are told apart by their root element (`src/importers/index.js`, `importXmlReport`). In code (repository only, see SSRS above): `importJrxml(xmlText, { name })` from `src/importers/jrxml.js`, `{ definition, warnings, stats, error? }`, never throws. Like the SSRS importer it rewrites the design into the RDLX-JSON shape and reuses the ActiveReports mapping, notes and stats; the file is untrusted in the same way (the safe XML reader; the only DOCTYPE dropped is a bare reference to the JasperReports DTD, one with an internal subset is refused; expressions capped at 20,000 characters; variables inlined at most 16 deep; the output budget).
 
 | JasperReports | In ReportLeaf |
 |---|---|
@@ -267,7 +267,7 @@ Tested on 49 JasperReports demo samples (`tests/fixtures/jrxml/corpus`, LGPL-3.0
 
 ### BIRT import
 
-`.rptdesign` files go through the same route (the home page's **Import file**). In code: `importBirt(xmlText, { name })` from `src/importers/birt.js`. Same front-end design and the same untrusted-file rules (no DTDs, caps, bound columns resolved at most 12 deep, the output budget).
+`.rptdesign` files go through the same route (the home page's **Import file**). In code (repository only, see SSRS above): `importBirt(xmlText, { name })` from `src/importers/birt.js`. Same front-end design and the same untrusted-file rules (no DTDs, caps, bound columns resolved at most 12 deep, the output budget).
 
 | BIRT | In ReportLeaf |
 |---|---|

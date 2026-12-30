@@ -162,6 +162,7 @@ export interface Table extends ItemBase {
   type: 'table';
   columns: {
     width: number;
+    hidden?: Expr<boolean>;
     [key: string]: unknown;
   }[];
   header?: TableRow[];

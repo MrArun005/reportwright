@@ -16,7 +16,7 @@
  * Pure JavaScript, no Node APIs and no DOM. It never throws: whatever it cannot map becomes a warning.
  */
 import { parseXml, XmlError } from './xml.js';
-import { importRdlx, crosstabTablix, translateExpression, ImportBudgetError, OUTPUT_LIMITS, reportId, safeName, rewordItems } from './rdlx.js';
+import { importRdlx, guarded, stoppedEarly, crosstabTablix, translateExpression, ImportBudgetError, OUTPUT_LIMITS, reportId, safeName, rewordItems } from './rdlx.js';
 import { jasperMarkup, rtfMarkup } from './markup.js';
 import { javaToVb, javaPattern, halfEvenDigits, kindOf, integral, Untranslatable } from './java.js';
 
@@ -55,8 +55,8 @@ export function importJrxml(input, opts = {}) {
       const error = `The report is too large to import: ${e.message}`;
       return { ...importRdlx({}, { name }), warnings: [`${error}.`], error };
     }
-    notes.push(`The import stopped early (${e instanceof Error ? e.message : e}), so parts of the report are missing.`);
-    ar = {};
+    const error = stoppedEarly(e);
+    return { ...importRdlx({}, { name }), warnings: [`${error}, so the report is empty.`, ...notes], error };
   }
   const r = importRdlx(ar, { name });
   if (r.error) return r;
@@ -432,10 +432,43 @@ function toRdlx(root, notes, charts, reportName, resolve) {
       const n = norm(e);
       if (!n) continue;
       if (n.kind === 'elementGroup') { out.push(...items(e, c)); continue; }
-      const it = item(n, c);
-      if (it) out.push(it);
+      const it = guarded(() => item(n, c), (why) => ({ __pos: e.pos, Type: n.kind, Name: nameFor(n, n.kind), __drop: `it could not be converted (${why}), so it was left out.` }));
+      if (it) { if (!it.__drop) printing(n, it, c); out.push(it); }
     }
     return out;
+  }
+
+  const orElse = (list) => (list.length === 1 ? list[0] : list.map(x => `(${x})`).join(' OrElse '));
+  /**
+   * isPrintRepeatedValues="false" (a text prints only when its value changes) and isRemoveLineWhenBlank="true" (the line
+   * goes when nothing on it prints). __blank: when the element prints nothing ("" never), for stack(), which removes lines.
+   */
+  function printing(n, it, c) {
+    const a = n.a, repeat = a.isPrintRepeatedValues ?? a.printRepeatedValues, remove = (a.isRemoveLineWhenBlank ?? a.removeLineWhenBlank) === 'true';
+    const say = (m) => (it.__notes ||= []).push(m);
+    const v = it.Type === 'textbox' && typeof it.Value === 'string' && it.Value.startsWith('=') ? it.Value.slice(1) : null;
+    const hidden = it.Visibility?.Hidden, when = [];
+    if (typeof hidden === 'string') when.push(hidden.slice(1));
+    if (repeat === 'false' && !(exprOf(n.re, 'printWhenExpression') ?? exprOf(n.el, 'printWhenExpression'))) { // with a condition of its own, Jasper prints it whenever that holds
+      if (v == null || n.kind !== 'textField' || c.page) { if (n.kind !== 'textField' || !c.page) say(n.kind === 'textField' ? 'it prints only when its value changes in JasperReports; here it prints every time.' : 'it is not printed again after the first time in JasperReports (isPrintRepeatedValues is false); here it prints every time.'); }
+      else if (a.evaluationTime && a.evaluationTime !== 'Now') say('it prints only when its value changes in JasperReports; it is filled in later, so here it prints every time.');
+      else {
+        // a row whose band did not print does not count: the value prints again after it (it shows once too often, never too little)
+        const seen = c.when ? `Previous(${c.when}) AndAlso ` : '';
+        when.push(`${seen}((IsNothing(${v}) AndAlso IsNothing(Previous(${v}))) OrElse Previous(${v}) = (${v}))`);
+        it.Visibility = { Hidden: `=${orElse(when)}` };
+        if (c.when) say('it prints again after a row whose band is left out; JasperReports compares it with the last row printed.');
+        const change = a.printWhenGroupChanges, inner = groups[groups.length - 1];
+        const byGroup = groups.some(g => (exprOf(g, 'expression', 'groupExpression') || '').trim() === (exprOf(n.el, 'expression', 'textFieldExpression') || '').trim());
+        if (c.inDetail && groups.length && !byGroup && change !== inner.attrs.name) say('it prints when its value changes and at the start of each group; JasperReports prints it only when its value changes.');
+        if ((a.isPrintInFirstWholeBand ?? a.printInFirstWholeBand) === 'true') say('JasperReports prints it again at the top of each page; here it prints only when its value changes.');
+      }
+    }
+    if (!remove) return;
+    if ((c.depth || 0) > 0 || c.page) { if (when.length || v != null) say('JasperReports removes its line when nothing on it prints; here the line stays, empty.'); return; }
+    if (hidden === true) when.push('True');
+    if (v != null) when.push(`Len(Trim(JavaStr(${v}))) = 0${it.Style?.NullText ? '' : ` OrElse IsNothing(${v})`}`);
+    it.__blank = when.length ? orElse(when) : '';
   }
 
   /** @param {any} n @param {any} c */
@@ -655,7 +688,11 @@ function toRdlx(root, notes, charts, reportName, resolve) {
         const src = exprOf(m, 'measureExpression', 'expression');
         if (!src) continue;
         let v;
-        try { v = { s: `${agg || 'Sum'}(${sub(src, cc, 0).s})`, t: 'num', p: 9, i: agg === 'Count' || agg === 'CountDistinct' }; } catch (er) { if (!(er instanceof Untranslatable)) throw er; notes.push(`the measure "${m.attrs.name}" uses ${er.message}, so it is left out.`); continue; }
+        try {
+          // the measure's class decides how it prints: an Integer sum has no ".0" (and an Integer average is cut to a whole number)
+          const whole = integral(m.attrs.class), s = `${agg || 'Sum'}(${sub(src, cc, 0).s})`;
+          v = { s: whole && agg === 'Avg' ? `Fix(${s})` : s, t: agg === 'First' ? kindOf(m.attrs.class) : 'num', p: 9, i: whole || agg === 'Count' || agg === 'CountDistinct' };
+        } catch (er) { if (!(er instanceof Untranslatable)) throw er; notes.push(`the measure "${m.attrs.name}" uses ${er.message}, so it is left out.`); continue; }
         xtab.set(m.attrs.name, v);
         for (const g of [...rowGs, ...colGs]) xtab.set(`${m.attrs.name}_${g.attrs.name}_ALL`, v); // a total: the same formula over the total's rows
       }
@@ -673,25 +710,67 @@ function toRdlx(root, notes, charts, reportName, resolve) {
       };
       const cellOf = (rg, cg) => cells.find(x => (x.attrs.rowTotalGroup || null) === rg && (x.attrs.columnTotalGroup || null) === cg);
       const base = cellOf(null, null);
-      const values = texts(base);
+      // left to right, then down: the order of the elements in the file says nothing
+      const across = (list) => [...list].sort((p, q) => parseFloat(p.Left) - parseFloat(q.Left) || parseFloat(p.Top) - parseFloat(q.Top));
+      const values = across(texts(base));
       if (!values.length) { it.Type = 'crosstab'; it.__drop = 'the crosstab has no value cell, so it was left out.'; return it; }
-      const header = (g, which) => texts(kid(g, which === 'row' ? 'crosstabRowHeader' : 'crosstabColumnHeader') || kid(g, 'header'))[0];
-      const totalHeader = (g, which) => texts(kid(g, which === 'row' ? 'crosstabTotalRowHeader' : 'crosstabTotalColumnHeader') || kid(g, 'totalHeader'))[0];
+      const unused = new Map(); // header texts the matrix has no place for
+      const words = (i) => String(i.Value ?? '').replace(/^="?|"$/g, '').trim();
+      const literal = (i) => { const s = String(i.Value ?? '').trim(); return !s.startsWith('='); };
+      const headerEl = (g, which) => kid(g, which === 'row' ? 'crosstabRowHeader' : 'crosstabColumnHeader') || kid(g, 'header');
+      /** The text of a group's header that shows the group's value; the others may head the value columns. */
+      const header = (g, which) => {
+        const list = across(texts(headerEl(g, which))), el = contentsOf(headerEl(g, which) || g);
+        for (const i of list) unused.set(i, true);
+        const own = new RegExp(`\\$V\\{${String(g.attrs.name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\}`);
+        const src = new Map(elementsOf(el).map(x => [x.pos, exprOf(x, 'expression', 'textFieldExpression') || '']));
+        let hit = list.find(i => own.test(src.get(i.__pos) || '')) || list.find(i => !literal(i));
+        const last = which === 'column' && g === colGs[colGs.length - 1];
+        if (!hit && !(last && list.length)) hit = list[0];
+        if (last) for (const i of list) if (i !== hit) labels.push(i);
+        if (hit) { unused.delete(hit); return literal(hit) ? { ...hit, Value: `="${String(hit.Value).replace(/"/g, '""')}"` } : hit; }
+        return { Type: 'textbox', Name: `${g.attrs.name}_header`, Value: '=""' }; // it shows nothing in JasperReports: the bucket's value is not printed either
+      };
+      const labels = [];
+      const totalHeader = (g, which) => {
+        const list = texts(kid(g, which === 'row' ? 'crosstabTotalRowHeader' : 'crosstabTotalColumnHeader') || kid(g, 'totalHeader'));
+        const hit = list.find(literal) || list[0];
+        for (const i of list) if (i !== hit) unused.set(i, true);
+        return hit;
+      };
+      /** A group's total with no room (cells of height or width 0): JasperReports prints none. */
+      const flat = (g, which) => { const own = cells.filter(x => x.attrs[which === 'row' ? 'rowTotalGroup' : 'columnTotalGroup'] === g.attrs.name); return own.length > 0 && own.every(x => Number(x.attrs[which === 'row' ? 'height' : 'width']) === 0); };
       const group = (g, which) => {
-        const key = xtab.get(g.attrs.name), tp = g.attrs.totalPosition;
-        return { name: g.attrs.name, key: key && '=' + key.s, desc: kid(g, 'bucket')?.attrs.order === 'Descending', size: pt(Number(which === 'row' ? g.attrs.width : g.attrs.height) || (which === 'row' ? 80 : 20)),
+        const key = xtab.get(g.attrs.name), tp = flat(g, which) ? 'None' : g.attrs.totalPosition;
+        const given = which === 'row' ? g.attrs.width : g.attrs.height;
+        return { name: g.attrs.name, key: key && '=' + key.s, desc: kid(g, 'bucket')?.attrs.order === 'Descending', size: pt(Number(given) || (which === 'row' ? (given === '0' ? 1 : 80) : 20)),
           header: header(g, which), total: tp === 'Start' ? 'before' : tp === 'End' ? 'after' : null, totalHeader: tp && tp !== 'None' ? totalHeader(g, which) : undefined };
       };
       const cache = new Map();
-      const cellTexts = (rg, cg) => { const key = `${rg}|${cg}`; if (!cache.has(key)) { const x = cellOf(rg, cg); cache.set(key, x ? texts(x) : values); } return cache.get(key); };
+      const cellTexts = (rg, cg) => { const key = `${rg}|${cg}`; if (!cache.has(key)) { const x = cellOf(rg, cg); cache.set(key, x ? across(texts(x)) : values); } return cache.get(key); };
+      const rows = rowGs.map(g => group(g, 'row')), columns = colGs.map(g => group(g, 'column'));
+      // each value column: the header text over it, by position; else the measure its cell shows
+      const taken = new Set();
+      const labelOf = (v, k) => {
+        const l = parseFloat(v.Left), r = l + parseFloat(v.Width);
+        const over = (i) => Math.min(r, parseFloat(i.Left) + parseFloat(i.Width)) - Math.max(l, parseFloat(i.Left));
+        const h = labels.filter(i => !taken.has(i) && over(i) > 0.5 * Math.min(parseFloat(v.Width), parseFloat(i.Width))).sort((p, q) => over(q) - over(p))[0];
+        if (h) { taken.add(h); unused.delete(h); return h.Value; }
+        const m = measures.find(x => { const y = xtab.get(x.attrs.name); return y && String(v.Value).includes(y.s); });
+        if (values.length > 1) notes.push(`its value column ${k + 1} has no header text in the design; it is headed "${m?.attrs.name || `Value ${k + 1}`}" here.`);
+        return m?.attrs.name || `Value ${k + 1}`;
+      };
+      const widths = values.map(v => parseFloat(v.Width) || 0);
       const tx = crosstabTablix({
         dataSet: ds, repeatHeaders: !(e.attrs.isRepeatColumnHeaders === 'false' || e.attrs.repeatColumnHeaders === 'false'),
-        rowHeight: pt(Number(base.attrs.height) || 16), columnWidth: pt(Number(base.attrs.width) || 60),
-        rows: rowGs.map(g => group(g, 'row')), columns: colGs.map(g => group(g, 'column')),
-        values: values.map((v, k) => ({ label: measures[k]?.attrs.name || `Value ${k + 1}` })),
-        cell: (r, cl, k) => { const t = cellTexts(r, cl); return t[k] || t[0] || values[k]; },
+        rowHeight: pt(Number(base.attrs.height) || 16), columnWidth: pt(values.length > 1 ? Math.max(...widths) || 60 : Number(base.attrs.width) || 60),
+        rows, columns, values: values.map((v, k) => ({ label: labelOf(v, k) })),
+        cell: (r, cl, k) => { const t = cellTexts(r, cl); return t.find(i => i.Value === values[k].Value) || (t.length === values.length ? t[k] : null) || t[0] || values[k]; },
+        cornerAt: Math.max(0, rowGs.findIndex(g => g.attrs.width !== '0')),
         corner: texts(kid(e, 'crosstabHeaderCell') || kid(e, 'headerCell'))[0],
       });
+      if (values.length === 1) for (const i of labels) if (!taken.has(i)) unused.set(i, true); // one value has no heading in a matrix
+      if (unused.size) notes.push(`${unused.size === 1 ? 'a text' : `${unused.size} texts`} of its headers ${unused.size === 1 ? 'is' : 'are'} not shown (a matrix has one text per header): ${[...unused.keys()].slice(0, 6).map(i => `"${words(i).slice(0, 60)}"`).join(', ')}${unused.size > 6 ? ', …' : ''}.`);
       if (extra) notes.push(`${extra} shapes or other elements in its cells are not shown: a ReportLeaf matrix shows group headers, values and totals.`);
       Object.assign(it, tx, { Name: it.Name, __notes: [...notes, ...tx.__notes] });
       if (ds !== MAIN && !kids(root, 'subDataset').some(s => s.attrs.name === ds)) notes.push(`its data set "${ds}" is not in the file.`);
@@ -811,26 +890,81 @@ function toRdlx(root, notes, charts, reportName, resolve) {
   /** a section element's band (JR6 <title><band>, JR7 <title height>) and its height */
   const bandOf = (sec) => { if (!sec) return null; const b = kid(sec, 'band'); return b || sec; };
   const bandH = (b) => Number(b?.attrs.height) || 0;
-  /** several bands (detail, group header/footer can hold more than one) stacked into one, each band's printWhen kept */
+  const box = (y, h, its, hidden) => ({ __own: true, Type: 'rectangle', Name: `Band${++seq}`, Left: '0pt', Top: pt(y), Width: pt(colW), Height: pt(h), ReportItems: its, ...(hidden ? { Visibility: { Hidden: hidden } } : {}) });
+  const NO_HEIGHT = 0.01; // points: an item needs some height to be drawn
+  /**
+   * Parts stacked top to bottom: { h, items, hidden } (hidden: the condition that leaves the part out, with its space).
+   * A part that can go takes no height in the design: what is below stands at its top and moves down by what it shows.
+   * h: the height without the parts that can go; last: nothing follows the last part, so it keeps its place and height.
+   */
+  function pile(parts, last) {
+    let y = 0, moving = false;
+    const out = [];
+    parts.forEach((p, k) => {
+      if (p.hidden) {
+        const end = last && k === parts.length - 1;
+        out.push(end ? box(y, p.h, p.items, p.hidden) : box(y, NO_HEIGHT, [box(0, p.h, p.items)], p.hidden));
+        moving = true;
+        y += NO_HEIGHT;
+        return;
+      }
+      if (moving) { if (p.h > 0) out.push(box(y, p.h, p.items)); else out.push(...p.items.map(i => shift(i, y))); } // a box keeps the space below its last item
+      else for (const i of p.items) out.push(shift(i, y));
+      y += p.h;
+    });
+    return { h: y, items: out };
+  }
+  /** A band's items by lines, when lines can go (isRemoveLineWhenBlank): [{ h, items, hidden }], else null. */
+  function lines(its, h) {
+    if (!its.some(i => i.__blank)) return null;
+    const top = (i) => parseFloat(i.Top) || 0, bottom = (i) => top(i) + (parseFloat(i.Height) || 0);
+    const parts = [];
+    let at = 0, group = [], end = 0;
+    const flush = () => {
+      if (!group.length) return;
+      const t = Math.min(...group.map(top));
+      const goes = group.every(i => i.__blank);
+      if (!goes) for (const i of group) if (i.__blank) (i.__notes ||= []).push('JasperReports removes its line when nothing on it prints; other items share the line, so here it stays.');
+      const hidden = goes ? `=${group.map(i => `(${i.__blank})`).join(' AndAlso ')}` : undefined;
+      if (t > at) parts.push({ h: t - at, items: [] });
+      parts.push({ h: end - t, items: group.map(i => shift(i, -t)), hidden });
+      at = end; group = [];
+    };
+    for (const i of [...its].sort((p, q) => top(p) - top(q))) {
+      if (group.length && top(i) >= end - 0.01) flush();
+      if (!group.length) end = 0;
+      group.push(i); end = Math.max(end, bottom(i));
+    }
+    flush();
+    if (h > at) parts.push({ h: h - at, items: [] });
+    return parts;
+  }
+  /**
+   * The bands of a section (detail, group header and footer can hold more than one) as one. A band whose
+   * printWhenExpression is false takes no space; in the page header and footer, whose height is fixed, it leaves its space.
+   */
   function stack(sec, c) {
     const bands = sec ? (kids(sec, 'band').length ? kids(sec, 'band') : [sec]) : [];
+    const parts = bands.map(b => {
+      partSeq = 0;
+      const pw = exprOf(b, 'printWhenExpression');
+      const holder = {}, v = pw ? setting(pw, holder, 'the condition that prints the band', c) : undefined;
+      const its = items(b, v ? { ...c, when: `(${v.slice(1)})` } : c);
+      const h = bandH(b) || partSeq * PART_H;
+      const ls = c.page ? null : lines(its, h);
+      const inner = ls ? pile(ls, false) : { h, items: its };
+      for (const i of its) delete i.__blank;
+      if (pw && !v) { const o = box(0, inner.h, inner.items); Object.assign(o, holder); return { h: inner.h, items: [o] }; }
+      return { h: inner.h, items: inner.items, hidden: v && `=Not (${v.slice(1)})` };
+    });
+    if (!c.page) return { ...pile(parts, c.last), full: bands.reduce((t, b) => t + bandH(b), 0) };
     let y = 0;
     const out = [];
-    for (const b of bands) {
-      partSeq = 0;
-      const its = items(b, c);
-      const h = bandH(b) || partSeq * PART_H;
-      const pw = exprOf(b, 'printWhenExpression');
-      if (pw) {
-        /** @type {Record<string, any>} */
-        const box = { Type: 'rectangle', Name: `Band${++seq}`, Left: '0pt', Top: pt(y), Width: pt(colW), Height: pt(h), ReportItems: its };
-        const v = setting(pw, box, 'the condition that prints the band', c);
-        if (v) box.Visibility = { Hidden: `=Not (${v.slice(1)})` };
-        out.push(box);
-      } else for (const i of its) out.push(shift(i, y));
-      y += h;
+    for (const p of parts) {
+      if (p.hidden) { const o = box(y, p.h, p.items, p.hidden); o.__info = ['its band leaves its space empty when it does not print.']; out.push(o); } else out.push(...p.items.map(i => shift(i, y)));
+      y += p.h;
     }
-    return { h: y, items: out };
+    return { h: y, items: out, full: y };
   }
   /** a copy of an item tree with fresh names (names are unique in a report) */
   const rename = (i) => ({ ...i, Name: `${i.Name}_1`, ...(Array.isArray(i.ReportItems) ? { ReportItems: i.ReportItems.map(rename) } : {}) });
@@ -856,8 +990,8 @@ function toRdlx(root, notes, charts, reportName, resolve) {
   const pageFooter = stack(kid(root, 'pageFooter'), { page: true });
   const lastPageFooter = kid(root, 'lastPageFooter');
   if (lastPageFooter && bandH(bandOf(lastPageFooter))) note('The last page footer is not converted: every page gets the page footer.');
-  const summary = stack(kid(root, 'summary'), { band: 'summary' });
-  const detail = stack(kid(root, 'detail'), { inDetail: true, band: 'detail' });
+  const summary = stack(kid(root, 'summary'), { band: 'summary', last: true });
+  const detail = stack(kid(root, 'detail'), { inDetail: true, band: 'detail', last: true });
   for (const [k, what] of [['background', 'The background band (a watermark)'], ['noData', 'The "no data" band']]) if (kid(root, k) && bandH(bandOf(kid(root, k)))) note(`${what} is not converted.`);
   if (colHeader.items.length) note('The column header is printed at the top of every page, as part of the page header.');
 
@@ -872,7 +1006,7 @@ function toRdlx(root, notes, charts, reportName, resolve) {
       for (const n of G.__notes || []) note(n);
     }
     const h = stack(kid(g, 'groupHeader'), { band: 'gh', gi: gi + 1 });
-    const f = stack(kid(g, 'groupFooter'), { band: 'gf', gi: gi + 1 });
+    const f = stack(kid(g, 'groupFooter'), { band: 'gf', gi: gi + 1, last: true });
     G.Header = { Height: pt(h.h), ReportItems: h.items };
     G.Footer = { Height: pt(f.h), ReportItems: f.items };
     if (g.attrs.isStartNewPage === 'true' || g.attrs.startNewPage === 'true') G.Group.PageBreak = { BreakLocation: 'Between' };
@@ -881,7 +1015,8 @@ function toRdlx(root, notes, charts, reportName, resolve) {
     if (g.attrs.isStartNewColumn === 'true' || g.attrs.startNewColumn === 'true') note(`The group "${g.attrs.name}" starts a new column in JasperReports; here it does not.`);
     return G;
   });
-  const sorts = kids(root, 'sortField').map(s => {
+  /** The sort fields of the report or of a sub data set: its rows are sorted before anything reads them. */
+  const sortsOf = (ds) => kids(ds, 'sortField').map(s => {
     if (s.attrs.type === 'Variable') { note(`Rows are sorted by the variable ${s.attrs.name} in JasperReports; that sort is left out.`); return null; }
     return { Value: `=${fieldRef(s.attrs.name).s}`, Direction: s.attrs.order === 'Descending' ? 'Descending' : 'Ascending' };
   }).filter(Boolean);
@@ -895,7 +1030,7 @@ function toRdlx(root, notes, charts, reportName, resolve) {
   if (titleNewPage) body.push({ Type: 'rectangle', Name: `Break${++seq}`, Left: '0pt', Top: pt(y), Width: '0pt', Height: '0pt', PageBreakAtStart: true, ReportItems: [] });
   // Jasper prints the title above the page header on page 1: there the page and column headers follow the title in the
   // body (a copy), and the page header band starts on page 2
-  const headFirst = title.h > 0 && !titleNewPage && pageHeader.h + colHeader.h > 0;
+  const headFirst = title.full > 0 && !titleNewPage && pageHeader.h + colHeader.h > 0;
   if (headFirst) {
     const copy = (list, dy) => list.map(i => shift(rename(i), dy));
     body.push(...copy(pageHeader.items, y), ...copy(colHeader.items, y + pageHeader.h));
@@ -904,7 +1039,7 @@ function toRdlx(root, notes, charts, reportName, resolve) {
   const listH = detail.h + Groups.reduce((s, g) => s + (parseFloat(g.Header.Height) || 0) + (parseFloat(g.Footer.Height) || 0), 0);
   if (detail.items.length || Groups.length) {
     body.push({ Type: 'bandedlist', Name: DETAILS, DataSetName: MAIN, Left: '0pt', Top: pt(y), Width: pt(colW), Height: pt(listH),
-      Details: { Height: pt(detail.h), ReportItems: detail.items }, Groups, ...(sorts.length ? { SortExpressions: sorts } : {}) });
+      Details: { Height: pt(detail.h), ReportItems: detail.items }, Groups });
     y += listH;
   }
   const sumNewPage = A.isSummaryNewPage === 'true' || A.summaryNewPage === 'true';
@@ -957,19 +1092,21 @@ function toRdlx(root, notes, charts, reportName, resolve) {
       for (const n of holder.__notes || []) note(n);
       if (v) set.Filters = [{ FilterExpression: v, Operator: 'Equal', FilterValues: ['=True'] }];
     }
+    const sorts = sortsOf(ds);
+    if (sorts.length) set.SortExpressions = sorts;
     DataSets.push(set);
   };
-  addSet(MAIN, root);
-  for (const sd of kids(root, 'subDataset')) if (sd.attrs.name) addSet(sd.attrs.name, sd);
+  const safeSet = (name, ds) => guarded(() => addSet(name, ds), (why) => note(`Data set "${name}": it could not be read (${why}); set its source and fields.`));
+  safeSet(MAIN, root);
+  for (const sd of kids(root, 'subDataset')) if (sd.attrs.name) safeSet(sd.attrs.name, sd);
 
   /* ---------------------------------------------------------------- parameters */
 
   const SKIP = /^(java\.awt\.Image|java\.io\.\w+|java\.util\.(Map|Collection|List|Locale|TimeZone|ResourceBundle)|java\.sql\.Connection|net\.sf\.jasperreports\..+|java\.lang\.Object|java\.net\.URL)$/;
   const ReportParameters = [];
-  for (const p of params) {
-    const nm = p.attrs.name;
-    if (!nm) continue;
-    if (SKIP.test(p.attrs.class || '')) { note(`The parameter "${nm}" holds a ${String(p.attrs.class).split('.').pop()} (passed by Java code); it is not a report parameter in ReportLeaf.`); continue; }
+  for (const p of params) if (p.attrs.name) guarded(() => parameter(p, p.attrs.name), (why) => { note(`The settings of parameter "${p.attrs.name}" could not be read (${why}).`); ReportParameters.push({ Name: p.attrs.name }); });
+  function parameter(p, nm) {
+    if (SKIP.test(p.attrs.class || '')) { note(`The parameter "${nm}" holds a ${String(p.attrs.class).split('.').pop()} (passed by Java code); it is not a report parameter in ReportLeaf.`); return; }
     const k = kindOf(p.attrs.class);
     /** @type {Record<string, any>} */
     const rp = { Name: nm, DataType: { num: /Integer|Long|Short|Byte/.test(p.attrs.class || '') ? 'Integer' : 'Float', bool: 'Boolean', date: 'DateTime' }[k] || 'String', Prompt: (txt(p, 'parameterDescription') ?? txt(p, 'description') ?? nm).trim() || nm };

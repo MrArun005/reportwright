@@ -162,6 +162,6 @@ describe('pw --version', () => {
       expect(r.status).toBe(0);
       expect(r.stdout.trim()).toBe(`pw ${version} (reportleaf), engine ${version}`);
     }
-    expect(run(['--help']).stderr).toContain('pw --version');
+    expect(run(['--help']).stdout).toContain('pw --version');
   });
 });

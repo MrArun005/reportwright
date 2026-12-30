@@ -9,6 +9,7 @@
  *   approximated  the item is in the report, but something about it is lost or changed (a warning says what)
  *   dropped       the item is not in the report (a warning says why)
  */
+import { COLOR_NAMES as NAMED } from '../engine/colors.js';
 import { PAGE_SIZES } from '../engine/units.js';
 import { FONT_FAMILIES } from '../engine/text/fonts.js';
 import { checkValue } from '../engine/expr/evaluate.js';
@@ -28,25 +29,6 @@ export function toPt(v, fallback = 0) {
 }
 
 // CSS colour names: ActiveReports uses them freely, ReportLeaf's exporters know only a few.
-const NAMED = Object.fromEntries(('aliceblue:f0f8ff,antiquewhite:faebd7,aqua:00ffff,aquamarine:7fffd4,azure:f0ffff,beige:f5f5dc,bisque:ffe4c4,black:000000,' +
-  'blanchedalmond:ffebcd,blue:0000ff,blueviolet:8a2be2,brown:a52a2a,burlywood:deb887,cadetblue:5f9ea0,chartreuse:7fff00,chocolate:d2691e,coral:ff7f50,' +
-  'cornflowerblue:6495ed,cornsilk:fff8dc,crimson:dc143c,cyan:00ffff,darkblue:00008b,darkcyan:008b8b,darkgoldenrod:b8860b,darkgray:a9a9a9,darkgreen:006400,' +
-  'darkgrey:a9a9a9,darkkhaki:bdb76b,darkmagenta:8b008b,darkolivegreen:556b2f,darkorange:ff8c00,darkorchid:9932cc,darkred:8b0000,darksalmon:e9967a,' +
-  'darkseagreen:8fbc8f,darkslateblue:483d8b,darkslategray:2f4f4f,darkslategrey:2f4f4f,darkturquoise:00ced1,darkviolet:9400d3,deeppink:ff1493,' +
-  'deepskyblue:00bfff,dimgray:696969,dimgrey:696969,dodgerblue:1e90ff,firebrick:b22222,floralwhite:fffaf0,forestgreen:228b22,fuchsia:ff00ff,' +
-  'gainsboro:dcdcdc,ghostwhite:f8f8ff,gold:ffd700,goldenrod:daa520,gray:808080,green:008000,greenyellow:adff2f,grey:808080,honeydew:f0fff0,hotpink:ff69b4,' +
-  'indianred:cd5c5c,indigo:4b0082,ivory:fffff0,khaki:f0e68c,lavender:e6e6fa,lavenderblush:fff0f5,lawngreen:7cfc00,lemonchiffon:fffacd,lightblue:add8e6,' +
-  'lightcoral:f08080,lightcyan:e0ffff,lightgoldenrodyellow:fafad2,lightgray:d3d3d3,lightgreen:90ee90,lightgrey:d3d3d3,lightpink:ffb6c1,lightsalmon:ffa07a,' +
-  'lightseagreen:20b2aa,lightskyblue:87cefa,lightslategray:778899,lightslategrey:778899,lightsteelblue:b0c4de,lightyellow:ffffe0,lime:00ff00,limegreen:32cd32,' +
-  'linen:faf0e6,magenta:ff00ff,maroon:800000,mediumaquamarine:66cdaa,mediumblue:0000cd,mediumorchid:ba55d3,mediumpurple:9370db,mediumseagreen:3cb371,' +
-  'mediumslateblue:7b68ee,mediumspringgreen:00fa9a,mediumturquoise:48d1cc,mediumvioletred:c71585,midnightblue:191970,mintcream:f5fffa,mistyrose:ffe4e1,' +
-  'moccasin:ffe4b5,navajowhite:ffdead,navy:000080,oldlace:fdf5e6,olive:808000,olivedrab:6b8e23,orange:ffa500,orangered:ff4500,orchid:da70d6,' +
-  'palegoldenrod:eee8aa,palegreen:98fb98,paleturquoise:afeeee,palevioletred:db7093,papayawhip:ffefd5,peachpuff:ffdab9,peru:cd853f,pink:ffc0cb,plum:dda0dd,' +
-  'powderblue:b0e0e6,purple:800080,rebeccapurple:663399,red:ff0000,rosybrown:bc8f8f,royalblue:4169e1,saddlebrown:8b4513,salmon:fa8072,sandybrown:f4a460,' +
-  'seagreen:2e8b57,seashell:fff5ee,sienna:a0522d,silver:c0c0c0,skyblue:87ceeb,slateblue:6a5acd,slategray:708090,slategrey:708090,snow:fffafa,' +
-  'springgreen:00ff7f,steelblue:4682b4,tan:d2b48c,teal:008080,thistle:d8bfd8,tomato:ff6347,turquoise:40e0d0,violet:ee82ee,wheat:f5deb3,white:ffffff,' +
-  'whitesmoke:f5f5f5,yellow:ffff00,yellowgreen:9acd32').split(',').map(p => p.split(':')));
-
 /** A CSS colour as "#rrggbb". null: transparent. undefined: not a colour. */
 export function hexColor(c) {
   if (c == null || c === '') return undefined;
@@ -307,10 +289,51 @@ function vbDate(s) {
   return m ? `${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}${m[4].trim() ? ' ' + m[4].trim() : ''}` : s;
 }
 
+/** What the .rdl front end knows to be dates, during one import: field and parameter names, lower case. @type {{ fields: Set<string>, params: Set<string> } | null} */
+let DATES = null;
+const DATE_CALLS = new Set(['now', 'today', 'cdate', 'dateadd', 'dateserial', 'datevalue']);
+const SAME_KIND = new Set(['first', 'last', 'min', 'max', 'previous']);
+/** Is this expression certainly a date? @param {any} n @param {{ fields: Set<string>, params: Set<string> }} d */
+function isDateAst(n, d, depth = 0) {
+  if (!n || depth > 20) return false;
+  if (n.k === 'date') return true;
+  if (n.k === 'id') return DATE_CALLS.has(n.name.toLowerCase()) && /^(now|today)$/i.test(n.name);
+  const name = String(n.name || '').toLowerCase();
+  const root = (x) => (x?.k === 'id' ? x.name.toLowerCase() : '');
+  if (n.k === 'bang') return root(n.obj) === 'globals' && name === 'executiontime';
+  if (n.k === 'dot') {
+    if (root(n.obj) === 'datetime') return name === 'now' || name === 'today';
+    if (name === 'date') return isDateAst(n.obj, d, depth + 1); // Now.Date
+    const o = n.obj;
+    if (name !== 'value') return false;
+    const of = o?.k === 'bang' ? root(o.obj) : o?.k === 'call' && o.args.length === 1 && o.args[0].k === 'str' ? root(o.fn) : '';
+    const key = safeName(o?.k === 'bang' ? o.name : o?.args?.[0]?.v).toLowerCase();
+    return of === 'fields' ? d.fields.has(key) : of === 'parameters' ? d.params.has(key) : false;
+  }
+  if (n.k !== 'call') return false;
+  if (n.fn?.k === 'dot') return /^add(days|months|years|hours|minutes|seconds)$/i.test(n.fn.name) && isDateAst(n.fn.obj, d, depth + 1);
+  const f = root(n.fn);
+  if (DATE_CALLS.has(f)) return true;
+  if (SAME_KIND.has(f)) return isDateAst(n.args[0], d, depth + 1);
+  if (f === 'iif' && n.args.length === 3) {
+    const [a, b] = [n.args[1], n.args[2]], is = (x) => isDateAst(x, d, depth + 1);
+    return (is(a) && (is(b) || b.k === 'null')) || (a.k === 'null' && is(b));
+  }
+  return false;
+}
+/** The same for a report value ("=…"). @param {any} v @param {{ fields: Set<string>, params: Set<string> }} d */
+export function isDateValue(v, d) {
+  if (typeof v !== 'string' || !v.trimStart().startsWith('=') || v.length > 5000) return false;
+  try { return isDateAst(vbParse(v.trimStart().slice(1)), d); } catch { return false; }
+}
+
+/** One side of a & b: SSRS joins a date as the culture's general date. */
+const joined = (x, o) => (DATES && isDateAst(x, DATES) ? fn('Format', [em(x, o), atom(q('G'))]) : em(x, o));
+
 function emBin(n, o) {
   const A = () => em(n.a, o), B = () => em(n.b, o);
   switch (n.op) {
-    case '&': return { s: `${wrap(A(), 5)} & ${wrap(B(), 6)}`, p: 5 };
+    case '&': return { s: `${wrap(joined(n.a, o), 5)} & ${wrap(joined(n.b, o), 6)}`, p: 5 };
     case '+': case '-': return { s: `${wrap(A(), 6)} ${n.op} ${wrap(B(), 7)}`, p: 6 };
     case '*': case '/': return { s: `${wrap(A(), 7)} ${n.op} ${wrap(B(), 8)}`, p: 7 };
     case 'mod': return { s: `${wrap(A(), 7)} % ${wrap(B(), 8)}`, p: 7 };
@@ -360,10 +383,13 @@ function emGlobal(name) {
   return g ? atom(`Globals.${g}`) : no(`Globals!${name}`);
 }
 
+/** Fields.x; with inScope (a group's condition read in a row under it): the group's first row, First(Fields.x, "Group"). */
+const fieldRef = (name, o) => (o.inScope && !o.inAgg ? fn('First', [atom(`Fields.${safeName(name)}`), atom(q(o.inScope))]) : atom(`${o.fields || 'Fields'}.${safeName(name)}`));
+
 function emMember(n, o) {
   if (n.k === 'bang') {
     const root = ROOT(n.obj);
-    if (root === 'fields') return atom(`${o.fields || 'Fields'}.${safeName(n.name)}`);
+    if (root === 'fields') return fieldRef(n.name, o);
     if (root === 'parameters') return atom(`Parameters.${safeName(n.name)}`);
     if (root === 'partproperties') return atom(`PartProperties.${safeName(n.name)}`);
     if (root === 'globals') return emGlobal(n.name);
@@ -387,7 +413,7 @@ function emMember(n, o) {
     if (prop === 'value') return em(obj, o);
   }
   const root = ROOT(obj);
-  if (root === 'fields') return atom(`${o.fields || 'Fields'}.${safeName(n.name)}`);
+  if (root === 'fields') return fieldRef(n.name, o);
   if (root === 'parameters') return atom(`Parameters.${safeName(n.name)}`);
   if (root === 'globals') return emGlobal(n.name);
   if (root === 'dateinterval') return INTERVAL[prop] ? atom(q(INTERVAL[prop])) : no(`DateInterval.${n.name}`);
@@ -429,7 +455,7 @@ function emCall(n, o, res) {
       return MATH[m] ? fn(MATH[m], args.map(a => em(a, o))) : no(`Math.${f.name}`);
     }
     if (root === 'convert') return CONVERT[m] ? fn(CONVERT[m], [em(args[0], o)]) : no(`Convert.${f.name}`);
-    if (root === 'strings' || root === 'datetime') return emFunc(f.name, args, o, res);
+    if (['strings', 'datetime', 'interaction', 'dateandtime', 'information', 'conversion'].includes(root)) return emFunc(f.name, args, o, res);
     if (root === 'string' && m === 'format') { if (!args.length) return no('String.Format without a format'); return atom(`String.Format(${args.map(a => em(a, o).s).join(', ')})`); }
     if (root === 'string') return no(`String.${f.name}`);
     return emMethod(f.obj, m, f.name, args, o);
@@ -442,7 +468,7 @@ function emMethod(objNode, m, name, args, o) {
   const v = () => em(objNode, o);
   const a = (i) => em(args[i], o);
   switch (m) {
-    case 'tostring': return args.length ? fn('Format', [v(), a(0)]) : fn('CStr', [v()]);
+    case 'tostring': return args.length ? fn('Format', [v(), a(0)]) : DATES && isDateAst(objNode, DATES) ? fn('Format', [v(), atom(q('G'))]) : fn('CStr', [v()]);
     case 'toupper': case 'toupperinvariant': return fn('Upper', [v()]);
     case 'tolower': case 'tolowerinvariant': return fn('Lower', [v()]);
     case 'trim': return fn('Trim', [v()]);
@@ -497,15 +523,16 @@ function emFunc(name, args, o, res) {
   const all = () => args.map(a => em(a, o));
   if (AGG[w]) {
     if (!args.length) return no(`${name}() without an expression`);
-    const sc = scopeArg(args[1], o, name);
+    const sc = scopeArg(args[1], o, name) || (o.inScope ? atom(q(o.inScope)) : null);
     // Sum(x, "Group", Recursive): a recursive group's node and the nodes below it
     const rec = args.length > 2 && sc && args[2].k === 'id' && args[2].name.toLowerCase() === 'recursive';
     if (args.length > 2 && !rec) o.notes.push(`${name}: the third argument is ignored`);
-    return fn(AGG[w], sc ? [em(args[0], o), sc, ...(rec ? [atom('"Recursive"')] : [])] : [em(args[0], o)]);
+    const arg = em(args[0], o.inScope ? { ...o, inAgg: true } : o);
+    return fn(AGG[w], sc ? [arg, sc, ...(rec ? [atom('"Recursive"')] : [])] : [arg]);
   }
   switch (w) {
     case 'level': { const sc = args.length ? scopeArg(args[0], o, name) : null; return fn('Level', sc ? [sc] : []); }
-    case 'countrows': { const sc = scopeArg(args[0], o, name); return fn('CountRows', sc ? [sc] : []); }
+    case 'countrows': { const sc = scopeArg(args[0], o, name) || (o.inScope ? atom(q(o.inScope)) : null); return fn('CountRows', sc ? [sc] : []); }
     case 'rownumber': { const sc = scopeArg(args[0], o, name); return fn('RowNumber', sc ? [sc] : []); }
     case 'runningvalue': {
       if (args.length < 2) return no('RunningValue without a function');
@@ -553,6 +580,7 @@ function emFunc(name, args, o, res) {
     case 'rtrim': return fn('TrimEnd', all());
     case 'mid': if (args.length > 3) return no('Mid with extra arguments'); break;
   }
+  if (w === 'cstr' && args.length === 1 && DATES && isDateAst(args[0], DATES)) return fn('Format', [em(args[0], o), atom(q('G'))]);
   if (SAME[w]) return fn(SAME[w], all());
   if (CONVERT[w] && args.length === 1) return fn(CONVERT[w], all()); // ToDecimal(x): a Convert method on its own
   return no(`the function ${name}()`);
@@ -569,7 +597,7 @@ function asTemplate(ast, o) {
     return s.startsWith('=') ? undefined : s;
   }
   if (parts.length === 1) return undefined;
-  const out = parts.map(p => (lit(p) ? String(p.v).replace(/[{}]/g, '$&$&') : `{${em(p, o).s}}`)).join('');
+  const out = parts.map(p => (lit(p) ? String(p.v).replace(/[{}]/g, '$&$&') : `{${joined(p, o).s}}`)).join('');
   return out.startsWith('=') ? undefined : out;
 }
 
@@ -579,9 +607,10 @@ const escText = (s) => (s.includes('{') ? s.replace(/[{}]/g, '$&$&') : s);
 /**
  * Translate one ActiveReports value (literal text or "=expression") into a ReportLeaf value.
  * @param {any} src
- * @param {{ text?: boolean, fields?: string, region?: string, scopes?: Map<string, string|null>, lit?: string | ((s: string) => string) }} [opt]
+ * @param {{ text?: boolean, fields?: string, region?: string, scopes?: Map<string, string|null>, lit?: string | ((s: string) => string), inScope?: string }} [opt]
  *   text: the value is shown as text (concatenations become templates; what cannot be translated stays visible as text).
  *   fields: "Parent" reads fields from the enclosing list row. region: the data region, for Nothing scopes.
+ *   inScope: the expression belongs to this group (or region) but is read in a row under it: its fields and aggregates name the group.
  *   scopes: ActiveReports scope name → ReportLeaf scope (null: drop it). lit: map style literals ("color", "weight", "align").
  * @returns {{ value: any, ok: boolean, notes: string[] }} value is undefined when nothing usable is left outside text.
  */
@@ -595,7 +624,7 @@ export function translateExpression(src, opt = {}) {
     const v = escText(src);
     return { value: !opt.text && lit ? lit(v) : v, ok: true, notes };
   }
-  const o = { notes, fields: opt.fields, region: opt.region, scopes: opt.scopes, runScopes: opt.runScopes, lit, params: opt.params };
+  const o = { notes, fields: opt.fields, region: opt.region, scopes: opt.scopes, runScopes: opt.runScopes, lit, params: opt.params, inScope: opt.inScope };
   try {
     const ast = vbParse(src.trimStart().slice(1));
     let value = opt.text ? asTemplate(ast, o) : undefined;
@@ -625,6 +654,18 @@ const AGG_RE = /\b(Sum|Avg|Count|CountDistinct|CountRows|Min|Max|First|Last|Runn
  * with an error instead of using the memory. Exported for the .rdl front end, which has budgets of its own.
  */
 export class ImportBudgetError extends Error {}
+/**
+ * One part of an import (a parameter, a data set, an item): an unexpected error costs that part only, and is said.
+ * @template T @param {() => T} part @param {(why: string) => T} lost says what is missing and gives what stands in for it
+ */
+export function guarded(part, lost) {
+  try { return part(); } catch (e) {
+    if (e instanceof ImportBudgetError) throw e;
+    return lost(e instanceof Error ? e.message : String(e));
+  }
+}
+/** The error of an import that stopped early: what it gives is empty, so it is a failure, not a report. */
+export const stoppedEarly = (e) => `The import stopped early (${e instanceof Error ? e.message : e})`;
 export const OUTPUT_LIMITS = { cells: 1_000_000, cellsPerTable: 250_000, chars: 16_000_000 };
 /** An empty row of n cells, charged to the budget. */
 function blankCells(cx, n) {
@@ -674,12 +715,13 @@ function newContext() {
 
 /** Count one report item and collect what happens to it. */
 function track(cx, ar, label) {
-  cx.stats.items++;
+  const own = ar?.__own === true; // a box the importer made: not an item of the file, so not counted
+  if (!own) cx.stats.items++;
   const name = String(ar?.Name || label || ar?.Type || 'item');
   /** @param {string} kind @param {string} msg */
   const say = (kind, msg) => { if (!t.notes.some(n => n.message === msg)) t.notes.push({ kind, message: msg }); cx.warn(`${name}: ${msg}`); };
   const t = {
-    name, state: 'mapped', pos: typeof ar?.__pos === 'number' ? ar.__pos : undefined,
+    name, own, state: 'mapped', pos: typeof ar?.__pos === 'number' ? ar.__pos : undefined,
     /** @type {{ kind: string, message: string }[]} */ notes: [],
     /** @type {string[]} expressions that could not be translated */ exprs: [],
     /** in the report, with something lost or changed */
@@ -689,14 +731,14 @@ function track(cx, ar, label) {
     /** not in the report */
     drop(msg) { t.state = 'dropped'; say('dropped', msg); },
   };
-  cx.items.push(t);
+  if (!own) cx.items.push(t);
   for (const x of Array.isArray(ar?.__exprs) ? ar.__exprs : []) if (typeof x === 'string' && !t.exprs.includes(x)) t.exprs.push(x); // a front end's untranslated expressions
   for (const n of Array.isArray(ar?.__notes) ? ar.__notes : []) t.approx(n); // notes from a front end (the .rdl importer)
   for (const n of Array.isArray(ar?.__info) ? ar.__info : []) t.note(n); // information only: nothing is lost
   return t;
 }
 /** @typedef {ReturnType<typeof track>} T */
-function finish(cx, t, out) { cx.stats[t.state]++; return t.state === 'dropped' ? null : out; }
+function finish(cx, t, out) { if (!t.own) cx.stats[t.state]++; return t.state === 'dropped' ? null : out; }
 
 /** A unique item name; generated names also avoid every name in the file. */
 function uniq(cx, base, generated = false) {
@@ -710,10 +752,10 @@ function uniq(cx, base, generated = false) {
 /**
  * Translate a value for item t, saying what was lost.
  * @param {Cx} cx @param {T} t @param {any} v @param {Ctx} ctx
- * @param {{ text?: boolean, what?: string, fields?: string, lit?: string }} [opt]
+ * @param {{ text?: boolean, what?: string, fields?: string, lit?: string, inScope?: string }} [opt]
  */
 function ex(cx, t, v, ctx, opt = {}) {
-  const r = translateExpression(v, { text: opt.text, fields: opt.fields, lit: opt.lit, region: ctx.region, scopes: cx.scopes, runScopes: cx.runScopes });
+  const r = translateExpression(v, { text: opt.text, fields: opt.fields, lit: opt.lit, region: ctx.region, scopes: cx.scopes, runScopes: cx.runScopes, inScope: opt.inScope });
   if (!r.ok && typeof v === 'string' && !t.exprs.includes(v)) t.exprs.push(v);
   if (!r.ok) t.approx(`${r.notes.join('; ')}; ${opt.text ? 'the expression is shown as text' : `${opt.what || 'that setting'} is left out`}.`);
   else for (const n of r.notes) t.approx(`${n}.`);
@@ -789,6 +831,7 @@ function textStyle(st, cx, t, ctx, { box = false } = {}) {
     set('textAlign', styleVal(st.TextAlign, cx, t, ctx, 'alignment', (v) => ALIGN[String(v).toLowerCase()], 'align'));
     set('verticalAlign', styleVal(st.VerticalAlign, cx, t, ctx, 'vertical alignment', (v) => VALIGN[String(v).toLowerCase()]));
     set('format', styleVal(st.Format, cx, t, ctx, 'format', formatOf, 'format'));
+    if (st.__general && out.format === undefined) out.format = 'G'; // a date with no Format (rdl.js): the culture's general date
     if (typeof st.NullText === 'string') set('nullText', st.NullText); // the JasperReports front end's "null"
     if (st.LineHeight && !isExpr(st.LineHeight)) {
       const size = out.fontSize || 10, lh = toPt(st.LineHeight, 0);
@@ -998,6 +1041,42 @@ function visibility(v, cx, t, ctx) {
   if (isFalse(v.Hidden)) return undefined;
   if (isTrue(v.Hidden)) return true;
   return ex(cx, t, v.Hidden, ctx, { what: 'the condition that hides it' });
+}
+
+/**
+ * What hides a thing made of several source elements (a row and the members above it, a rectangle and its row): true, one
+ * expression that is true when any of theirs is, or undefined. Those a click shows (ToggleItem) are left to `toggled`.
+ * @param {any[]} list Visibility elements @param {(v: any) => void} [toggled]
+ */
+export function hiddenBy(list, toggled) {
+  const src = [];
+  for (const v of list) {
+    if (!v || typeof v !== 'object' || isFalse(v.Hidden)) continue;
+    if (v.ToggleItem) { toggled?.(v); continue; }
+    if (isTrue(v.Hidden)) return true;
+    src.push(String(v.Hidden).trim());
+  }
+  return src.length > 1 ? '=' + src.map(s => `(${s.replace(/^=/, '')})`).join(' Or ') : src[0];
+}
+/** The first words of a row or column, to name it in a note. */
+const wordsOf = (items) => { for (const i of items) { const v = i && (i.Value ?? i.Text); if (typeof v === 'string' && v.trim()) return ` ("${v.trim().slice(0, 40)}")`; } return ''; };
+const never = 'so it is always shown';
+/**
+ * The `hidden` of a table row (or column): any of the Visibility elements above it. inScope: the group or region a
+ * condition belongs to when that is not the row's own scope.
+ * @param {{ v: any, inScope?: string }[]} list @param {string} what names it, in notes
+ */
+function hiddenRow(list, what, cx, t, ctx) {
+  const out = [];
+  for (const { v, inScope } of list) {
+    const h = hiddenBy([v], (x) => t.approx(`${what} is hidden until a click on "${x.ToggleItem}" in ActiveReports; ReportLeaf cannot toggle it, ${never}.`));
+    if (h === true) return true;
+    if (!h) continue;
+    const e = ex(cx, t, h, ctx, { inScope, what: `the condition that hides ${what}` });
+    if (e === undefined) t.approx(`the condition that hides ${what} could not be converted, ${never}: check that it holds nothing private.`);
+    else if (!out.includes(e)) out.push(e);
+  }
+  return out.length > 1 ? '=' + out.map(inner).join(' or ') : out[0];
 }
 
 function breaks(ar) {
@@ -1375,15 +1454,6 @@ function cellOf(c, cx, tt, ctx, kind, opt = {}) {
         if (by !== undefined) cell.sortBy = by;
         if (kind !== 'header') t.approx('its sort link works only in the table header in ReportLeaf.');
       }
-      if (ar.Visibility && !ar.Visibility.ToggleItem && !isFalse(ar.Visibility.Hidden)) {
-        const h = isTrue(ar.Visibility.Hidden) ? true : ex(cx, t, ar.Visibility.Hidden, ctx, { what: 'the condition that hides it' });
-        if (h === true) cell.value = '';
-        else if (h !== undefined) {
-          const raw = ex(cx, t, ar.Value ?? '', ctx, { what: 'its value' });
-          cell.value = `=IIF(${h.slice(1)}, "", ${inner(raw ?? '')})`;
-          t.approx('it is hidden by a condition; ReportLeaf clears its text instead, so its background and borders stay.');
-        }
-      } else if (ar.Visibility?.ToggleItem) t.approx(`a click on "${ar.Visibility.ToggleItem}" toggles it in ActiveReports; here it is always shown.`);
     } else if (type === 'checkbox') {
       const v = ex(cx, t, ar.Checked ?? false, ctx, { what: 'the checked state' });
       cell.value = `=IIF(${inner(v ?? false)}, "Yes", "No")`;
@@ -1393,7 +1463,8 @@ function cellOf(c, cx, tt, ctx, kind, opt = {}) {
     } else if ((type === 'rectangle' || type === 'container') && (ar.ReportItems || []).length === 1 && String(ar.ReportItems[0]?.Type).toLowerCase() === 'textbox') {
       t.approx('this rectangle in a table cell is replaced by the text box inside it.');
       cx.stats[t.state]++;
-      const innerCell = cellOf({ Item: ar.ReportItems[0] }, cx, tt, ctx, kind, opt);
+      const inside = ar.ReportItems[0], both = hiddenBy([ar.Visibility, inside.Visibility], (v) => toggledCell(v, t));
+      const innerCell = cellOf({ Item: { ...inside, Visibility: both === undefined ? undefined : { Hidden: both } } }, cx, tt, ctx, kind, opt);
       cell = { ...innerCell, style: { ...textStyle(ar.Style, cx, t, ctx, { box: true }), ...innerCell.style } };
       if (span > 1) cell.colSpan = span;
       if (Number(c?.RowSpan) > 1) cell.rowSpan = Math.floor(Number(c.RowSpan));
@@ -1402,11 +1473,26 @@ function cellOf(c, cx, tt, ctx, kind, opt = {}) {
       t.drop(`a ${ar.Type} inside a table cell is not supported, so the cell is empty.`);
       dropInside(ar, cx);
     } else t.drop(`the item type "${ar.Type || '(none)'}" is not supported in a table cell, so the cell is empty.`);
+    if (t.state !== 'dropped') hideCell(ar, cell, cx, t, ctx);
     finish(cx, t, null);
   }
   if (span > 1) cell.colSpan = span;
   if (Number(c?.RowSpan) > 1) cell.rowSpan = Math.floor(Number(c.RowSpan));
   return cell;
+}
+
+const toggledCell = (v, t) => t.approx(`a click on "${v.ToggleItem}" toggles it in ActiveReports; here it is always shown.`);
+/** A text cell its item's Visibility hides: its text is cleared (a cell cannot go on its own). */
+function hideCell(ar, cell, cx, t, ctx) {
+  const src = hiddenBy([ar.Visibility], (v) => toggledCell(v, t));
+  const h = src === true || src === undefined ? src : ex(cx, t, src, ctx, { what: 'the condition that hides it' });
+  if (h === undefined) return;
+  for (const k of ['action', 'tooltip', 'bookmark', 'sortBy']) if (h === true) delete cell[k]; // they can hold the value too
+  if (h === true) { cell.value = ''; return; }
+  // a template ("Total: {…}") is an expression here: its translation without the template
+  const raw = typeof cell.value === 'string' && !cell.value.startsWith('=') && /[{}]/.test(cell.value) ? ex(cx, t, ar.Value ?? '', ctx, { what: 'its value' }) : cell.value;
+  cell.value = `=IIF(${inner(h)}, "", ${inner(raw ?? '')})`;
+  t.approx('it is hidden by a condition; ReportLeaf clears its text instead, so its background and borders stay.');
 }
 
 /** Report items a table cell can hold as a nested item (the cell lays them out in its box). */
@@ -1440,20 +1526,22 @@ function rowCells(src, N, cx, tt, ctx, kind, offset = 0) {
   return cells;
 }
 
-function tableRows(rows, N, cx, tt, ctx, kind) {
+/** vis: the Visibility of what holds the rows (a group and the groups around it, the details). */
+function tableRows(rows, N, cx, tt, ctx, kind, vis = []) {
   const out = [];
-  for (const r of Array.isArray(rows) ? rows : []) {
+  for (const [i, r] of (Array.isArray(rows) ? rows : []).entries()) {
     if (!r || typeof r !== 'object') continue;
-    if (r.Visibility && !r.Visibility.ToggleItem && isTrue(r.Visibility.Hidden)) { tt.approx('a hidden row was left out.'); continue; }
-    if (r.Visibility && !r.Visibility.ToggleItem && !isFalse(r.Visibility.Hidden)) tt.approx('a row hidden by a condition is always shown.');
     const cellSrc = r.TableCells || r.Cells || [];
+    const hidden = hiddenRow([...vis, { v: r.Visibility }], `row ${i + 1} of its ${ROW_PART[kind]}${wordsOf(cellSrc.map(c => c?.Item))}`, cx, tt, ctx);
     /** @type {Record<string, any>} */
     const row = { height: toPt(r.Height, 18), cells: rowCells(cellSrc, N, cx, tt, ctx, kind) };
     if (!cellSrc.some(c => isTrue(c?.Item?.CanGrow))) row.canGrow = false;
+    if (hidden !== undefined) row.hidden = hidden;
     out.push(row);
   }
   return out;
 }
+const ROW_PART = { header: 'header', groupHeader: 'group header', detail: 'details', groupFooter: 'group footer', footer: 'footer' };
 
 /** Drill-down: the level shown by a click on a text box above it → the group above becomes collapsible. */
 function toggles(groups, levelVis, tt) {
@@ -1465,7 +1553,7 @@ function toggles(groups, levelVis, tt) {
       above.collapsible = true;
       above.initiallyCollapsed = !isFalse(v.Hidden);
       if (!isTrue(v.Hidden) && !isFalse(v.Hidden)) tt.approx('whether a group starts collapsed depends on an expression; it starts collapsed.');
-    } else if (!isFalse(v.Hidden)) tt.approx('rows hidden by a condition are always shown.');
+    } // hidden without a toggle: the rows carry it (hiddenRow)
   });
 }
 
@@ -1478,13 +1566,19 @@ const TEXT_CELL = (it) => !it || ['textbox', 'formattedtext', 'checkbox'].includ
  * each cell a positioned item. ReportLeaf table cells hold only text.
  */
 function tableAsBands(ar) {
-  const widths = ar.TableColumns.filter(Boolean).map(c => toPt(c.Width, 72));
+  const colVis = ar.TableColumns.filter(Boolean).map(c => c.Visibility);
+  const lost = []; // hidden until a click: said on the converted item
+  const vis = (...list) => { const h = hiddenBy(list, (v) => lost.push(`something in it is hidden until a click on "${v.ToggleItem}" in ActiveReports; ReportLeaf cannot toggle it, ${never}.`)); return h === undefined ? undefined : { Hidden: h }; };
+  const gone = colVis.map(v => vis(v)?.Hidden === true);
+  const widths = ar.TableColumns.filter(Boolean).map((c, i) => (gone[i] ? 0 : toPt(c.Width, 72)));
   const xs = widths.map((_, i) => widths.slice(0, i).reduce((a, b) => a + b, 0));
-  const band = (rows) => {
+  const band = (rows, ...outer) => {
     let y = 0;
     const items = [];
     for (const r of Array.isArray(rows) ? rows : []) {
       if (!r) continue;
+      const rv = vis(r.Visibility, ...outer);
+      if (rv?.Hidden === true) continue;
       const h = toPt(r.Height, 18);
       const list = r.TableCells || r.Cells || [];
       const positional = list.length === widths.length || list.some(c => c == null);
@@ -1492,9 +1586,9 @@ function tableAsBands(ar) {
       for (const c of list) {
         if (col >= widths.length) break;
         const span = Math.max(1, Math.floor(Number(c?.ColSpan) || 1));
-        if (c?.Item) {
+        if (c?.Item && !gone.slice(col, col + span).every(Boolean)) {
           const w = widths.slice(col, col + span).reduce((a, b) => a + b, 0);
-          items.push({ ...c.Item, Left: `${r2(xs[col])}pt`, Top: `${r2(y)}pt`, Width: `${r2(w)}pt`, Height: `${h}pt` });
+          items.push({ ...c.Item, Visibility: vis(rv, c.Item.Visibility, ...(span === 1 ? [colVis[col]] : [])), Left: `${r2(xs[col])}pt`, Top: `${r2(y)}pt`, Width: `${r2(w)}pt`, Height: `${h}pt` });
         }
         col += c == null || positional ? 1 : span;
       }
@@ -1502,11 +1596,14 @@ function tableAsBands(ar) {
     }
     return { Height: `${r2(y)}pt`, ReportItems: items };
   };
+  const gs = (ar.TableGroups || []).filter(Boolean), groupVis = gs.map(g => g.Visibility);
   return {
     Type: 'bandedlist', Name: ar.Name, DataSetName: ar.DataSetName, Left: ar.Left, Top: ar.Top, Width: `${r2(widths.reduce((a, b) => a + b, 0))}pt`,
     Visibility: ar.Visibility, Filters: ar.Filters, SortExpressions: ar.SortExpressions ?? ar.Details?.SortExpressions, PageBreak: ar.PageBreak,
-    Header: band(ar.Header?.TableRows), Details: band(ar.Details?.TableRows), Footer: band(ar.Footer?.TableRows),
-    Groups: (ar.TableGroups || []).filter(Boolean).map(g => ({ Group: g.Group || g.Grouping, SortExpressions: g.SortExpressions, KeepTogether: g.KeepTogether, Header: band(g.Header?.TableRows), Footer: band(g.Footer?.TableRows) })),
+    Header: band(ar.Header?.TableRows), Details: band(ar.Details?.TableRows, ar.Details?.Visibility, ...groupVis), Footer: band(ar.Footer?.TableRows),
+    Groups: gs.map((g, i) => ({ Group: g.Group || g.Grouping, SortExpressions: g.SortExpressions, KeepTogether: g.KeepTogether,
+      Header: band(g.Header?.TableRows, ...groupVis.slice(0, i + 1)), Footer: band(g.Footer?.TableRows, ...groupVis.slice(0, i + 1)) })),
+    __notes: [...(ar.__notes || []), ...new Set(lost)], __info: ar.__info,
     __note: 'its cells hold more than text, so each row becomes a band of positioned items: cells no longer grow together and the header does not repeat on new pages.',
   };
 }
@@ -1525,19 +1622,26 @@ function table(ar, cx, ctx) {
   const it = common(ar, cx, t, ctx, 'table');
   const rctx = { ...ctx, region: it.name, top: false };
   const N = cols.length;
-  it.columns = cols.map(c => ({ width: toPt(c.Width, 72) }));
-  if (cols.some(c => c.Visibility && !isFalse(c.Visibility.Hidden))) t.approx('a hidden column is shown.');
+  it.columns = cols.map((c, i) => {
+    const h = hiddenRow([{ v: c.Visibility }], `column ${i + 1}${wordsOf((ar.Header?.TableRows || []).map(r => (r?.TableCells || r?.Cells || [])[i]?.Item))}`, cx, t, rctx);
+    return { width: toPt(c.Width, 72), ...(h !== undefined ? { hidden: h } : {}) };
+  });
   it.dataSet = ar.DataSetName || ctx.dataSet;
   it.repeatHeader = isTrue(ar.Header?.RepeatOnNewPage);
   it.header = tableRows(ar.Header?.TableRows, N, cx, t, rctx, 'header');
   const sorts = sortList(ar.SortExpressions ?? ar.Details?.SortExpressions, cx, t, rctx, it.dataSet);
+  // a group's Visibility (not a drill-down) hides every row in it: read in the group's scope from the rows below
+  /** @type {{ v: any, inScope?: string }[]} */
+  const above = [];
   it.groups = (Array.isArray(ar.TableGroups) ? ar.TableGroups : []).filter(Boolean).map((g, i) => {
     const G = g.Group || g.Grouping || {};
+    const own = g.Visibility && !g.Visibility.ToggleItem ? [{ v: g.Visibility }] : [];
     const keys = (G.GroupExpressions || []).map(e => ex(cx, t, e, rctx, { what: 'a group expression' })).filter(k => k !== undefined);
     /** @type {Record<string, any>} */
     const out = { name: G.Name || uniq(cx, `${it.name}_Group${i + 1}`, true), expr: keys.length ? joinKeys(keys) : '=""' };
-    out.header = tableRows(g.Header?.TableRows, N, cx, t, rctx, 'groupHeader');
-    out.footer = tableRows(g.Footer?.TableRows, N, cx, t, rctx, 'groupFooter');
+    out.header = tableRows(g.Header?.TableRows, N, cx, t, rctx, 'groupHeader', [...above, ...own]);
+    out.footer = tableRows(g.Footer?.TableRows, N, cx, t, rctx, 'groupFooter', [...above, ...own]);
+    above.push(...own.map(o => ({ ...o, inScope: out.name })));
     const gs = groupSort(g.SortExpressions ?? G.SortExpressions, out.expr, cx, t, rctx, `the group "${out.name}"`, it.dataSet);
     if (gs.dir) out.sort = gs.dir;
     if (gs.rows) sorts.splice(i, 0, gs.rows);
@@ -1552,17 +1656,18 @@ function table(ar, cx, ctx) {
     if (!keys.length) t.approx(`the group "${out.name}" has no group expression, so all rows form one group.`);
     return out;
   });
-  it.detail = tableRows(ar.Details?.TableRows, N, cx, t, rctx, 'detail');
+  it.detail = tableRows(ar.Details?.TableRows, N, cx, t, rctx, 'detail', [...above, ...(ar.Details?.Visibility?.ToggleItem ? [] : [{ v: ar.Details?.Visibility }])]);
   it.footer = tableRows(ar.Footer?.TableRows, N, cx, t, rctx, 'footer');
   toggles(it.groups, [...(ar.TableGroups || []).filter(Boolean).map(g => g.Visibility), ar.Details?.Visibility], t);
   if ((ar.Details?.Group || ar.Details?.Grouping)?.GroupExpressions?.length) t.approx('its detail rows are grouped (one row per group) in ActiveReports; ReportLeaf shows every row.');
-  if (ar.Details?.Visibility && !ar.Details.Visibility.ToggleItem && isTrue(ar.Details.Visibility.Hidden)) it.detail = [];
   regionData(ar, it, cx, t, rctx, ctx);
   if (sorts.length) it.sort = sorts;
   it.noRowsText = ar.NoRowsMessage ? ex(cx, t, ar.NoRowsMessage, rctx, { text: true }) : '';
-  it.w = r2(it.columns.reduce((s, c) => s + c.width, 0));
+  it.w = widthOf(it.columns);
   return finish(cx, t, it);
 }
+/** The width of a table: its columns that are not hidden for good. */
+const widthOf = (cols) => r2(cols.reduce((s, c) => s + (c.hidden === true ? 0 : c.width), 0));
 
 /** Filters of a data region, plus the parent keys when it sits in a grouped list over the same data. */
 function regionData(ar, it, cx, t, rctx, ctx) {
@@ -1638,7 +1743,7 @@ export function crosstabTablix(s) {
   return {
     Type: 'tablix', Name: s.name, __notes: notes, DataSetName: s.dataSet, Filters: [], SortExpressions: [], RepeatColumnHeaders: s.repeatHeaders === false ? 'false' : 'true',
     Body: { Columns: cL.map(() => ({ Width: s.columnWidth })), Rows: rL.map(r => ({ Height: s.rowHeight, Cells: cL.map(c => ({ Item: s.cell(r.total, c.total, c.k) })) })) },
-    Corner: s.corner ? [[{ Item: s.corner }]] : [],
+    Corner: s.corner ? [[...Array.from({ length: Math.min(s.cornerAt || 0, s.rows.length - 1) }, () => ({})), { Item: s.corner }]] : [], // cornerAt: the first row group with a width
     RowHierarchy: { LevelSizes: s.rows.map(g => g.size), Members: rowMs },
     ColumnHierarchy: { LevelSizes: s.columns.map(g => g.size), Members: colMs },
   };
@@ -1707,13 +1812,26 @@ function tablixTable(ar, cx, ctx) {
       for (const m of ms) {
         const start = leaf;
         const span = m.Header ? Number(m.Header.LevelCount) || 1 : 0;
-        if (m.Visibility && !isFalse(m.Visibility.Hidden)) t.approx('a hidden column is shown.');
         if (members(m.Children ? { Members: m.Children } : null).length) walkCols(members({ Members: m.Children }), level + span); else leaf++;
         if (m.Header?.Item && level < C && R + start < N) grid[level][R + start] = cellOf({ Item: m.Header.Item, ColSpan: leaf - start }, cx, t, rctx, 'header');
       }
     };
     walkCols(members(colH), 0);
     colH.LevelSizes.forEach((h, l) => colRows.push({ height: toPt(h, 18), cells: grid[l] }));
+  }
+
+  // hidden columns: a column member's Visibility (or that of one above it)
+  {
+    let leaf = 0;
+    const walkVis = (ms, vis) => { for (const m of ms) {
+      const v = [...vis, { v: m.Visibility }], kids = members({ Members: m.Children });
+      if (kids.length) { walkVis(kids, v); continue; }
+      const i = leaf++, col = it.columns[R + i];
+      if (!col) continue;
+      const h = hiddenRow(v, `column ${i + 1}${wordsOf([m.Header?.Item, ...(ar.Body.Rows || []).map(r => r?.Cells?.[i]?.Item)])}`, cx, t, rctx);
+      if (h !== undefined) col.hidden = h;
+    } };
+    walkVis(members(colH), []);
   }
 
   // row hierarchy → leaves (one per body row) in order, each with the members above it
@@ -1755,15 +1873,30 @@ function tablixTable(ar, cx, ctx) {
     const br = ar.Body.Rows?.[L.bi];
     L.row = { height: toPt(br?.Height, 18), cells: rowCells(br?.Cells, N, cx, t, rctx, L.kind === 'detail' ? 'detail' : L.depth === 0 && L.place !== 'after' ? 'header' : 'groupHeader', R) };
     if (!(br?.Cells || []).some(c => isTrue(c?.Item?.CanGrow))) L.row.canGrow = false;
+    // hidden: by its own member or any above it. A group's drill-down (ToggleItem) is toggles()'s; a condition that belongs
+    // to a group (or the whole table) and is read in a row further down names that group
+    let owner = it.name, detail = false;
+    const vis = [], own = L.kind === 'detail' ? null : groups[L.depth - 1]?.name || it.name;
+    for (const { m } of L.path) {
+      if (isDyn(m)) owner = groups.find(g => g.m === m)?.name || owner; else if (m.Group) detail = true;
+      if (!(m.Group && m.Visibility?.ToggleItem)) vis.push({ v: m.Visibility, inScope: detail || owner === own ? undefined : owner });
+    }
+    L.hide = (list) => { const h = hiddenRow(list, `row ${L.bi + 1}${wordsOf((br?.Cells || []).map(c => c?.Item))}`, cx, t, rctx); if (h !== undefined) L.row.hidden = h; else delete L.row.hidden; };
+    L.vis = vis;
+    L.hide(vis);
   }
   // a member's header sits in the first row under it (ActiveReports merges it down the rows)
   const placed = new Set();
   const keyOf = (g) => { const ks = (g?.m.Group.GroupExpressions || []).map(e => translateExpression(e, { scopes: cx.scopes }).value).filter(k => typeof k === 'string'); return ks.length ? joinKeys(ks) : null; };
+  const skipped = new Set();
   for (const L of leaves) {
     for (const p of L.path) {
       if (placed.has(p.m)) continue;
+      const others = () => leaves.some(o => o !== L && o.row.hidden !== true && o.path.some(x => x.m === p.m));
+      if (L.row.hidden === true && others()) { skipped.add(p.m); continue; } // in the first row that shows
       placed.add(p.m);
       if (!p.m.Header?.Item || p.level >= R) continue;
+      if (typeof L.row.hidden === 'string' && isFalse(p.m.Visibility?.Hidden) && others()) t.approx(`the header "${p.m.Header.Item.Name || p.m.Group?.Name || ''}" is in row ${L.bi + 1}, which a condition hides: it goes with that row.`);
       const gi = groups.findIndex(g => g.m === p.m);
       const span = Math.min(p.span, R - p.level);
       if (gi >= 0 && L.kind === 'detail' && L.depth >= gi + 1) { // the first detail row under the group (nested groups' headers share it)
@@ -1772,7 +1905,7 @@ function tablixTable(ar, cx, ctx) {
         // the first header row of an inner group: shown on that group's first instance in this one (stair-step headers in one row)
         const key = keyOf(groups[L.depth - 1]);
         L.row.cells[p.level] = cellOf({ Item: p.m.Header.Item, ColSpan: span }, cx, t, rctx, 'groupHeader', { firstIn: { key, group: groups[gi].name } });
-      } else if (gi >= 0 && !(L.depth === gi + 1 && (L.kind === 'self' || L.place === 'before'))) {
+      } else if (gi >= 0 && !(L.depth === gi + 1 && (L.kind === 'self' || L.place === 'before' || skipped.has(p.m)))) {
         const cells = blankCells(cx, N);
         cells[p.level] = cellOf({ Item: p.m.Header.Item, ColSpan: span }, cx, t, rctx, 'groupHeader');
         groups[gi].header.unshift({ height: L.row.height, cells });
@@ -1789,6 +1922,7 @@ function tablixTable(ar, cx, ctx) {
   }
   if (problem) {
     t.approx(`${problem}, so its rows are listed without groups.`);
+    for (const L of leaves) L.hide(L.vis.map(({ v }) => ({ v }))); // no groups to name
     it.header = colRows;
     it.groups = [];
     it.detail = leaves.map(L => L.row);
@@ -1823,7 +1957,7 @@ function tablixTable(ar, cx, ctx) {
   it.repeatHeader = isTrue(ar.RepeatColumnHeaders) || members(rowH).some(m => !m.Group && isTrue(m.RepeatOnNewPage));
   regionData(ar, it, cx, t, rctx, ctx);
   it.noRowsText = ar.NoRowsMessage ? ex(cx, t, ar.NoRowsMessage, rctx, { text: true }) : '';
-  it.w = r2(it.columns.reduce((s, c) => s + c.width, 0));
+  it.w = widthOf(it.columns);
   return finish(cx, t, it);
 }
 
@@ -1842,15 +1976,28 @@ function tablixMatrix(ar, cx, ctx) {
   const leafIndex = (ms) => { const map = new Map(); let n = 0; const walk = (list) => { for (const m of list) { map.set(m, m.BodyIndex ?? n); const kids = members({ Members: m.Children }); if (kids.length) walk(kids); else n++; } }; walk(ms); return map; };
   const rIdx = leafIndex(rowMs), cIdx = leafIndex(colMs);
   /** The chain of dynamic members, with the static member beside each (its total) and the leaves under the innermost. */
+  let allHidden = '';
+  const hiddenFor = (m) => hiddenBy([m?.Visibility], (v) => t.approx(`"${m.Group?.Name || m.Header?.Item?.Name || 'a row or column'}" is hidden until a click on "${v.ToggleItem}" in ActiveReports; ReportLeaf cannot toggle it, ${never}.`));
   const chainOf = (ms, which) => {
     const levels = [];
     let list = ms, leaves = [];
     while (list.length) {
+      // static rows and columns (totals, values) hidden for good are left out
+      const kept = list.filter(m => m.Group || hiddenFor(m) !== true);
+      if (kept.length < list.length) t.note(`${list.length - kept.length === 1 ? `a ${which}` : `${list.length - kept.length} ${which}s`} hidden in ActiveReports ${list.length - kept.length === 1 ? 'is' : 'are'} left out.`);
+      list = kept;
       const dyns = list.filter(isDyn);
-      if (!dyns.length) { leaves = list; break; }
+      if (!dyns.length) { leaves = list; if (!list.length) allHidden ||= `every ${which} in it`; break; }
       if (dyns.length > 1) t.approx(`two ${which} groups sit side by side; only the first is kept.`);
       const d = dyns[0], i = list.indexOf(d);
       const before = list.slice(0, i).find(m => !m.Group), after = list.slice(i + 1).find(m => !m.Group);
+      if (!d.Visibility?.ToggleItem && isTrue(d.Visibility?.Hidden)) {
+        // a group hidden for good: only the totals beside it show, as the lines of the group around it
+        const tm = after || before;
+        if (levels.length && tm) { t.note(`the ${which} group "${d.Group.Name}" is hidden in ActiveReports, so it is left out: its totals show.`); leaves = [tm]; } else allHidden ||= `the ${which} group "${d.Group.Name}"`;
+        break;
+      }
+      for (const m of [after, before]) if (m && typeof hiddenFor(m) === 'string') t.approx(`its total "${m.Header?.Item?.Value ?? m.Header?.Item?.Name ?? ''}" is hidden by a condition in ActiveReports; ReportLeaf cannot hide a matrix total by a condition, ${never}.`);
       levels.push({ m: d, total: after ? 'after' : before ? 'before' : 'none', tm: after || before || null });
       list = members({ Members: d.Children });
       if (!list.length) leaves = [d];
@@ -1871,6 +2018,10 @@ function tablixMatrix(ar, cx, ctx) {
     const hv = m.Header?.Item?.Value;
     if (m.Header?.Item) used.add(m.Header.Item);
     if (isExpr(hv)) { const label = ex(cx, t, hv, rctx, { what: 'a group header' }); if (typeof label === 'string' && label !== g.expr) g.label = label; }
+    const hs = m.Header?.Item?.Style, hf = hs && !isExpr(hs.Format) ? formatOf(hs.Format) : undefined;
+    if (hf) g.format = hf;
+    else if (hs?.__general) g.format = 'G';
+    else if (isExpr(hs?.Format)) t.approx(`the format of the group header "${m.Header.Item.Name || g.name || ''}" is set by an expression; it is left out.`);
     const clickOf = (x) => x && action(x.Action ?? x.ActionInfo, cx, t, rctx); // a header cell's drill-through, link, bookmark jump
     const ha = clickOf(m.Header?.Item);
     if (ha) g.action = ha;
@@ -1890,24 +2041,46 @@ function tablixMatrix(ar, cx, ctx) {
   };
   it.rowGroups = rc.levels.slice(0, 8).map((L, l) => groupOf(L, l, 'row'));
   it.columnGroups = cc.levels.slice(0, 8).map((L, l) => groupOf(L, l, 'column'));
+  /** A group a condition hides: by its rows, a filter; by parameters only, the group folds into one line. Totals change with either, so it is said. */
+  const hideFilters = [];
+  const hideGroup = (L, l, gs) => {
+    const name = L.m.Group.Name, src = L.m.Visibility.Hidden;
+    const e = ex(cx, t, src, rctx, { what: `the condition that hides the group "${name}"` });
+    if (e === undefined || AGG_RE.test(e)) { t.approx(`the group "${name}" is hidden by ${src} in ActiveReports, which ReportLeaf cannot do in a matrix, ${never}: check that it holds nothing private.`); return; }
+    if (l > 0 && !/\bFields\b/.test(e)) {
+      gs[l].expr = `=IIF(${inner(e)}, "", ${inner(gs[l].expr)})`;
+      if (gs[l].label) gs[l].label = `=IIF(${inner(e)}, "", ${inner(gs[l].label)})`;
+      t.approx(`when the condition ${src} hides the group "${name}", its rows show as one line without a name.`);
+    } else {
+      hideFilters.push({ expr: `=IIF(${inner(e)}, 1, 0)`, op: '=', value: '=0' });
+      t.approx(`the group "${name}" is hidden by a condition: its rows are filtered out, so totals leave them out too (in ActiveReports they count).`);
+    }
+  };
   // drill-down: a member hidden behind a toggle makes the group above it collapsible
   for (const [ch, gs] of [[rc, it.rowGroups], [cc, it.columnGroups]]) {
     ch.levels.forEach((L, l) => {
       const v = L.m.Visibility;
       if (l > 0 && v?.ToggleItem) { gs[l - 1].collapsible = true; if (isTrue(v.Hidden)) gs[l - 1].initiallyCollapsed = true; }
-      else if (v && !isFalse(v.Hidden)) t.approx('a hidden group is shown.');
+      else if (v?.ToggleItem) { if (!isFalse(v.Hidden)) t.approx(`the group "${L.m.Group.Name}" is hidden until a click on "${v.ToggleItem}" in ActiveReports; ReportLeaf cannot toggle it, ${never}.`); }
+      else if (v && !isFalse(v.Hidden)) hideGroup(L, l, gs);
     });
   }
   // values: the cells where the innermost row leaf meets each innermost column leaf
   const rLeaf = rc.leaves[0] || rowMs[0], cLeaves = cc.leaves.length ? cc.leaves : colMs.slice(0, 1);
   if (rc.leaves.length > 1) t.approx('several rows under the innermost row group are reduced to the first.');
   const ri = rLeaf ? rIdx.get(rLeaf) : 0;
+  const formula = new Set();
   it.values = cLeaves.map((cm) => {
     const ci = cIdx.get(cm) ?? 0;
     const vi = cellAt(ri, ci);
     /** @type {Record<string, any>} */
     const v = { value: vi ? ex(cx, t, vi.Value ?? '', rctx, { what: 'its cell value' }) ?? '=Count(Fields)' : '=Count(Fields)' };
-    if (vi) { used.add(vi); const f = formatOf(vi.Style?.Format); if (f) v.format = f; const va = action(vi.Action ?? vi.ActionInfo, cx, t, rctx); if (va) v.action = va; }
+    // a value column (or row, or its text box) hidden by a condition: its values are blank then
+    const hv = hiddenRow([rLeaf, cm].filter(m => m && !isDyn(m)).map(m => ({ v: m.Visibility })).concat({ v: vi?.Visibility }), `the value "${cm.Header?.Item?.Value ?? vi?.Name ?? ''}"`, cx, t, rctx);
+    const shows = v.value;
+    if (hv === true) { v.value = '=null'; } else if (hv) { v.value = `=IIF(${inner(hv)}, null, ${inner(shows)})`; t.approx(`the value "${cm.Header?.Item?.Value ?? vi?.Name ?? ''}" is hidden by a condition: its cells are blank then, but keep their place.`); }
+    if (vi) formula.add(shows);
+    if (vi) { used.add(vi); const f = formatOf(vi.Style?.Format) || (vi.Style?.__general ? 'G' : undefined); if (f) v.format = f; const va = action(vi.Action ?? vi.ActionInfo, cx, t, rctx); if (va) v.action = va; }
     if (cLeaves.length > 1 && cm.Header?.Item) { used.add(cm.Header.Item); v.label = ex(cx, t, cm.Header.Item.Value ?? '', rctx, { text: true }); }
     return v;
   });
@@ -1919,7 +2092,7 @@ function tablixMatrix(ar, cx, ctx) {
     if (!ti || used.has(ti)) continue;
     used.add(ti);
     const tv = translateExpression(ti.Value, { scopes: cx.scopes }).value;
-    if (!it.values.some(v => v.value === tv)) t.approx(`a total cell uses ${ti.Value}; ReportLeaf totals use the same formula as the cells.`);
+    if (!formula.has(tv)) t.approx(`a total cell uses ${ti.Value}; ReportLeaf totals use the same formula as the cells.`);
   }
   // corner: one text, or one header per row group in its last row
   const crow = ar.Corner?.[ar.Corner.length - 1] || [];
@@ -1938,6 +2111,8 @@ function tablixMatrix(ar, cx, ctx) {
   if (rhs && Object.keys(textStyle(rhs, cx, t, rctx)).length) it.style = { padding: textStyle(rhs, cx, t, rctx).padding ?? 0 };
   if (isFalse(ar.RepeatColumnHeaders)) it.repeatHeader = false;
   regionData(ar, it, cx, t, rctx, ctx);
+  if (hideFilters.length) it.filters = [...(it.filters || []), ...hideFilters];
+  if (allHidden) { it.hidden = true; t.approx(`${allHidden} is hidden in ActiveReports and nothing else in the matrix has a place in ReportLeaf, so the whole matrix is hidden (Hidden, in the designer, shows it).`); }
   // count the items inside: what the matrix shows is mapped, the rest is noted
   for (const inside of tablixItems(ar)) {
     const ti = track(cx, inside);
@@ -1974,6 +2149,13 @@ function list(ar, cx, ctx) {
   it.keepTogether = isTrue(ar.KeepTogether) || hasDeco(st);
   const rctx = { ...ctx, region: it.name, top: false };
   regionData(ar, it, cx, t, rctx, ctx);
+  if (ar.__rowHidden === true) it.hidden = true;
+  else if (ar.__rowHidden) {
+    // rows hidden by a condition: filtered out (row numbers and running values skip them)
+    const e = ex(cx, t, ar.__rowHidden, rctx, { what: 'the condition that hides its rows' });
+    if (e === undefined || AGG_RE.test(e)) t.approx(`its rows are hidden by ${ar.__rowHidden} in ActiveReports, which ReportLeaf cannot do in a list, ${never}: check that they hold nothing private.`);
+    else { (it.filters ||= []).push({ expr: `=IIF(${inner(e)}, 1, 0)`, op: '=', value: '=0' }); if (lk) t.note('its groups are hidden by a condition: the condition filters the rows of each group.'); }
+  }
   const sorts = sortList(ar.SortExpressions ?? G?.SortExpressions, cx, t, rctx, it.dataSet);
   if (sorts.length) it.sort = sorts;
   it.items = convertItems(ar.ReportItems, cx, { ...rctx, dataSet: it.dataSet, listDataSet: it.dataSet, parentFilters: lk ? [...(ctx.listDataSet === it.dataSet ? ctx.parentFilters || [] : []), lk.filter] : [] });
@@ -2360,6 +2542,9 @@ function dataPart(ar, cx) {
   (Array.isArray(ar.DataSources) ? ar.DataSources : []).forEach((s, i) => {
     if (!s || typeof s !== 'object') return;
     const name = String(s.Name || `DataSource${i + 1}`);
+    guarded(() => source(s, name), (why) => { cx.warn(`Data source "${name}": it could not be read (${why}), so its data sets have no rows.`); });
+  });
+  function source(s, name) {
     const cp = s.ConnectionProperties || {};
     const provider = String(cp.DataProvider || '').toUpperCase();
     const raw = cp.ConnectString ?? '';
@@ -2367,7 +2552,7 @@ function dataPart(ar, cx) {
     const tpl = translateExpression(raw, { text: true });
     if (!tpl.ok) cx.warn(`Data source "${name}": ${tpl.notes.join('; ')}.`);
     info.set(name, { name, provider, kv: tpl.ok ? keyValues(String(tpl.value ?? '')) : [], inline: inline?.[2], used: 0, shared: s.DataSourceReference, inlineName: null });
-  });
+  }
   const dsList = (Array.isArray(ar.DataSets) ? ar.DataSets : []).filter(d => d && typeof d === 'object');
   for (const d of dsList) { const i = info.get(d.Query?.DataSourceName); if (i) i.used++; }
   /** @type {Map<string, {source: string, path: string}>} */
@@ -2375,7 +2560,14 @@ function dataPart(ar, cx) {
   const setNames = new Set();
   const nested = [];
   dsList.forEach((d, i) => {
-    const name = uniqIn(setNames, String(d.Name || `DataSet${i + 1}`));
+    const name = uniqIn(setNames, String(d.Name || `DataSet${i + 1}`)), had = sets.length;
+    guarded(() => one(d, name), (why) => {
+      cx.warn(`Data set "${name}": it could not be converted (${why}), so it has no rows.`);
+      sets.length = had;
+      sets.push({ name, source: addSource({ name: `${name}_source`, type: 'json', data: [] }), path: '$', fields: guarded(() => fieldsOf({ Fields: (d.Fields || []).filter(f => f?.DataField != null) }, name, cx), () => []) });
+    });
+  });
+  function one(d, name) {
     const srcRef = String(d.Query?.DataSourceName ?? '');
     const xml = info.get(srcRef)?.provider === 'XML'; // its field paths are XPaths
     const fields = fieldsOf(d, name, cx, xml);
@@ -2482,9 +2674,11 @@ function dataPart(ar, cx) {
     }
     const fl = filterList(d.Filters, cx, dataTracker(cx, name), { band: 'body' }, name);
     if (fl.length) out.filters = fl;
+    const so = sortList(d.SortExpressions, cx, dataTracker(cx, name), { band: 'body' }, name); // JasperReports sorts the data set
+    if (so.length) out.sort = so;
     where.set(name, { source: out.source, path: out.path });
     sets.push(out);
-  });
+  }
   // nested data sets ($dataset:Orders/OrderDetails): the child arrays of every parent row, flattened
   for (const { out, chain } of nested) {
     const parent = where.get(chain[0]);
@@ -2523,7 +2717,7 @@ function joinUrl(base, uri) {
 }
 /** Warnings for data-set settings (filters, calculated fields) go to the report, not to an item. */
 function dataTracker(cx, name) {
-  return { name, state: 'mapped', approx: (m) => cx.warn(`Data set "${name}": ${m}`), note: (m) => cx.warn(`Data set "${name}": ${m}`), drop: (m) => cx.warn(`Data set "${name}": ${m}`) };
+  return { name, state: 'mapped', exprs: [], approx: (m) => cx.warn(`Data set "${name}": ${m}`), note: (m) => cx.warn(`Data set "${name}": ${m}`), drop: (m) => cx.warn(`Data set "${name}": ${m}`) };
 }
 
 function fieldsOf(d, dsName, cx, xml = false) {
@@ -2591,14 +2785,9 @@ const coerceLit = (v, type) => {
 function parametersOf(list, cx) {
   const out = [];
   const seen = new Set();
-  for (const p of Array.isArray(list) ? list : []) {
-    if (!p || typeof p !== 'object') continue;
-    if (!p.Name) { cx.warn('A report parameter without a name was left out.'); continue; }
-    const name = safeName(p.Name);
-    if (seen.has(name)) continue;
-    seen.add(name);
+  const one = (p, name) => {
     const type = PTYPE[String(p.DataType || 'String').toLowerCase()] || 'string';
-    const t = { name, state: 'mapped', approx: (m) => cx.warn(`Parameter "${p.Name}": ${m}`), note: (m) => cx.warn(`Parameter "${p.Name}": ${m}`), drop: (m) => cx.warn(`Parameter "${p.Name}": ${m}`) };
+    const t = { name, state: 'mapped', exprs: [], approx: (m) => cx.warn(`Parameter "${p.Name}": ${m}`), note: (m) => cx.warn(`Parameter "${p.Name}": ${m}`), drop: (m) => cx.warn(`Parameter "${p.Name}": ${m}`) };
     /** @type {Record<string, any>} */
     const out1 = { name, type };
     if (p.Prompt && !isExpr(p.Prompt)) out1.prompt = String(p.Prompt);
@@ -2625,7 +2814,15 @@ function parametersOf(list, cx) {
     }
     if (!hasDefault && !isTrue(p.Nullable) && !isTrue(p.AllowBlank)) out1.required = true;
     if (isTrue(p.Hidden)) t.note('it is hidden in ActiveReports; ReportLeaf shows it in the parameter panel.');
-    out.push(out1);
+    return out1;
+  };
+  for (const p of Array.isArray(list) ? list : []) {
+    if (!p || typeof p !== 'object') continue;
+    if (!p.Name) { cx.warn('A report parameter without a name was left out.'); continue; }
+    const name = safeName(p.Name);
+    if (seen.has(name)) continue;
+    seen.add(name);
+    out.push(guarded(() => one(p, name), (why) => { cx.warn(`Parameter "${p.Name}": its settings could not be read (${why}), so it is a plain text parameter here.`); return { name, type: 'string', required: true }; }));
   }
   return out;
 }
@@ -2648,11 +2845,33 @@ function pageOf(p, cx) {
   return { page, width: w, height: h, bodyWidth: r2(w - margins[1] - margins[3]), contentH: r2(h - margins[0] - margins[2]) };
 }
 
+/**
+ * Text boxes that can grow, in a band that cannot: one whose text is known to need more lines than fit is made as tall as
+ * it needs, what is under it moves down, and the band is made taller (said in the notes). A text known only from the data
+ * is not measured here: rendering says when it is cut. @returns {number} the band's height
+ */
+function growInBand(items, height, cx, where) {
+  let tall = height;
+  for (const it of [...items].sort((a, b) => a.y - b.y)) {
+    if (it.type !== 'textbox' || !it.canGrow || it.rotate || typeof it.value !== 'string') continue;
+    const st = it.style || {}, lines = it.value.split('\n').length, size = Number(st.fontSize) || 10;
+    const pad = Array.isArray(st.padding) ? (st.padding[0] || 0) + (st.padding[2] || 0) : 2 * (Number(st.padding) || 0);
+    const need = r2(lines * size * (Number(st.lineHeight) || 1.25) + pad), more = need - it.h;
+    if (lines < 2 || more <= 1) continue;
+    for (const o of items) if (o !== it && o.y >= it.y + it.h / 2 && o.x < it.x + it.w && it.x < o.x + o.w) o.y = r2(o.y + more);
+    it.h = need;
+    const bottom = r2(Math.max(...items.map(o => o.y + (o.h || 0))));
+    if (bottom > tall + 0.5) { tall = bottom; cx.warn(`${it.name}: its ${lines} lines do not fit in the ${where}, so the ${where} is made ${Math.round(tall)}pt tall.`); }
+  }
+  return tall;
+}
+
 /** A page header or footer. Its background becomes a shape behind its items. */
 function bandSection(sec, cx, band, width) {
   if (!sec || typeof sec !== 'object') return { height: 0, items: [] };
-  const height = toPt(sec.Height);
+  const designed = toPt(sec.Height);
   const items = convertItems(sec.ReportItems, cx, { band, top: true });
+  const height = growInBand(items, designed, cx, band === 'pageHeader' ? 'page header' : 'page footer');
   const bg = isExpr(sec.Style?.BackgroundColor) ? null : hexColor(sec.Style?.BackgroundColor);
   if (bg && height) items.unshift({ type: 'shape', name: uniq(cx, `${band}Background`, true), shape: 'rect', x: 0, y: 0, w: width, h: height, style: { fill: bg, stroke: 'none', strokeWidth: 0, radius: 0 } });
   /** @type {Record<string, any>} */
@@ -2828,7 +3047,7 @@ function convertReport(ar, cx, opts) {
 /**
  * Convert an ActiveReportsJS report (.rdlx-json: an object, or its text, with or without a BOM).
  * @param {any} input
- * @param {{ name?: string, codeFunctions?: Set<string> }} [opts] name: the report name (e.g. from the file name); default: the report's Name;
+ * @param {{ name?: string, codeFunctions?: Set<string>, dates?: { fields: Set<string>, params: Set<string> } }} [opts] name: the report name (e.g. from the file name); default: the report's Name;
  *   codeFunctions: custom-code functions converted to report functions (lower case): Code.F(…) calls them
  * @returns {{ definition: any, warnings: string[], stats: { items: number, mapped: number, approximated: number, dropped: number }, items: ImportedItem[] }}
  *   items: each item with a note, or approximated or dropped: its notes (each also in warnings, as "Name: message"),
@@ -2836,7 +3055,8 @@ function convertReport(ar, cx, opts) {
  */
 export function importRdlx(input, opts = {}) {
   CODE_FNS = opts.codeFunctions instanceof Set ? opts.codeFunctions : null;
-  try { return importRdlx0(input, opts); } finally { CODE_FNS = null; }
+  DATES = opts.dates || null;
+  try { return importRdlx0(input, opts); } finally { CODE_FNS = null; DATES = null; }
 }
 /** Names (lower case) of the custom-code functions the front end converted to report functions, during one import. */
 /** @type {Set<string> | null} */
@@ -2866,8 +3086,8 @@ function importRdlx0(input, opts) {
       const error = `The report is too large to import: ${e.message}`;
       return { definition: convertReport({}, newContext(), opts), warnings: [`${error}.`], stats: { items: 0, mapped: 0, approximated: 0, dropped: 0 }, items: [], error };
     }
-    cx.warn(`The import stopped early (${e instanceof Error ? e.message : e}), so parts of the report are missing.`);
-    definition = convertReport({}, newContext(), opts);
+    const error = stoppedEarly(e);
+    return { definition: convertReport({}, newContext(), opts), warnings: [`${error}, so the report is empty.`, ...cx.warnings], stats: { items: 0, mapped: 0, approximated: 0, dropped: 0 }, items: [], error };
   }
   return { definition, warnings: cx.warnings, stats: cx.stats, items: importedItems(cx.items) };
 }

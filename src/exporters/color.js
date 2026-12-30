@@ -1,11 +1,10 @@
 // @ts-check
-const NAMED = { black: '#000000', white: '#ffffff', red: '#ff0000', green: '#008000', blue: '#0000ff', gray: '#808080', grey: '#808080', orange: '#ffa500', yellow: '#ffff00' };
+import { namedColor } from '../engine/colors.js';
 
 /** @returns {{r:number,g:number,b:number,a:number}|null} channels 0..1 */
 export function parseColor(c) {
   if (!c || c === 'none' || c === 'transparent') return null;
-  let s = String(c).trim().toLowerCase();
-  if (NAMED[s]) s = NAMED[s];
+  const s = String(namedColor(String(c).trim())).toLowerCase();
   let m = /^#([0-9a-f]{3,8})$/.exec(s);
   if (m) {
     let h = m[1];

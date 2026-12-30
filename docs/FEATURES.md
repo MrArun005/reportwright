@@ -70,7 +70,7 @@ Gate at this commit: 981 unit tests pass (4 skipped), 14/14 report snapshots, 0 
 - Items inside table cells (a table, list or chart per row, seeing only that row's data). A nested table or list taller than the page splits between its rows and continues on the next page, its header repeated.
 - Recursive hierarchies: `parent` grouping, `Level()`, indentation by level, `Recursive` aggregates, drill-down by level.
 - Footers printed at the bottom of the page; a group header never ends a page; a group header can repeat on each page its group continues on.
-- Row visibility: a hidden expression per row (per record in detail rows); a hidden row takes no space.
+- Row visibility: a hidden expression per row (per record in detail rows); a hidden row takes no space. Column visibility: a hidden expression per table column, worked out once per table; the other columns move together.
 - Grid lists (several records across), multi-column body (newspaper columns).
 - Wide tables continue sideways onto further pages (down-then-across or across-then-down) with repeated row headers.
 - Page numbers restart per group or list row (`newSection`); overall page number and total pages.

@@ -17,7 +17,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { importXmlReport, decodeXml } from '../importers/index.js';
+import { importXmlReport, decodeXml, importFailure } from '../importers/index.js';
 import { importRdlx, reportId } from '../importers/rdlx.js';
 
 export const BATCH_LIMITS = { maxFiles: 2000, maxBytes: 16 * 1024 * 1024 };
@@ -194,7 +194,8 @@ export async function importFolder(input, output, opts = {}) {
       };
       const name = stemOf(f.rel);
       const r = extOf(f.rel) === 'rdlx-json' ? importRdlx(JSON.parse(text.replace(/^﻿/, '')), { name }) : importXmlReport(text, { name, resolve });
-      if (r.error) throw new Error(r.error);
+      const failure = importFailure(r, extOf(f.rel) === 'rdlx-json' ? '' : text);
+      if (failure) { rec.stats = r.stats; rec.notes = r.warnings.filter(w => !w.startsWith(failure)); throw new Error(failure); } // the notes say why
       const def = r.definition;
       rec.stats = r.stats;
       rec.sources = (def.dataSources || []).map(s => ({ name: s.name, type: s.type, ...(s.connection ? { connection: s.connection } : {}) }));

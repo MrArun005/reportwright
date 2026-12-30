@@ -403,9 +403,9 @@ const CASES = [
   ],
   [
     'a colour name not drawn',
-    () => R({}, [tb({ style: { color: 'purpel' } })]),
+    () => R({}, [tb({ style: { color: 'corporate' } })]),
     'warnings',
-    'T: "purpel" is not a colour name the report can draw; use a name such as "red" or a hex colour such as "#dc2626"',
+    'T: "corporate" is not a colour name the report can draw; use a name such as "red" or a hex colour such as "#dc2626"',
     () => R({}, [tb({ style: { color: 'Red' } })]),
   ],
   [

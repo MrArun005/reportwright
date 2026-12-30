@@ -178,7 +178,7 @@ Also has every property of [ItemBase](#itembase).
 | Property | Type | Required | Description |
 |---|---|---|---|
 | `type` | "table" | yes |  |
-| `columns` | { width }[] | yes |  |
+| `columns` | { width, hidden }[] | yes |  |
 | `header` | [TableRow](#tablerow)[] |  |  |
 | `groups` | [TableGroup](#tablegroup)[] |  |  |
 | `detail` | [TableRow](#tablerow)[] |  |  |

@@ -9,6 +9,11 @@ const def = (src, ds, items = []) => ({ $schema: 'reportleaf/report@1', page: { 
 const warns = async (d) => (await render(d, { fontStore })).warnings.join('\n');
 
 describe('data that yields blanks', () => {
+  it('a declared field whose path finds nothing in any row', async () => {
+    const d = (data) => def({ name: 'S', type: 'json', data }, { name: 'D', source: 'S', path: '$', fields: [{ name: 'a', path: "$['Sales Revenue']" }] });
+    expect(await warns(d([{ Sales_Revenue: 1 }]))).toMatch(/no row has the field "a" \(read from \$\['Sales Revenue'\]\), so it is blank \(the rows have "Sales_Revenue"\)/);
+    expect(await warns(d([{ 'Sales Revenue': null }, { x: 1 }]))).toBe('');
+  });
   it('declared fields that no row has', async () => {
     expect(await warns(def({ name: 'S', type: 'json', data: [{ x: 1 }] }, { name: 'D', source: 'S', path: '$', fields: [{ name: 'a' }, { name: 'b' }] }))).toMatch(/no row has the fields "a", "b".*"x"/);
   });
