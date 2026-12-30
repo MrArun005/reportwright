@@ -556,7 +556,13 @@ function toRdlx(root, notes, year, resolve) {
               const rowHidden = hiddenBy([...(chain.vis.get(i) || []), ...outer, cm.Visibility], toggled);
               if (rowHidden === true) continue;
               const it = x && item(x, false);
-              if (it && rowHidden) { const h = hiddenBy([{ Hidden: rowHidden }, it.Visibility], toggled); it.Visibility = { Hidden: h }; }
+              if (rowHidden) {
+                // SSRS closes the space of a hidden row: a box with next to no height in the design, which grows by the row when it shows
+                const H = raw(r, 'Height'), slot = (h, k, more) => ({ __own: true, Type: 'rectangle', Name: `${e.attrs.Name || 'Tablix'}_Row${i + 1}${k}`, Left: '0pt', Width: cols[0], Height: h, ...more });
+                its.push(slot('0.01pt', '', { Top: `${y}pt`, Visibility: { Hidden: rowHidden }, ReportItems: [slot(H, '_Box', { Top: '0pt', ReportItems: it ? [{ ...it, Left: '0pt', Top: '0pt', Width: cols[0], Height: H }] : [] })] }));
+                y += 0.01;
+                continue;
+              }
               if (it) its.push({ ...it, Left: '0pt', Top: `${y}pt`, Width: cols[0], Height: raw(r, 'Height') });
               y += toPt(raw(r, 'Height'));
             }

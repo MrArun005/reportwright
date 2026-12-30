@@ -1,7 +1,7 @@
 // What a report hides stays hidden: Visibility on tablix rows, columns, groups, matrix values and list rows (.rdl, .rdlx-json).
 import { describe, it, expect } from 'vitest';
 import { importRdl } from '../../src/importers/rdl.js';
-import { importRdlx } from '../../src/importers/rdlx.js';
+import { importRdlx, translateExpression } from '../../src/importers/rdlx.js';
 import { validate } from '../../src/engine/schema/validate.js';
 import { render } from '../../src/engine/index.js';
 import { fontStore, texts } from '../helpers.js';
@@ -133,4 +133,19 @@ it('a chart series hidden by an expression is drawn, and named in the notes', ()
   const chart = (hidden) => importRdl(`<Report xmlns="http://schemas.microsoft.com/sqlserver/reporting/2016/01/reportdefinition"><DataSets><DataSet Name="DS"><Query><DataSourceName>DB</DataSourceName><CommandText>x</CommandText></Query><Fields><Field Name="c"><DataField>c</DataField></Field><Field Name="v"><DataField>v</DataField></Field></Fields></DataSet></DataSets><ReportSections><ReportSection><Body><ReportItems><Chart Name="Ch"><ChartCategoryHierarchy><ChartMembers><ChartMember><Group Name="G"><GroupExpressions><GroupExpression>=Fields!c.Value</GroupExpression></GroupExpressions></Group><Label>=Fields!c.Value</Label></ChartMember></ChartMembers></ChartCategoryHierarchy><ChartSeriesHierarchy><ChartMembers><ChartMember><Label>V</Label></ChartMember></ChartMembers></ChartSeriesHierarchy><ChartData><ChartSeriesCollection><ChartSeries Name="Sales"><Hidden>${hidden}</Hidden><ChartDataPoints><ChartDataPoint><ChartDataPointValues><Y>=Sum(Fields!v.Value)</Y></ChartDataPointValues></ChartDataPoint></ChartDataPoints><Type>Column</Type></ChartSeries></ChartSeriesCollection></ChartData><DataSetName>DS</DataSetName><Height>2in</Height><Width>3in</Width></Chart></ReportItems><Height>3in</Height></Body><Width>6in</Width><Page/></ReportSection></ReportSections></Report>`).warnings.join('\n');
   expect(chart('=Parameters!Hide.Value')).toMatch(/its series "Sales" is hidden by an expression in SSRS; ReportLeaf always draws it/);
   expect(chart('false')).not.toMatch(/hidden by an expression/);
+});
+
+it('a hidden row of a stack of rectangles gives its space back', async () => {
+  const row = (t) => `<TablixRow><Height>40pt</Height><TablixCells><TablixCell><CellContents><Rectangle Name="R${t}"><ReportItems><Textbox Name="${t}"><Paragraphs><Paragraph><TextRuns><TextRun><Value>${t}</Value></TextRun></TextRuns></Paragraph></Paragraphs><Top>0pt</Top><Left>0pt</Left><Height>15pt</Height><Width>100pt</Width></Textbox></ReportItems></Rectangle></CellContents></TablixCell></TablixCells></TablixRow>`;
+  const m = (h) => `<TablixMember>${h ? `<Visibility><Hidden>=Fields!v.Value = ${h}</Hidden></Visibility>` : ''}</TablixMember>`;
+  const src = `<Report xmlns="http://schemas.microsoft.com/sqlserver/reporting/2016/01/reportdefinition"><DataSources><DataSource Name="DB"><ConnectionProperties><DataProvider>SQL</DataProvider><ConnectString>x</ConnectString></ConnectionProperties></DataSource></DataSources><DataSets><DataSet Name="DS"><Query><DataSourceName>DB</DataSourceName><CommandText>x</CommandText></Query><Fields><Field Name="v"><DataField>v</DataField></Field></Fields></DataSet></DataSets><ReportSections><ReportSection><Body><ReportItems><Tablix Name="Tb"><DataSetName>DS</DataSetName><TablixBody><TablixColumns><TablixColumn><Width>200pt</Width></TablixColumn></TablixColumns><TablixRows>${row('One')}${row('Two')}${row('Three')}${row('Four')}</TablixRows></TablixBody><TablixColumnHierarchy><TablixMembers><TablixMember/></TablixMembers></TablixColumnHierarchy><TablixRowHierarchy><TablixMembers><TablixMember><Group Name="D"/><TablixMembers>${m()}${m(1)}${m(2)}${m()}</TablixMembers></TablixMember></TablixMembers></TablixRowHierarchy><Top>0pt</Top><Height>160pt</Height><Width>200pt</Width></Tablix></ReportItems><Height>3in</Height></Body><Width>6in</Width><Page/></ReportSection></ReportSections></Report>`;
+  const model = await render(importRdl(src).definition, { fontStore, sources: { DB: [{ v: 1 }] } });
+  const at = Object.fromEntries(model.pages[0].items.filter(i => i.t === 'text').map(i => [i.lines.map(l => l.text).join(), i.lines[0].y]));
+  expect(Object.keys(at)).toEqual(['One', 'Three', 'Four']);
+  expect(at.Three - at.One).toBeCloseTo(40, 0);
+  expect(at.Four - at.Three).toBeCloseTo(40, 0);
+});
+
+it('functions called with their Visual Basic module are translated', () => {
+  expect(translateExpression('=Interaction.IIF(Parameters!A.Value = 1, "x", Strings.UCase("y"))').value).toBe('=IIF(Parameters.A = 1, "x", Upper("y"))');
 });

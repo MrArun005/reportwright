@@ -455,7 +455,7 @@ function emCall(n, o, res) {
       return MATH[m] ? fn(MATH[m], args.map(a => em(a, o))) : no(`Math.${f.name}`);
     }
     if (root === 'convert') return CONVERT[m] ? fn(CONVERT[m], [em(args[0], o)]) : no(`Convert.${f.name}`);
-    if (root === 'strings' || root === 'datetime') return emFunc(f.name, args, o, res);
+    if (['strings', 'datetime', 'interaction', 'dateandtime', 'information', 'conversion'].includes(root)) return emFunc(f.name, args, o, res);
     if (root === 'string' && m === 'format') { if (!args.length) return no('String.Format without a format'); return atom(`String.Format(${args.map(a => em(a, o).s).join(', ')})`); }
     if (root === 'string') return no(`String.${f.name}`);
     return emMethod(f.obj, m, f.name, args, o);
@@ -715,12 +715,13 @@ function newContext() {
 
 /** Count one report item and collect what happens to it. */
 function track(cx, ar, label) {
-  cx.stats.items++;
+  const own = ar?.__own === true; // a box the importer made: not an item of the file, so not counted
+  if (!own) cx.stats.items++;
   const name = String(ar?.Name || label || ar?.Type || 'item');
   /** @param {string} kind @param {string} msg */
   const say = (kind, msg) => { if (!t.notes.some(n => n.message === msg)) t.notes.push({ kind, message: msg }); cx.warn(`${name}: ${msg}`); };
   const t = {
-    name, state: 'mapped', pos: typeof ar?.__pos === 'number' ? ar.__pos : undefined,
+    name, own, state: 'mapped', pos: typeof ar?.__pos === 'number' ? ar.__pos : undefined,
     /** @type {{ kind: string, message: string }[]} */ notes: [],
     /** @type {string[]} expressions that could not be translated */ exprs: [],
     /** in the report, with something lost or changed */
@@ -730,14 +731,14 @@ function track(cx, ar, label) {
     /** not in the report */
     drop(msg) { t.state = 'dropped'; say('dropped', msg); },
   };
-  cx.items.push(t);
+  if (!own) cx.items.push(t);
   for (const x of Array.isArray(ar?.__exprs) ? ar.__exprs : []) if (typeof x === 'string' && !t.exprs.includes(x)) t.exprs.push(x); // a front end's untranslated expressions
   for (const n of Array.isArray(ar?.__notes) ? ar.__notes : []) t.approx(n); // notes from a front end (the .rdl importer)
   for (const n of Array.isArray(ar?.__info) ? ar.__info : []) t.note(n); // information only: nothing is lost
   return t;
 }
 /** @typedef {ReturnType<typeof track>} T */
-function finish(cx, t, out) { cx.stats[t.state]++; return t.state === 'dropped' ? null : out; }
+function finish(cx, t, out) { if (!t.own) cx.stats[t.state]++; return t.state === 'dropped' ? null : out; }
 
 /** A unique item name; generated names also avoid every name in the file. */
 function uniq(cx, base, generated = false) {
@@ -2845,23 +2846,22 @@ function pageOf(p, cx) {
 }
 
 /**
- * Text boxes that can grow, in a band that cannot: one whose text is known to need more lines than fit is made as tall
- * as it needs, and the band with it when nothing is below; what still does not fit is said (rendering says it for a text
- * that is known only then). @returns {number} the band's height
+ * Text boxes that can grow, in a band that cannot: one whose text is known to need more lines than fit is made as tall as
+ * it needs, what is under it moves down, and the band is made taller (said in the notes). A text known only from the data
+ * is not measured here: rendering says when it is cut. @returns {number} the band's height
  */
 function growInBand(items, height, cx, where) {
   let tall = height;
-  for (const it of items) {
+  for (const it of [...items].sort((a, b) => a.y - b.y)) {
     if (it.type !== 'textbox' || !it.canGrow || it.rotate || typeof it.value !== 'string') continue;
     const st = it.style || {}, lines = it.value.split('\n').length, size = Number(st.fontSize) || 10;
     const pad = Array.isArray(st.padding) ? (st.padding[0] || 0) + (st.padding[2] || 0) : 2 * (Number(st.padding) || 0);
-    const need = lines * size * (Number(st.lineHeight) || 1.25) + pad;
-    if (lines < 2 || need <= it.h + 1) continue;
-    const plain = !st.backgroundColor && !Object.keys(st).some(k => k.startsWith('border')) && (!st.verticalAlign || st.verticalAlign === 'top');
-    const below = items.filter(o => o !== it && o.y >= it.y + it.h - 0.5 && o.x < it.x + it.w && it.x < o.x + o.w).map(o => o.y);
-    if (plain) it.h = Math.max(it.h, below.length ? Math.min(r2(Math.min(...below) - it.y), r2(need)) : r2(need));
-    if (it.y + it.h > tall + 0.5) { tall = r2(it.y + it.h); cx.warn(`${it.name}: its ${lines} lines do not fit in the ${where}, so the ${where} is made ${Math.round(tall)}pt tall.`); }
-    if (need > it.h + 1) cx.warn(`${it.name}: its ${lines} lines need about ${Math.round(need)}pt, but a ${where} does not grow in ReportLeaf, so the text is cut at ${Math.round(it.h)}pt; make the box and the band taller.`);
+    const need = r2(lines * size * (Number(st.lineHeight) || 1.25) + pad), more = need - it.h;
+    if (lines < 2 || more <= 1) continue;
+    for (const o of items) if (o !== it && o.y >= it.y + it.h / 2 && o.x < it.x + it.w && it.x < o.x + o.w) o.y = r2(o.y + more);
+    it.h = need;
+    const bottom = r2(Math.max(...items.map(o => o.y + (o.h || 0))));
+    if (bottom > tall + 0.5) { tall = bottom; cx.warn(`${it.name}: its ${lines} lines do not fit in the ${where}, so the ${where} is made ${Math.round(tall)}pt tall.`); }
   }
   return tall;
 }

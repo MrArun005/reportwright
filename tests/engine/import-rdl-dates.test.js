@@ -51,9 +51,11 @@ describe('text boxes that can grow in a page header or footer', () => {
     expect(r.definition.sections.pageFooter.height).toBeGreaterThan(48);
     expect(r.warnings.join()).toMatch(/its 4 lines do not fit in the page footer, so the page footer is made \d+pt tall/);
   });
-  it('that are still cut are named, by the import or by the render', async () => {
-    const blocked = importRdl(band(box(run1(lines(4)), '<Top>0pt</Top><Height>14pt</Height><Width>200pt</Width>') + box(run1('Under'), '<Top>16pt</Top><Height>14pt</Height><Width>200pt</Width>')));
-    expect(blocked.warnings.join()).toMatch(/its 4 lines need about \d+pt, but a page footer does not grow in ReportLeaf, so the text is cut/);
+  it('push what is under them down; a text from the data that is cut is named by the render', async () => {
+    const stacked = await run(band(box(run1(lines(4)), '<Top>0pt</Top><Height>14pt</Height><Width>200pt</Width>') + box(run1('Under'), '<Top>13pt</Top><Height>14pt</Height><Width>200pt</Width>')));
+    const [t, u] = stacked.r.definition.sections.pageFooter.items;
+    expect(u.y).toBeGreaterThanOrEqual(t.y + t.h - 1.01); // moved down, not under the grown text
+    expect(stacked.text).toEqual(['Line 1', 'Line 2', 'Line 3', 'Line 4', 'Under']);
     const r = importRdl(band(box(run1('=First(Fields!s.Value, "DS")'), '<Top>0pt</Top><Height>14pt</Height><Width>200pt</Width>')));
     const m = await render(r.definition, { fontStore, sources: { DB: [{ d: null, s: lines(3) }] } });
     expect(m.warnings.join()).toMatch(/its text needs \d+pt, but a page header or footer does not grow, so it is cut at 14pt/);

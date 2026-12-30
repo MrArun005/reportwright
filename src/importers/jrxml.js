@@ -890,7 +890,7 @@ function toRdlx(root, notes, charts, reportName, resolve) {
   /** a section element's band (JR6 <title><band>, JR7 <title height>) and its height */
   const bandOf = (sec) => { if (!sec) return null; const b = kid(sec, 'band'); return b || sec; };
   const bandH = (b) => Number(b?.attrs.height) || 0;
-  const box = (y, h, its, hidden) => ({ Type: 'rectangle', Name: `Band${++seq}`, Left: '0pt', Top: pt(y), Width: pt(colW), Height: pt(h), ReportItems: its, ...(hidden ? { Visibility: { Hidden: hidden } } : {}) });
+  const box = (y, h, its, hidden) => ({ __own: true, Type: 'rectangle', Name: `Band${++seq}`, Left: '0pt', Top: pt(y), Width: pt(colW), Height: pt(h), ReportItems: its, ...(hidden ? { Visibility: { Hidden: hidden } } : {}) });
   const NO_HEIGHT = 0.01; // points: an item needs some height to be drawn
   /**
    * Parts stacked top to bottom: { h, items, hidden } (hidden: the condition that leaves the part out, with its space).
