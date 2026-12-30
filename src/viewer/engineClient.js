@@ -73,7 +73,15 @@ export async function parameterOptions(def, params, opts) { if (!opts?.fetch) th
 
 // The worker file: a sibling of this source in the app (Next bundles it); scripts/build-embed.mjs rewrites the path to
 // ./engine.worker.js, which it builds next to the viewer's chunks, so Vite, webpack and Next bundle it from the package.
-const makeWorker = () => new Worker(new URL('../worker/engine.worker.js', import.meta.url), { type: 'module' });
+const makeWorker = async () => {
+  if (OPTIMIZED) {
+    try { return new Worker((await import('../worker/dev.worker.js')).url, { type: 'module' }); } catch { /* the usual way */ }
+  }
+  return new Worker(new URL('../worker/engine.worker.js', import.meta.url), { type: 'module' });
+};
+// Vite's dev server copies a dependency's modules to node_modules/.vite/deps (its optimizer), and Vite 7 leaves the worker
+// file behind: ./engine.worker.js is a 404 there. dev.worker.js is a module, so it moves along and starts from there.
+const OPTIMIZED = /\/deps\/[^/?]+\.js\?(?:.*&)?v=/.test(String(import.meta.url));
 
 /** Fonts uploaded to the server, known to the engine by family. Cached; refresh after an upload. */
 let fontList = null;
@@ -116,13 +124,18 @@ function workerFailed(reason) {
   console.warn(`[reportleaf] worker did not load (${reason}); rendering on the main thread`);
 }
 
-function getWorker() {
+let starting = null; // the worker being made (one, whoever asks)
+/** The render worker, or null for the main thread. @returns {Promise<Worker|null>} */
+async function getWorker() {
   // main thread: no Worker; fonts bundled in the page or a data snapshot (the offline HTML export); the page's own fetch
   // (a function cannot go to a worker)
   if (workerBroken || typeof Worker === 'undefined' || bundledFonts || fetchPolicy().fetch || (typeof window !== 'undefined' && /** @type {any} */ (window).__pwSnapshot)) return null;
   if (worker) return worker;
+  return (starting ||= startWorker().finally(() => { starting = null; }));
+}
+async function startWorker() {
   try {
-    worker = makeWorker();
+    worker = await makeWorker();
     worker.onmessage = (e) => {
       if (e.data.font) { // the worker's font: fetched here once, shared with the page's FontFace
         const { fid } = e.data;
@@ -182,7 +195,7 @@ async function renderMain(def, params, state, reportId, exportData = false, onRe
 export async function renderReport(def, params = {}, state = {}, reportId = undefined, { onPartial, exportData = false, onRetry, dataOnly = false } = {}) {
   const policyKeys = policyKeysIn(def);
   if (policyKeys.length) console.warn(`ReportLeaf: ${policyKeys.join(', ')} in the report definition ignored: only the page's mountViewer options set allowHosts and unsafeFetch`);
-  const w = getWorker();
+  const w = await getWorker();
   if (!w) return renderMain(def, params, state, reportId, exportData, onRetry, dataOnly);
   const fonts = await customFonts(); // the worker has its own copy of the font list
   return new Promise((resolve, reject) => {

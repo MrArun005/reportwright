@@ -27,7 +27,12 @@ export const common = {
       const src = fs.readFileSync(a.path, 'utf8');
       if (!src.includes("'../worker/engine.worker.js'")) throw new Error('engineClient.js: the worker URL changed; update build-embed.mjs');
       return { contents: src.replace("'../worker/engine.worker.js'", "'./engine.worker.js'"), loader: 'js' };
-    }) }],
+    }) },
+    // sharp is Node's rasteriser (a browser draws on a canvas): no import of it in what a site's bundler reads
+    { name: 'no-sharp', setup: (b) => {
+      b.onResolve({ filter: /^\.\/sharp\.js$/ }, () => ({ path: 'sharp', namespace: 'no-sharp' }));
+      b.onLoad({ filter: /.*/, namespace: 'no-sharp' }, () => ({ contents: "export const loadSharp = async () => { throw new Error('no rasteriser'); };", loader: 'js' }));
+    } }],
   logOverride: { 'empty-import-meta': 'silent', 'unsupported-dynamic-import': 'silent' },
 };
 // The ES modules are what @reportleaf/viewer publishes: readable (not minified, names kept) with source maps, so a
