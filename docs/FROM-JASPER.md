@@ -6,11 +6,16 @@ browser. A report is JSON (`*.pw.json`) instead of JRXML, and expressions are SS
 ## Convert a report
 
 ```bash
-npx -p @reportleaf/cli@0.8.0 pw import invoice.jrxml -o invoice.pw.json   # also .rdl (SSRS) and .rptdesign (BIRT)
-npx -p @reportleaf/cli@0.8.0 pw render invoice.pw.json -d main=rows.json -f pdf -o invoice.pdf
+npx -p @reportleaf/cli pw import invoice.jrxml -o invoice.pw.json   # also .rdl (SSRS) and .rptdesign (BIRT)
+npx -p @reportleaf/cli pw render invoice.pw.json -d main=rows.json -f pdf -o invoice.pdf
 ```
 
 The import prints what it could not map (a warning each), and how many elements were mapped, approximated or dropped.
+A file that gives no report prints `FAILED` and exits non-zero. `pw render` prints its warnings too (up to 20).
+
+Sort fields, crosstabs (values, headers and totals by position), `isPrintRepeatedValues="false"` and bands or elements
+that print nothing are carried over. Read the notes for what is not: Java formatters such as `Currency.getInstance(...)`
+show as text, and a crosstab keeps one header text per level, so further texts in a header cell are named and left out.
 Typical follow-ups: point the data source at your data (Jasper gets rows from Java code), replace relative image paths
 with URLs, and rebuild `jr:table` components as ReportLeaf tables.
 

@@ -39,6 +39,7 @@ pw assess <folder> [-o dir] [--recursive] [--usage runs.csv|.json] [--retire-day
                                    migration assessment: what converts, what needs work, what blocks it; writes nothing
                                    but assessment.html and assessment.json (see docs/migration-assessment.md)
 pw --version, pw -v                the CLI and engine versions
+pw --help, pw -h                   this text
 pw test [folder] [--update] [--layout]
                                    render every <folder>/__tests__/*.test.json case and compare it with its snapshot
                                    (the words; --layout: the layout, see the CLI README)
@@ -111,6 +112,13 @@ async function renderModel(def, { parameters = {}, data, base, internal = false,
     // one line per warning: validate() and the render can name the same problem with different labels ("textbox:", "TextBox:")
     return { ...m, warnings: uniq(m.warnings) };
   } catch (e) { renderFailed(e, base); }
+}
+/** What a render warned about, on stderr: each text once, at most 20. @param {string[]} warnings */
+function sayWarnings(warnings) {
+  const all = uniq(warnings);
+  // the texts can quote the data: control characters must not reach the terminal
+  for (const w of all.slice(0, 20)) console.error(`pw: warning: ${w.replace(/[\x00-\x1f\x7f-\x9f]+/g, ' ')}`);
+  if (all.length > 20) console.error(`pw: and ${all.length - 20} more`);
 }
 const uniq = (warnings) => { const seen = new Set(); return warnings.filter(w => !seen.has(w.toLowerCase()) && seen.add(w.toLowerCase())); };
 /** A render's error as the CLI says it. @param {any} e @param {string} [base] */
@@ -210,6 +218,7 @@ async function cmdRender(args) {
   if (fmt === 'pdf' && out !== '-') {
     const r = await writePdf(def, ro, pdfOpts(), out);
     console.error(wroteLine(out, [plural(r.pages, 'page'), r.streamed && 'streamed', r.warnings.length && plural(r.warnings.length, 'warning')]));
+    sayWarnings(r.warnings);
     return;
   }
   // the data CSV skips the page layout; a report without a table falls back to its page text
@@ -232,6 +241,7 @@ async function cmdRender(args) {
   else usage(`unknown format "${fmt}"`);
   if (out === '-') process.stdout.write(typeof bytes === 'string' ? bytes : Buffer.from(bytes));
   else { fs.writeFileSync(out, typeof bytes === 'string' ? bytes : Buffer.from(bytes)); console.error(wroteLine(out, [!UNPAGED.has(fmt) && plural(model.pages.length, 'page'), model.warnings.length && plural(model.warnings.length, 'warning')])); }
+  sayWarnings(model.warnings);
 }
 
 /** The layout of every page, one line per item: its box (points, rounded to 0.5), size and colour; then each table's column widths. What pw test --layout compares. */
@@ -459,5 +469,6 @@ if (cmd === '--version' || cmd === '-v') {
   console.log(`pw ${cli.version} (${cli.name}), engine ${enginePkg.version}`);
   process.exit(0);
 }
-if (!commands[cmd]) usage(cmd && cmd !== 'help' && cmd !== '--help' ? `unknown command "${cmd}"` : '');
+if (['help', '--help', '-h'].includes(cmd) || (Object.hasOwn(commands, cmd) && (rest.includes('--help') || rest[0] === '-h'))) { console.log(HELP); process.exit(0); }
+if (!Object.hasOwn(commands, cmd ?? '')) usage(cmd ? `unknown command "${cmd}"` : '');
 try { await commands[cmd](rest); } catch (e) { fail(e.message); }
