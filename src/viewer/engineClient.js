@@ -2,7 +2,6 @@
 // Runs the engine in a Web Worker. Falls back to the main thread if the worker cannot start.
 import { reportFetch, policyKeysIn, fetchPolicy } from './dataFetch.js';
 import { fontFile, setCustomFonts, isStandard, SHAPER, CORE_FONT_KEY, OPTIONAL_KEYS, setOptionalFonts, optionalMissing } from '@/engine/text/fonts.js';
-import { createSubsetter } from '@/exporters/subset.js';
 import { fontFamilyCss, fontKeysOf } from '@/exporters/svg.js';
 
 // Where fonts, the WASM subsetter and report definitions come from ('' = this site; set for embedding).
@@ -25,7 +24,9 @@ export const fontsBase = () => fontsUrl || `${assetBase}/fonts/`;
 /** A file next to the fonts folder (harfbuzz-subset.wasm, icc/…): ../ of fontsUrl, else the server's root. */
 const besideFonts = (file) => (fontsUrl ? new URL(`../${file}`, new URL(fontsUrl, typeof location !== 'undefined' ? location.href : undefined)).href : `${assetBase}/${file}`);
 // lenient: a fonts folder without the wasm still exports, with fonts in full (an explicit createSubsetter throws instead)
-export const subsetter = createSubsetter(async () => (await fetch(besideFonts('harfbuzz-subset.wasm'))).arrayBuffer(), { lenient: true });
+// (loaded with the first PDF export)
+let subsetP = null;
+export const subsetter = () => (subsetP ||= import('@/exporters/subset.js').then(m => m.createSubsetter(async () => (await fetch(besideFonts('harfbuzz-subset.wasm'))).arrayBuffer(), { lenient: true })));
 
 let worker = null;
 let workerBroken = false;
@@ -39,15 +40,25 @@ let bundledFonts = null;
 let bundledList = null;
 export function setBundledFonts(map, list) { bundledFonts = map || null; bundledList = list || null; mainStore = null; fontList = null; }
 const b64ToBuffer = (b64) => { const s = atob(b64); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u.buffer; };
+/**
+ * A web page where a file was asked for: a dev server or a single-page app's host answers a path it does not have with
+ * index.html and status 200. No font, wasm or ICC file starts with "<". @param {Response} r @param {ArrayBuffer} buf
+ */
+const isWebPage = (r, buf) => /html/i.test(r.headers?.get?.('content-type')) || new Uint8Array(buf)[0] === 60;
+/** The error of a font file that is not there, with what to do (loaded when it happens). */
+const noFont = async (k, url, why) => (await import('./fontHelp.js')).fontError(k, url, why, standalone);
 /** Each font file fetched once, shared by the engine (FontStore) and the page (FontFace). */
 const fontBytes = new Map();
 const fetchFont = (k) => {
   if (!fontBytes.has(k)) {
     const p = (async () => {
       if (OPTIONAL_KEYS.includes(k) && (await optional(), optionalMissing(k))) throw Error(k);
-      const r = await fetch(`${fontsBase()}${fontFile(k)}`);
-      if (!r.ok) throw new Error(`Font "${k}" did not load (HTTP ${r.status})`);
-      return r.arrayBuffer();
+      const url = `${fontsBase()}${fontFile(k)}`;
+      const r = await fetch(url);
+      if (!r.ok) throw await noFont(k, url, r.status);
+      const buf = await r.arrayBuffer();
+      if (isWebPage(r, buf)) throw await noFont(k, url);
+      return buf;
     })();
     p.catch(() => fontBytes.delete(k)); // a failed fetch may be tried again
     fontBytes.set(k, p);
@@ -201,8 +212,8 @@ export async function renderReport(def, params = {}, state = {}, reportId = unde
   return new Promise((resolve, reject) => {
     const id = ++seq;
     waiting.set(id, { resolve, reject, onPartial, onRetry, retry: () => renderMain(def, params, state, reportId, exportData, onRetry, dataOnly).then(resolve, reject) });
-    const { allowHosts, unsafeFetch } = fetchPolicy();
-    const env = { origin: origin(), standalone, reports: bundled.size ? Object.fromEntries(bundled) : null, fetchPolicy: { allowHosts, unsafeFetch } };
+    const { allowHosts, unsafeFetch, standalone: own } = fetchPolicy();
+    const env = { origin: origin(), standalone, reports: bundled.size ? Object.fromEntries(bundled) : null, fetchPolicy: { allowHosts, unsafeFetch, standalone: own } };
     w.postMessage({ id, def, params, state, reportId, fonts, firstPages: onPartial && !dataOnly ? 2 : 0, exportData, dataOnly, env });
   });
 }
@@ -213,7 +224,9 @@ export const usingWorker = () => !!worker && !workerBroken;
 async function iccProfile() {
   const r = await fetch(fontsUrl ? besideFonts('icc/sRGB-v2-magic.icc') : `${origin()}/icc/sRGB-v2-magic.icc`);
   if (!r.ok) throw new Error(`the PDF/A colour profile did not load (HTTP ${r.status})`);
-  return new Uint8Array(await r.arrayBuffer());
+  const buf = await r.arrayBuffer();
+  if (isWebPage(r, buf)) throw new Error('the PDF/A colour profile did not load (a web page came instead)');
+  return new Uint8Array(buf);
 }
 
 /**
@@ -226,7 +239,7 @@ export async function pdfBlob(model, title, o = {}) {
   const { exportPdf } = await import('@/exporters/pdf.js'); // pdf-lib loads on the first PDF export
   const bytes = await exportPdf(model, store, {
     title,
-    subset: subsetter,
+    subset: await subsetter(),
     tagged: o.tagged,
     drillBase: origin(), // drill-through links open this viewer, as in the HTML export
     pdfa: o.pdfa ? { icc: await iccProfile() } : undefined,

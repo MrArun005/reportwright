@@ -12,6 +12,10 @@ let css = fs.readFileSync(path.join(root, 'src/app/globals.css'), 'utf8')
   .replace(/html,\s*body\s*\{[^}]*\}/g, '')
   .replace(/(^|\n)body\s*\{/g, '$1.pw-embed{');
 css += '\n.pw-embed{display:block;font:var(--fw-regular) var(--fs-base)/var(--lh) var(--ui);color:var(--ink);background:var(--desk);border:1px solid var(--line);border-radius:8px;overflow:hidden}\n';
+// inherited properties cross into a shadow root (Vite's template centres #root's text and spaces its letters): the viewer
+// and designer start from the defaults. First and with no specificity, so every rule of ours wins; what hides or
+// disables the host page's element still does
+css = `:where(.pw-embed){all:initial;color-scheme:inherit;visibility:inherit;pointer-events:inherit}\n${css}`;
 export const common = {
   entryPoints: [path.join(root, 'src/embed/index.js')],
   bundle: true, minify: true, target: ['es2020'],
@@ -76,6 +80,8 @@ export const bwipApart = { name: 'libs-apart', setup: (b) => {
     const { REPORT_SCHEMA } = await import(pathToFileURL(a.path).href);
     return { contents: `export const REPORT_SCHEMA = ${JSON.stringify(stripSchema(REPORT_SCHEMA))};`, loader: 'js' };
   });
+  // fontkit takes only pako's inflate: its compressor stays out of the worker
+  b.onLoad({ filter: /[\\/]pako[\\/]lib[\\/]deflate\.js$/ }, () => ({ contents: 'module.exports = {};', loader: 'js' }));
   b.onResolve({ filter: /^\.\/sfnt\.js$/ }, () => ({ path: 'sfnt', namespace: 'node-only' }));
   b.onLoad({ filter: /.*/, namespace: 'node-only' }, () => ({ contents: 'export const liteFont = () => null;', loader: 'js' }));
 } };
