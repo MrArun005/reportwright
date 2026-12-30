@@ -742,7 +742,7 @@ async function streamed(def, opts, sink) {
     const bytes = await raced(exportPdf(model, opts.fontStore, { ...opts, onWarning, timeoutMs: opts.deadline ? Math.max(1, opts.deadline - Date.now()) : undefined }), signal);
     await raced(written(sink, sink.write(bytes)), signal);
     // said, not silent: a report that was meant to stream holds every page in memory instead
-    const warnings = [`The PDF was not streamed (${plan.why}): the report was rendered whole, so its memory grows with its pages.`, ...model.warnings, ...left.filter(w => !model.warnings.includes(w))];
+    const warnings = [`The PDF was not streamed (${plan.why}): the report was rendered whole, so its memory grows with its pages.`, ...model.warnings, ...left.filter(w => !model.warnings.includes(w) && !/subset could not be used/.test(w))];
     return { streamed: false, pages: model.pages.length, warnings, why: plan.why };
   }
   const r = await writePagedPdf(plan, opts, sink);
