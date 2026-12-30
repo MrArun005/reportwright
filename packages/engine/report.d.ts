@@ -477,6 +477,8 @@ export interface PivotValue {
   value: Expr;
   name?: string;
   label?: string;
+  /** the formula of its total cells, when it is not value */
+  totalValue?: Expr;
   /** shown where a row and a column have no data (blank when absent) */
   empty?: Expr;
   /** the value's cells in the total rows */

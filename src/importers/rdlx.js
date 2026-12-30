@@ -2170,6 +2170,19 @@ function tablixMatrix(ar, cx, ctx) {
   { const col = ar.Body.Columns[cIdx.get(cLeaves[0]) ?? 0]; it.columnWidth = toPt(col?.Width ?? col, 64); } // RDL: { Width }
   // total cells: ReportLeaf totals use the value formulas
   const totRows = rc.levels.filter(L => L.tm).map(L => rIdx.get(L.tm)), totCols = cc.levels.filter(L => L.tm).map(L => cIdx.get(L.tm));
+  // a formula, or a condition that hides it, of the total cells' own: when they agree, the value has it for its totals
+  const cellValue = (ti) => {
+    const tv = translateExpression(ti.Value, { scopes: cx.scopes }).value, h = ti.Visibility?.Hidden;
+    if (tv === undefined || isFalse(h) || ti.Visibility?.ToggleItem) return tv;
+    const nothing = ti.Style?.NullText ? '""' : 'null', hv = isTrue(h) ? 'true' : translateExpression(h, { scopes: cx.scopes }).value;
+    return hv === undefined ? undefined : hv === 'true' ? `=${nothing}` : `=IIF(${inner(hv)}, ${nothing}, ${inner(tv)})`;
+  };
+  it.values.forEach((v, k) => {
+    const at = [...totRows.map(r => cellAt(r, cIdx.get(cLeaves[k]))), ...(cLeaves.length === 1 ? totCols.flatMap(c => [ri, ...totRows].map(r => cellAt(r, c))) : [])].filter(x => x && x.Value != null);
+    const own = [...new Set(at.map(cellValue))];
+    if (own.length === 1 && own[0] !== undefined && own[0] !== v.value) { v.totalValue = own[0]; for (const x of at) { const f = translateExpression(x.Value, { scopes: cx.scopes }).value; if (f !== undefined) formula.add(f); } }
+    else if (own.length > 1 && at.some(x => x.Visibility && !isFalse(x.Visibility.Hidden))) t.approx('some of its total cells are hidden by a condition; ReportLeaf totals have one formula, so check them.');
+  });
   for (const r of [ri, ...totRows]) for (const c of [...cLeaves.map(m => cIdx.get(m)), ...totCols]) {
     const ti = cellAt(r, c);
     if (!ti || used.has(ti)) continue;
@@ -2205,7 +2218,7 @@ const PLAIN = { padding: 0, color: '#000000', backgroundColor: 'transparent', fo
  * value's cells have their own where they differ.
  */
 function matrixStyles(ar, it, cx, t, rctx, { rc, cc, cLeaves, ri, cIdx, rIdx, cellAt, corner }) {
-  const of = (item) => { if (!item) return null; const s = textStyle(item.Style, cx, t, rctx); delete s.format; delete s.nullText; return s; };
+  const of = (item, cell) => { if (!item) return null; const s = textStyle(item.Style, cx, t, rctx); delete s.format; if (!cell) delete s.nullText; return s; };
   const some = (s) => !!s && Object.keys(s).length > 0;
   /** own, over a row styled as any of the bases; undefined when the row has it all */
   const over = (bases, own, label) => {
@@ -2234,15 +2247,15 @@ function matrixStyles(ar, it, cx, t, rctx, { rc, cc, cLeaves, ri, cIdx, rIdx, ce
   });
   if (some(hs) || corner) put(it, 'cornerStyle', over(hs, of(corner) || {}, 'the corner'));
   // the cells, and the totals: rows and columns
-  const cells = cLeaves.map(m => of(cellAt(ri, cIdx.get(m) ?? 0)));
+  const cells = cLeaves.map(m => of(cellAt(ri, cIdx.get(m) ?? 0), true));
   const cs = cells[0], look = (s) => JSON.stringify(['color', 'backgroundColor', 'fontWeight', 'fontStyle', 'fontSize', 'textDecoration'].map(k => s?.[k] ?? PLAIN[k] ?? null));
   if (cs) it.cellStyle = cs; // {}: no lines between the rows, as designed
   const totRow = rc.levels.filter(L => L.tm).map(L => rIdx.get(L.tm)), totCol = cc.levels.filter(L => L.tm).map(L => cIdx.get(L.tm));
   const c0 = cIdx.get(cLeaves[0]) ?? 0;
-  const rowTotals = totRow.map(r => of(cellAt(r, c0))), ts = rowTotals[0];
+  const rowTotals = totRow.map(r => of(cellAt(r, c0), true)), ts = rowTotals[0];
   if (ts) it.totalStyle = ts;
   if (rowTotals.some(s => s && ts && look(s) !== look(ts))) t.approx('its subtotals are styled apart from its grand total; all totals have the style of the first here.');
-  const colTotals = totCol.map(c => of(cellAt(ri, c)));
+  const colTotals = totCol.map(c => of(cellAt(ri, c), true));
   if (colTotals.some(s => s && look(s) !== look(colTotals[0]))) t.approx('its column totals are styled apart from each other; all have the style of the first here.');
   it.values.forEach((v, k) => {
     const own = cells[k];
@@ -2251,8 +2264,13 @@ function matrixStyles(ar, it, cx, t, rctx, { rc, cc, cLeaves, ri, cIdx, rIdx, ce
     if (some(st)) v.style = st;
     // total cells: the value's own settings are undone in them, a column total has the style of its cell
     const tk = of(cellAt(totRow[0], cIdx.get(cLeaves[k]) ?? 0)) || (k ? null : ts), ck = colTotals[0];
+    // the format of the total cells, when it is not the cells' own
+    const fmt = (cell) => (cell && Object.keys(cell.Style || {}).length ? formatOf(isExpr(cell.Style?.Format) ? null : cell.Style?.Format) || (cell.Style?.__general ? 'G' : '') : v.format || '');
+    const rowCell = totRow.length ? cellAt(totRow[0], cIdx.get(cLeaves[k]) ?? 0) : null, colCell = k ? null : totCol.length ? cellAt(ri, totCol[0]) : null;
     if (ck && Object.keys(ck).length + Object.keys(cellAt(ri, totCol[0])?.Style || {}).length) v.columnTotalStyle = { ...over({ ...cs, ...st }, ck), ...(ck.textAlign ? { textAlign: ck.textAlign } : {}) };
     if (tk && Object.keys(st).length > (own.textAlign ? 1 : 0)) put(v, 'totalStyle', over({ ...ts, ...st }, tk));
+    if (fmt(rowCell) !== (v.format || '')) v.totalStyle = { ...v.totalStyle, format: fmt(rowCell) };
+    if (colCell && fmt(colCell) !== (v.format || '')) v.columnTotalStyle = { ...(v.columnTotalStyle || { fontWeight: 'bold' }), format: fmt(colCell) };
   });
   it.rowGroups.forEach((g, l) => {
     put(g, 'style', over(ts ? [cs, ts] : cs, of(rc.levels[l].m.Header?.Item), 'a row header'));

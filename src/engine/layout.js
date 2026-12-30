@@ -25,7 +25,8 @@ function holdsSubreport(it) {
  *
  * @param {any[]} items
  * @param {any} lc  layout context
- * @param {{ dx?: number }} [opt]  x offset of the parent
+ * @param {{ dx?: number, layered?: boolean }} [opt]  x offset of the parent; layered: items that lie over each other are
+ *   one block, drawn in the order of the list
  * @returns {{ units: any[], tables: any[], height: number }}
  *   units and tables in coordinates relative to the top of this set
  */

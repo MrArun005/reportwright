@@ -647,8 +647,10 @@ function toRdlx(root, notes, charts, reportName, resolve) {
         it.Type = 'subreport';
         const src = exprOf(e, 'expression', 'subreportExpression') ?? '';
         const lit = /^\s*"([^"]+)"\s*$/.exec(src);
-        // a folder from an expression, the file's name as text: $P{SUBREPORT_DIR} + "lines.jasper"
-        const file = lit ? null : /^[^"?]*\+\s*"([^"]*[\w)-]\.(?:jasper|jrxml))"\s*$/.exec(src);
+        // one file name as text, its folder from an expression: $P{SUBREPORT_DIR} + "lines.jasper", getResourceAsStream("lines.jasper")
+        // ($F{kind} + "_lines.jasper" and a choice between names are only known at run time)
+        const named = lit || src.includes('?') ? [] : src.match(/"[^"]*\.(?:jasper|jrxml)"/g) || [];
+        const file = named.length === 1 && !/\$[FV]\{/.test(src) ? /^"((?:[^"]*[\\/])?[A-Za-z0-9][^"\\/]*)"$/.exec(named[0]) : null;
         if (lit || file) it.ReportName = (lit || file)[1];
         else {
           it.ReportName = runTimeName(src);

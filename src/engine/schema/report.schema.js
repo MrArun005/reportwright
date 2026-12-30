@@ -1748,6 +1748,10 @@ export const REPORT_SCHEMA = {
     "label": {
      "type": "string"
     },
+    "totalValue": {
+     "x-ts": "Expr",
+     "description": "the formula of its total cells, when it is not value"
+    },
     "empty": {
      "x-ts": "Expr",
      "description": "shown where a row and a column have no data (blank when absent)"

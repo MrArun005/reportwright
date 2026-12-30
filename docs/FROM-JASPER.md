@@ -26,6 +26,11 @@ ReportLeaf, so each distinct set of values passed to it is a data set of its own
 row around it (`$P{id}` = `$F{id}`) becomes a filter when the query has one plain `column = $P{id}` condition, else a note
 names it.
 
+The last page footer prints on the last page in place of the page footer (every page keeps the higher one's space). In a
+subreport, the page and column headers and footers print once, around its rows. Elements that lie over each other keep the
+file's order. A chart legend is under the chart (a note says when it was elsewhere). A subreport named by an expression
+(`$P{DIR} + "lines.jasper"`) points at the file named in it, or gets an id of its own when only the running report knows it.
+
 ## Concepts side by side
 
 | JasperReports | ReportLeaf |

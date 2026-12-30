@@ -386,7 +386,8 @@ export function buildPivot(item, rows, ctx, lc) {
       const v = vals[ce.v];
       const cr = cellRows(rn, ce.node);
       const scopes = scopesFor(re, ce.entry);
-      let val = evalAgg(v.value || '=Count(Fields)', cr, scopes, v.empty);
+      const total = re.kind === 'total' || ce.kind === 'total';
+      let val = evalAgg((total && v.totalValue) || v.value || '=Count(Fields)', cr, scopes, v.empty);
       if (isPct(v) && val != null) {
         const d = v.show === 'percentOfTotal' ? den(ce.v, 't', rowRoot, scopes) : v.show === 'percentOfRow' ? den(ce.v, 'r', rn, scopes) : den(ce.v, 'c', ce.node, scopes);
         val = typeof val === 'number' && typeof d === 'number' && d !== 0 ? val / d : null;
