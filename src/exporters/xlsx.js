@@ -58,8 +58,9 @@ export function excelFormat(fmt, currencySymbol = '', locale, value) {
       case 'D': return '0'.repeat(Math.max(1, d));
     }
   }
-  if (/[yMd]/.test(fmt) && !/[#0]/.test(fmt)) return excelDate(fmt);
-  if (/[#0]/.test(fmt)) return fmt;
+  if ((value instanceof Date || /[yMd]/.test(fmt)) && !/[#0]/.test(fmt)) return excelDate(fmt);
+  // .NET scales by a comma just before the decimal point only; after it (0.0,) it means nothing, and Excel would scale
+  if (/[#0]/.test(fmt)) return fmt.replace(/(\.[#0]+),+(?![#0])/g, '$1');
   return null;
 }
 

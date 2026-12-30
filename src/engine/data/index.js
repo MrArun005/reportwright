@@ -294,6 +294,9 @@ export async function loadSources(def, opt) {
   return out;
 }
 
+/** A row's value; a name every object inherits (toString) is not one. A getter of a class instance is. @param {any} r @param {string} k */
+const member = (r, k) => { const v = r?.[k]; return typeof v === 'function' ? undefined : v; };
+
 /**
  * Data passed to render() by source name, with the report's own inline data for the sources it does not name. A source
  * that would be fetched is not: its data set then says which name is missing.
@@ -600,7 +603,7 @@ export function buildDataSets(def, sources, baseCtx) {
     let rows = list.map((r, i) => {
       watch.at(i + 1);
       const o = {};
-      for (const fd of plain) o[fd.name] = coerce(fd.path ? (xels ? xmlValue(xdoc, xels[i], fd.path) : jsonPath(r, fd.path)) : r?.[fd.name], fd.type, opts.get(fd));
+      for (const fd of plain) o[fd.name] = coerce(fd.path ? (xels ? xmlValue(xdoc, xels[i], fd.path) : jsonPath(r, fd.path)) : member(r, fd.name), fd.type, opts.get(fd));
       if (parents && parents[i] != null) ROW_PARENT.set(o, parents[i]);
       if (keepRaw) RAW.set(o, r);
       return o;

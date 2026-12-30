@@ -903,7 +903,7 @@ async function loadImage(src, w, opts) {
   try {
     const local = /^data:/i.test(src);
     if (local && dataUriBytes(src) > IMAGE_LIMITS.bytes) return { why: 'it is larger than the image size limit' };
-    if (!local && !opts.fetchImage) return { why: 'it is a URL, and no fetchImage was given to load it' };
+    if (!local && !opts.fetchImage) return { why: 'it is a URL: pass fetchImage: async (url) => bytes to the export to load it' };
     const bytes = local ? dataUriBytesOf(src) : await opts.fetchImage(src);
     if (!bytes?.length) return { why: 'it could not be loaded' };
     if (bytes.length > IMAGE_LIMITS.bytes) return { why: 'it is larger than the image size limit' };

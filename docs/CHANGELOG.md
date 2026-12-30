@@ -28,6 +28,16 @@ Other products use the name ReportWright, so the project has a new one. Nothing 
   - Excel: a ratio of totals is no longer turned into an average; CSV keeps the time of day the page shows.
 - **`createPool`** takes `sources`, `now` and `baseUrl`; the bytes carry the render's `warnings`; an unknown option rejects
   (it was ignored, so `{ data }` gave an empty report).
+- **A second round of first-time users:**
+  - Data given under a name no source has (`order` for `orders`) is a warning. The report printed its own sample rows.
+  - Excel and CSV keep the time for formats of only a time (`HH:mm`), and `#,##0.0,"k"` is not scaled in Excel.
+  - Text functions read a date as `2026-01-31` (`Left(Fields.d, 4)` gave `Sat `, or the day before in another time zone).
+  - **A date minus a date is a number of days**, as date + 30 is 30 days later. It was milliseconds.
+  - `CDbl("12.345")` in a German report is 12345, as in a number field; `DateSerial` of an empty year is empty.
+  - Items partly off the left or the top of the page, and a font size of 0 or less, are warnings.
+  - With the optional Chinese, Japanese and Korean fonts, simplified characters (发票) print without naming a font, and so
+    do Ł and ₹ in text set in `Noto Sans SC`. They were boxes.
+  - `pw`: an unknown option exits with 2, and broken JSON names its file.
 - A function with too few arguments is an error that shows them (`Left needs 2 arguments: Left(text, count)`), not a blank.
 - What was left out is said: an image that did not load, a pie's negative values, text in a chart, extra table cells, a
   negative column width.

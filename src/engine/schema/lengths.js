@@ -26,6 +26,7 @@ export function inPoints(def) {
       const v = n[k];
       if (k === 'margins') { if (v && typeof v === 'object') { const m = Array.isArray(v) ? v : [v.top, v.right, v.bottom, v.left]; if (!Array.isArray(v) || m.some(x => typeof x === 'string')) set(k, m.map(x => points(x ?? 0))); } else set(k, points(v)); }
       else if (KEYS.has(k) && typeof v === 'string') set(k, points(v));
+      else if (KEYS.has(k) && (v === Infinity || v === -Infinity)) set(k, v > 0 ? 1e6 : -1e6); // 1e309 in a file: a PDF has no word for it
       else if (v && typeof v === 'object' && !SKIP.has(k)) set(k, walk(v, depth + 1));
     }
     return out;

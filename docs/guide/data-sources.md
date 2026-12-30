@@ -39,6 +39,34 @@ curl -sS -X POST http://localhost:3000/api/v1/render \
 
 Pushed data (render and batch items) needs a designer or a service key (`docs/API.md`, Batches).
 
+## Rows inside rows (orders and their lines)
+
+A list inside each row becomes a data set of its own, with `relation`: `parent` is the data set above it, `path` where the
+rows are in the parent's row. Inside a list over the parent, a table of that data set shows only that parent's rows, and
+`Parent.field` reads the parent.
+
+```json
+{
+  "$schema": "reportleaf/report@1",
+  "dataSources": [{ "name": "shop", "type": "json", "data": { "orders": [
+    { "no": "A", "lines": [{ "sku": "x", "qty": 2 }, { "sku": "y", "qty": 1 }] },
+    { "no": "B", "lines": [{ "sku": "z", "qty": 3 }] }
+  ] } }],
+  "dataSets": [
+    { "name": "Orders", "source": "shop", "path": "$.orders" },
+    { "name": "Lines", "relation": { "parent": "Orders", "path": "$.lines[*]" } }
+  ],
+  "sections": { "body": { "items": [{ "type": "list", "name": "PerOrder", "x": 0, "y": 0, "w": 400, "h": 50, "dataSet": "Orders", "items": [
+    { "type": "textbox", "name": "No", "x": 0, "y": 0, "w": 400, "h": 16, "value": "=\"Order \" & Fields.no" },
+    { "type": "table", "name": "Items", "x": 0, "y": 18, "w": 200, "h": 16, "dataSet": "Lines", "columns": [{ "width": 100 }, { "width": 100 }],
+      "detail": [{ "cells": [{ "value": "=Fields.sku" }, { "value": "=Fields.qty" }] }] }
+  ] }] } }
+}
+```
+
+A data set with the path `$.orders[*].lines[*]` is one flat list of every line: use it for a table of all lines, not
+inside a list, where every order would show all of them.
+
 ## Notes
 
 - SQL: `connection: 'main'` reads the server variable `PW_DB_MAIN`. A report never holds a host or a password. `@name` binds a report parameter, so values never go into the SQL text.

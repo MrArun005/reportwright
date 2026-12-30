@@ -442,6 +442,7 @@ function binary(n, ctx) {
     case '-':
       if (a == null || b == null) return null;
       if (a instanceof Date && typeof b === 'number' && !ctx.doubles) return addDays(a, -b, ctx);
+      if (a instanceof Date && b instanceof Date && !ctx.doubles) return Math.round((wall(a, ctx) - wall(b, ctx)) / DAY * 1e9) / 1e9; // days, as date + 30 is 30 days later
       return a instanceof Date || b instanceof Date ? num(a) - num(b) : add(num(a), -num(b), ctx);
     case '*': return a == null || b == null ? null : ctx.doubles ? num(a) * num(b) : decMul(num(a), num(b));
     case '/': {
@@ -757,6 +758,9 @@ function dateDiff(interval, a0, b0, first, z) {
 const S = (v) => (v == null ? '' : String(v));
 /** .NET ToUpper: one character for one (ß stays ß, as do ligatures that would expand: JS gives STRASSE). */
 const vbUpper = (s) => { const u = s.toUpperCase(); return u.length === s.length ? u : [...s].map(c => { const x = c.toUpperCase(); return x.length === c.length ? x : c; }).join(''); };
+/** Functions of text: a date in them is its ISO text, 2026-01-31 (Left(Fields.d, 4) gave "Sat ", JavaScript's). */
+const TEXT_FIRST = new Set('left right mid substring len trim trimstart trimend replace split instr instrrev indexof lastindexof startswith endswith padleft padright lset rset strreverse upper lower ucase lcase'.split(' '));
+const isoText = (/** @type {Date} */ d, /** @type {any} */ ctx) => { if (Number.isNaN(d.getTime())) return ''; const s = new Date(wall(d, ctx)).toISOString(); return s.endsWith('T00:00:00.000Z') ? s.slice(0, 10) : s.slice(0, 19); };
 /** Eager functions: get evaluated args. */
 export const FUNCTIONS = {
   format: (ctx, v, f) => toText(v, f, ctx),
@@ -811,6 +815,7 @@ export const FUNCTIONS = {
   dateadd: (ctx, i, n, d) => dateAdd(i, n, d, ctx),
   datediff: (ctx, i, a, b, first) => dateDiff(i, a, b, first, ctx),
   dateserial: (ctx, y, m, d) => {
+    if (y == null) return null; // the year of no date: DateSerial(Year(x), Month(x) + 1, 0) was a day in 1999
     // out-of-range months and days roll over (as .NET's DateSerial); VB reads a year 0–29 as 2000–2029, 30–99 as 1930–1999
     let yr = Number(y);
     if (yr >= 0 && yr < 100) yr += yr < 30 ? 2000 : 1900;
@@ -891,7 +896,7 @@ function toNumber(fname, v, locale) {
   if (typeof v === 'number') return v;
   // the report locale's way (de-DE "1.234,5" is 1234.5, en-US "-$5" is -5), as VB's CDbl reads the culture (N4)
   const t = typeof v === 'string' ? v.trim() : '';
-  const n = t === '' ? NaN : Number.isFinite(Number(t)) ? Number(t) : parseNumber(t, locale);
+  const p = t === '' ? NaN : parseNumber(t, locale), n = Number.isFinite(p) || t === '' ? p : Number(t); // the locale first: "12.345" is 12345 in de-DE, as in a number field
   if (!Number.isFinite(n)) throw new ExprError(`${fname}: "${String(v).slice(0, 40)}" is not a number`);
   return n;
 }
@@ -1395,6 +1400,7 @@ function call(n, ctx) {
   if (f) {
     const few = args.length < 3 && tooFew(name, args.length);
     if (few) throw new ExprError(few, n.p);
+    if (TEXT_FIRST.has(name)) return f(ctx, ...args.map(a => { const v = evaluate(a, ctx); return v instanceof Date ? isoText(v, ctx) : v; }));
     return f(ctx, ...args.map(a => evaluate(a, ctx)));
   }
   return callCustom(n, name, ctx);

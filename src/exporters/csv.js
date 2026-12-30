@@ -57,7 +57,7 @@ export function exportCsv(model, { all = true, layout = false, locale, currency 
  */
 export function csvLine({ timeZone, locale, currency }) {
   // a date's time of day goes out when the page shows it: a format with hours, or no format and a time that is not midnight
-  const showsTime = (c) => { const f = String(c.format || '').replace(/^\w+:/, '').replace(/'[^']*'/g, ''); return f ? /^[tTgGfFsRru]$|[Hhs]/.test(f) : toWall(c.value, timeZone || undefined) % 86400000 !== 0; };
+  const showsTime = (c) => { const f = String(c.format || '').replace(/^(java|icu):/, '').replace(/'[^']*'/g, ''); return f ? /^[tTgGfFsRru]$|[Hhs]/.test(f) : toWall(c.value, timeZone || undefined) % 86400000 !== 0; };
   const cell = (c) => (c.value instanceof Date ? (showsTime(c) ? formatDate(c.value, 'yyyy-MM-dd HH:mm:ss', undefined, timeZone || undefined) : isoDate(c.value, timeZone || undefined)) : typeof c.value === 'number' ? shown(c.value, c.format) : c.value === true || c.value === false ? String(c.value) : text(formatValue(c.value, null, { locale, currency })));
   return (ncols, row) => {
     const out = new Array(ncols).fill('');

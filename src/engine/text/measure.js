@@ -444,6 +444,13 @@ export class TextMeasurer {
       if (!this.store.has(fb)) { this.missing.add(fb); return key; }
       if (this.has(fb, cp)) return fb;
     }
+    // a Han character the Japanese face lacks (simplified 发) is in the Chinese one; a Latin letter or sign that a named
+    // face lacks (Ł, ₹ in Noto Sans SC) is in the default one
+    const other = fb === 'NotoSansJP' ? 'NotoSansSC' : fb ? null : embeddedFace(resolveFontKey(DEFAULT_FAMILY, fontCss(key).weight, fontCss(key).style));
+    if (other && other !== key && !this.store.failed.has(other) && !(fb && this.store.failed.has(fb))) {
+      if (!this.store.has(other)) { this.missing.add(other); return key; }
+      if (this.has(other, cp)) return other;
+    }
     if (prev && prev !== key && this.has(prev, cp)) return prev;
     if (!this.missing.size) this.noGlyph.add(String.fromCodePoint(cp));
     return key;

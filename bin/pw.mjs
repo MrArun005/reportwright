@@ -84,7 +84,7 @@ const UNPAGED = new Set(['csv', 'xlsx', 'json']);
 /** pw: wrote out (the parts that are set) */
 const wroteLine = (out, parts) => { const p = parts.filter(Boolean); return `pw: wrote ${out}${p.length ? ` (${p.join(', ')})` : ''}`; };
 const subset = createSubsetter(() => fs.promises.readFile(path.join(PUB, 'harfbuzz-subset.wasm')));
-const readJson = (f) => JSON.parse(fs.readFileSync(f, 'utf8').replace(/^﻿/, ''));
+const readJson = (f) => { const s = fs.readFileSync(f, 'utf8').replace(/^﻿/, ''); try { return JSON.parse(s); } catch (e) { throw new Error(`${f} is not JSON: ${e.message}`); } };
 const pairs = (list = []) => Object.fromEntries(list.map((s) => { const i = s.indexOf('='); if (i < 1) usage(`"${s}" should be name=value`); return [s.slice(0, i), s.slice(i + 1)]; }));
 function usage(msg) { if (msg) console.error(`pw: ${msg}\n`); console.error(HELP); process.exit(2); }
 const fail = (msg) => { console.error(`pw: ${msg}`); process.exit(1); };
@@ -471,4 +471,4 @@ if (cmd === '--version' || cmd === '-v') {
 }
 if (['help', '--help', '-h'].includes(cmd) || (Object.hasOwn(commands, cmd) && (rest.includes('--help') || rest[0] === '-h'))) { console.log(HELP); process.exit(0); }
 if (!Object.hasOwn(commands, cmd ?? '')) usage(cmd ? `unknown command "${cmd}"` : '');
-try { await commands[cmd](rest); } catch (e) { fail(e.message); }
+try { await commands[cmd](rest); } catch (e) { if (/^ERR_PARSE_ARGS/.test(e.code || '')) { console.error(`pw: ${e.message}`); process.exit(2); } fail(e.message); }

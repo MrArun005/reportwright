@@ -173,7 +173,7 @@ export function parseNumber(text, locale) {
   if (/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(s)) {
     // plain digits: a comma-decimal locale reads "1.234" as 1234 only with grouping in threes, never "12.5"
     const { dec, grp } = separators(locale);
-    if (dec === ',' && grp === '.' && /^[+-]?\d{1,3}(\.\d{3})+$/.test(s)) return Number(s.replace(/\./g, ''));
+    if (dec === ',' && grp === '.' && /^[+-]?[1-9]\d{0,2}(\.\d{3})+$/.test(s)) return Number(s.replace(/\./g, '')); // not "0.125"
     return Number(s);
   }
   let neg = false;
@@ -336,6 +336,8 @@ function memoFor(all, kind, fmt, locale) {
   else if (memo.size >= 5000) memo.clear();
   return memo;
 }
+/** A currency code Intl takes (EUR), or undefined. @param {any} c @returns {string|undefined} */
+export function goodCurrency(c) { try { new Intl.NumberFormat('en-US', { style: 'currency', currency: c }); return c; } catch { return undefined; } }
 const LOCALES = new Map();
 /** The locale as Intl takes it ("en_US" → "en-US"), or undefined when it is none. @param {string} l @returns {string|undefined} */
 export function goodLocale(l) {

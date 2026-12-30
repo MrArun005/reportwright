@@ -64,7 +64,7 @@ function styleIssues(st, label, out) {
     if (typeof v !== 'string' || !v || v.startsWith('=') || list.includes(v) || (k === 'fontWeight' && Number(v) > 0)) continue;
     out.push(`${label}: ${k} "${v}" is not one of ${list.join(', ')}${v === 'centre' || (v === 'center' && k === 'verticalAlign') ? ` (did you mean "${k === 'textAlign' ? 'center' : 'middle'}"?)` : ''}; it is ignored`);
   }
-  if (typeof st.fontSize === 'string' && !st.fontSize.startsWith('=') && !(Number(points(st.fontSize)) > 0)) out.push(`${label}: fontSize "${st.fontSize}" is not a size (a number of points, or such as "12pt"); it is ignored`);
+  if (typeof st.fontSize === 'string' && !st.fontSize.startsWith('=') && !(Number(points(st.fontSize)) > 0) || (typeof st.fontSize === 'number' && st.fontSize <= 0)) out.push(`${label}: fontSize ${JSON.stringify(st.fontSize)} is not a size (a number of points above 0, or such as "12pt"), so the text is not drawn as meant`);
   for (const k of COLOUR_KEYS) {
     const v = st[k];
     if (typeof v !== 'string' || v.startsWith('=')) continue;
@@ -354,7 +354,8 @@ export function validate(def0) {
   const pg0 = resolvePage(def.page), sets = (Array.isArray(def.dataSets) ? def.dataSets : []).filter(d => d?.name);
   for (const [where, items] of lists) for (const it of Array.isArray(items) ? items : []) {
     const label = it?.name || it?.type;
-    if (typeof it?.x === 'number' && typeof it.w === 'number' && it.w > 0 && it.x + it.w <= -pg0.margins.left) warnings.push(`${label}: it is off the left edge of the page (x is ${it.x}), so it is not seen`);
+    if (typeof it?.x === 'number' && it.x < -pg0.margins.left - 0.5) warnings.push(`${label}: it ${it.x + (Number(it.w) || 0) <= -pg0.margins.left ? 'is' : 'starts'} off the left edge of the page (x is ${it.x}), so ${it.x + (Number(it.w) || 0) <= -pg0.margins.left ? 'it' : 'part of it'} is not seen`);
+    if (typeof it?.y === 'number' && it.y < -pg0.margins.top - 0.5) warnings.push(`${label}: it is above the top of the page (y is ${it.y}), so it is not seen`);
     if (where !== 'body' && !Array.isArray(body) && typeof it?.y === 'number' && it.y >= Number(def.sections[where]?.height) && Number(def.sections[where]?.height) > 0) warnings.push(`${label}: it starts below its ${where === 'pageHeader' ? 'page header' : 'page footer'} (y is ${it.y}, the band is ${def.sections[where].height} high), so it is drawn over what comes next; make the band higher`);
     if (it?.type === 'table' && !it.dataSet && sets.length > 1 && JSON.stringify(it.detail ?? '').includes('Fields.')) warnings.push(`${label}: it names no dataSet, and the report has ${sets.length}; add one, e.g. "dataSet": "${sets[0].name}"`);
   }
@@ -463,11 +464,16 @@ function inlineFields(def) {
   const names = srcs.length && srcs.every(x => x?.type === 'json' && x.data && typeof x.data === 'object') ? fieldNames(def) : null;
   return names?.size ? names : null;
 }
+/** A row's keys, and those of the lists of rows inside it (a data set may read $.orders[*].lines[*]). @param {any} r @param {Set<string>} names @param {number} depth */
+function rowNames(r, names, depth) {
+  if (!r || typeof r !== 'object' || Array.isArray(r) || depth > 6) return;
+  for (const k of Object.keys(r)) { names.add(k); if (Array.isArray(r[k])) for (const x of r[k].slice(0, 20)) rowNames(x, names, depth + 1); }
+}
 /** Every field name the report knows: the keys of inline (JSON) rows and the data sets' declared fields. */
 function fieldNames(def) {
   const names = new Set();
   // a top-level object is one row (a data set at $.meta); a list is rows
-  for (const x of Array.isArray(def.dataSources) ? def.dataSources : []) if (x?.type === 'json' && x.data && typeof x.data === 'object') for (const v of (Array.isArray(x.data) ? [x.data] : Object.values(x.data))) for (const r of (Array.isArray(v) ? v.slice(0, 200) : [v])) if (r && typeof r === 'object' && !Array.isArray(r)) for (const k of Object.keys(r)) names.add(k);
+  for (const x of Array.isArray(def.dataSources) ? def.dataSources : []) if (x?.type === 'json' && x.data && typeof x.data === 'object') for (const v of (Array.isArray(x.data) ? [x.data] : Object.values(x.data))) for (const r of (Array.isArray(v) ? v.slice(0, 200) : [v])) rowNames(r, names, 0);
   for (const d of Array.isArray(def.dataSets) ? def.dataSets : []) for (const f of Array.isArray(d?.fields) ? d.fields : []) if (f?.name) names.add(f.name);
   return names;
 }

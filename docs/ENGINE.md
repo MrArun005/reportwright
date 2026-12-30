@@ -201,7 +201,8 @@ From the package's types (`index.d.ts`); the JSDoc in `dist/` has every option.
 | `largeReportRows` | rows past which a data set warns (100,000; `0` or `false` turns it off) |
 
 **`exportPdf(model, options)`** → `Uint8Array`: `fonts`, `title`, `subset` (`false` embeds full fonts), `pdfa`
-(`true` or `{ icc }`), `tagged`, `encrypt`, `onWarning`, `timeoutMs`.
+(`true` or `{ icc }`), `tagged`, `encrypt`, `onWarning`, `timeoutMs`, `fetchImage` (`async (url) => bytes`: images given as a
+URL are loaded with it; without it they are left out, with a warning).
 
 **`exportXlsx` / `exportDocx` / `exportPptx(model, options)`** → `Promise<Uint8Array>`: `fonts`, plus `currency` and
 `formulas` for Excel.

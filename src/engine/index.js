@@ -12,7 +12,7 @@ import { TextMeasurer, finishText } from './text/measure.js';
 import { loadSources, withInline, buildDataSets, coerce } from './data/index.js';
 import { inPoints } from './schema/lengths.js';
 import { evalValue, evaluate, functionTable, didYouMean } from './expr/evaluate.js';
-import { isoDate, validTimeZone, goodLocale } from './expr/format.js';
+import { isoDate, validTimeZone, goodLocale, goodCurrency } from './expr/format.js';
 import { BASE_STYLE } from './style.js';
 import { resolveImageSrc } from './image.js';
 import { ITEMS, tocEntries } from './items/index.js';
@@ -180,6 +180,9 @@ export async function render(def0, opts = {}) {
   const target = opts.target || opts.state?.target || 'export';
   const layerOff = layerFilter(def.layers, target);
   const named = flattenNamed(def.styles?.named, warn);
+  if (def.currency && typeof def.currency === 'string' && !goodCurrency(def.currency)) { warn(`The currency "${def.currency}" is not a code (EUR, USD, INR…), so amounts have the locale's`); def = { ...def, currency: undefined }; baseCtx.currency = undefined; }
+  // data under a name no source has (order for orders): the report would print its own sample rows. A subreport's source is no mistake
+  if (opts.sources && !JSON.stringify(def.sections ?? '').includes('"subreport"')) { const names = (def.dataSources || []).map((/** @type {any} */ s) => s.name); for (const k of Object.keys(opts.sources)) if (!names.includes(k)) { const g = didYouMean(k, names); warn(`Data was given for "${k}", which is no data source of this report${g ? ` (did you mean "${g}"?)` : names.length ? ` (it has ${names.map((/** @type {any} */ n) => `"${n}"`).join(', ')})` : ''}, so it is not used`); } }
   const sources = opts.sources ? withInline(def, opts.sources) : await loadSources(def, { params, fetch: opts.fetch, baseUrl: opts.baseUrl, sql: opts.sql, reportId: opts.reportId, ...fetchOpts(opts, deadline) });
   opts.onSources?.(sources); // the worker's first-pages render hands its data to the full render that follows
   const dataSets = buildDataSets(def, sources, { ...baseCtx, warn });
