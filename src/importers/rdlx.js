@@ -360,10 +360,13 @@ function emGlobal(name) {
   return g ? atom(`Globals.${g}`) : no(`Globals!${name}`);
 }
 
+/** Fields.x; with inScope (a group's condition read in a row under it): the group's first row, First(Fields.x, "Group"). */
+const fieldRef = (name, o) => (o.inScope && !o.inAgg ? fn('First', [atom(`Fields.${safeName(name)}`), atom(q(o.inScope))]) : atom(`${o.fields || 'Fields'}.${safeName(name)}`));
+
 function emMember(n, o) {
   if (n.k === 'bang') {
     const root = ROOT(n.obj);
-    if (root === 'fields') return atom(`${o.fields || 'Fields'}.${safeName(n.name)}`);
+    if (root === 'fields') return fieldRef(n.name, o);
     if (root === 'parameters') return atom(`Parameters.${safeName(n.name)}`);
     if (root === 'partproperties') return atom(`PartProperties.${safeName(n.name)}`);
     if (root === 'globals') return emGlobal(n.name);
@@ -387,7 +390,7 @@ function emMember(n, o) {
     if (prop === 'value') return em(obj, o);
   }
   const root = ROOT(obj);
-  if (root === 'fields') return atom(`${o.fields || 'Fields'}.${safeName(n.name)}`);
+  if (root === 'fields') return fieldRef(n.name, o);
   if (root === 'parameters') return atom(`Parameters.${safeName(n.name)}`);
   if (root === 'globals') return emGlobal(n.name);
   if (root === 'dateinterval') return INTERVAL[prop] ? atom(q(INTERVAL[prop])) : no(`DateInterval.${n.name}`);
@@ -497,15 +500,16 @@ function emFunc(name, args, o, res) {
   const all = () => args.map(a => em(a, o));
   if (AGG[w]) {
     if (!args.length) return no(`${name}() without an expression`);
-    const sc = scopeArg(args[1], o, name);
+    const sc = scopeArg(args[1], o, name) || (o.inScope ? atom(q(o.inScope)) : null);
     // Sum(x, "Group", Recursive): a recursive group's node and the nodes below it
     const rec = args.length > 2 && sc && args[2].k === 'id' && args[2].name.toLowerCase() === 'recursive';
     if (args.length > 2 && !rec) o.notes.push(`${name}: the third argument is ignored`);
-    return fn(AGG[w], sc ? [em(args[0], o), sc, ...(rec ? [atom('"Recursive"')] : [])] : [em(args[0], o)]);
+    const arg = em(args[0], o.inScope ? { ...o, inAgg: true } : o);
+    return fn(AGG[w], sc ? [arg, sc, ...(rec ? [atom('"Recursive"')] : [])] : [arg]);
   }
   switch (w) {
     case 'level': { const sc = args.length ? scopeArg(args[0], o, name) : null; return fn('Level', sc ? [sc] : []); }
-    case 'countrows': { const sc = scopeArg(args[0], o, name); return fn('CountRows', sc ? [sc] : []); }
+    case 'countrows': { const sc = scopeArg(args[0], o, name) || (o.inScope ? atom(q(o.inScope)) : null); return fn('CountRows', sc ? [sc] : []); }
     case 'rownumber': { const sc = scopeArg(args[0], o, name); return fn('RowNumber', sc ? [sc] : []); }
     case 'runningvalue': {
       if (args.length < 2) return no('RunningValue without a function');
@@ -579,9 +583,10 @@ const escText = (s) => (s.includes('{') ? s.replace(/[{}]/g, '$&$&') : s);
 /**
  * Translate one ActiveReports value (literal text or "=expression") into a ReportLeaf value.
  * @param {any} src
- * @param {{ text?: boolean, fields?: string, region?: string, scopes?: Map<string, string|null>, lit?: string | ((s: string) => string) }} [opt]
+ * @param {{ text?: boolean, fields?: string, region?: string, scopes?: Map<string, string|null>, lit?: string | ((s: string) => string), inScope?: string }} [opt]
  *   text: the value is shown as text (concatenations become templates; what cannot be translated stays visible as text).
  *   fields: "Parent" reads fields from the enclosing list row. region: the data region, for Nothing scopes.
+ *   inScope: the expression belongs to this group (or region) but is read in a row under it: its fields and aggregates name the group.
  *   scopes: ActiveReports scope name → ReportLeaf scope (null: drop it). lit: map style literals ("color", "weight", "align").
  * @returns {{ value: any, ok: boolean, notes: string[] }} value is undefined when nothing usable is left outside text.
  */
@@ -595,7 +600,7 @@ export function translateExpression(src, opt = {}) {
     const v = escText(src);
     return { value: !opt.text && lit ? lit(v) : v, ok: true, notes };
   }
-  const o = { notes, fields: opt.fields, region: opt.region, scopes: opt.scopes, runScopes: opt.runScopes, lit, params: opt.params };
+  const o = { notes, fields: opt.fields, region: opt.region, scopes: opt.scopes, runScopes: opt.runScopes, lit, params: opt.params, inScope: opt.inScope };
   try {
     const ast = vbParse(src.trimStart().slice(1));
     let value = opt.text ? asTemplate(ast, o) : undefined;
@@ -710,10 +715,10 @@ function uniq(cx, base, generated = false) {
 /**
  * Translate a value for item t, saying what was lost.
  * @param {Cx} cx @param {T} t @param {any} v @param {Ctx} ctx
- * @param {{ text?: boolean, what?: string, fields?: string, lit?: string }} [opt]
+ * @param {{ text?: boolean, what?: string, fields?: string, lit?: string, inScope?: string }} [opt]
  */
 function ex(cx, t, v, ctx, opt = {}) {
-  const r = translateExpression(v, { text: opt.text, fields: opt.fields, lit: opt.lit, region: ctx.region, scopes: cx.scopes, runScopes: cx.runScopes });
+  const r = translateExpression(v, { text: opt.text, fields: opt.fields, lit: opt.lit, region: ctx.region, scopes: cx.scopes, runScopes: cx.runScopes, inScope: opt.inScope });
   if (!r.ok && typeof v === 'string' && !t.exprs.includes(v)) t.exprs.push(v);
   if (!r.ok) t.approx(`${r.notes.join('; ')}; ${opt.text ? 'the expression is shown as text' : `${opt.what || 'that setting'} is left out`}.`);
   else for (const n of r.notes) t.approx(`${n}.`);
@@ -998,6 +1003,42 @@ function visibility(v, cx, t, ctx) {
   if (isFalse(v.Hidden)) return undefined;
   if (isTrue(v.Hidden)) return true;
   return ex(cx, t, v.Hidden, ctx, { what: 'the condition that hides it' });
+}
+
+/**
+ * What hides a thing made of several source elements (a row and the members above it, a rectangle and its row): true, one
+ * expression that is true when any of theirs is, or undefined. Those a click shows (ToggleItem) are left to `toggled`.
+ * @param {any[]} list Visibility elements @param {(v: any) => void} [toggled]
+ */
+export function hiddenBy(list, toggled) {
+  const src = [];
+  for (const v of list) {
+    if (!v || typeof v !== 'object' || isFalse(v.Hidden)) continue;
+    if (v.ToggleItem) { toggled?.(v); continue; }
+    if (isTrue(v.Hidden)) return true;
+    src.push(String(v.Hidden).trim());
+  }
+  return src.length > 1 ? '=' + src.map(s => `(${s.replace(/^=/, '')})`).join(' Or ') : src[0];
+}
+/** The first words of a row or column, to name it in a note. */
+const wordsOf = (items) => { for (const i of items) { const v = i && (i.Value ?? i.Text); if (typeof v === 'string' && v.trim()) return ` ("${v.trim().slice(0, 40)}")`; } return ''; };
+const never = 'so it is always shown';
+/**
+ * The `hidden` of a table row (or column): any of the Visibility elements above it. inScope: the group or region a
+ * condition belongs to when that is not the row's own scope.
+ * @param {{ v: any, inScope?: string }[]} list @param {string} what names it, in notes
+ */
+function hiddenRow(list, what, cx, t, ctx) {
+  const out = [];
+  for (const { v, inScope } of list) {
+    const h = hiddenBy([v], (x) => t.approx(`${what} is hidden until a click on "${x.ToggleItem}" in ActiveReports; ReportLeaf cannot toggle it, ${never}.`));
+    if (h === true) return true;
+    if (!h) continue;
+    const e = ex(cx, t, h, ctx, { inScope, what: `the condition that hides ${what}` });
+    if (e === undefined) t.approx(`the condition that hides ${what} could not be converted, ${never}: check that it holds nothing private.`);
+    else if (!out.includes(e)) out.push(e);
+  }
+  return out.length > 1 ? '=' + out.map(inner).join(' or ') : out[0];
 }
 
 function breaks(ar) {
@@ -1375,15 +1416,6 @@ function cellOf(c, cx, tt, ctx, kind, opt = {}) {
         if (by !== undefined) cell.sortBy = by;
         if (kind !== 'header') t.approx('its sort link works only in the table header in ReportLeaf.');
       }
-      if (ar.Visibility && !ar.Visibility.ToggleItem && !isFalse(ar.Visibility.Hidden)) {
-        const h = isTrue(ar.Visibility.Hidden) ? true : ex(cx, t, ar.Visibility.Hidden, ctx, { what: 'the condition that hides it' });
-        if (h === true) cell.value = '';
-        else if (h !== undefined) {
-          const raw = ex(cx, t, ar.Value ?? '', ctx, { what: 'its value' });
-          cell.value = `=IIF(${h.slice(1)}, "", ${inner(raw ?? '')})`;
-          t.approx('it is hidden by a condition; ReportLeaf clears its text instead, so its background and borders stay.');
-        }
-      } else if (ar.Visibility?.ToggleItem) t.approx(`a click on "${ar.Visibility.ToggleItem}" toggles it in ActiveReports; here it is always shown.`);
     } else if (type === 'checkbox') {
       const v = ex(cx, t, ar.Checked ?? false, ctx, { what: 'the checked state' });
       cell.value = `=IIF(${inner(v ?? false)}, "Yes", "No")`;
@@ -1393,7 +1425,8 @@ function cellOf(c, cx, tt, ctx, kind, opt = {}) {
     } else if ((type === 'rectangle' || type === 'container') && (ar.ReportItems || []).length === 1 && String(ar.ReportItems[0]?.Type).toLowerCase() === 'textbox') {
       t.approx('this rectangle in a table cell is replaced by the text box inside it.');
       cx.stats[t.state]++;
-      const innerCell = cellOf({ Item: ar.ReportItems[0] }, cx, tt, ctx, kind, opt);
+      const inside = ar.ReportItems[0], both = hiddenBy([ar.Visibility, inside.Visibility], (v) => toggledCell(v, t));
+      const innerCell = cellOf({ Item: { ...inside, Visibility: both === undefined ? undefined : { Hidden: both } } }, cx, tt, ctx, kind, opt);
       cell = { ...innerCell, style: { ...textStyle(ar.Style, cx, t, ctx, { box: true }), ...innerCell.style } };
       if (span > 1) cell.colSpan = span;
       if (Number(c?.RowSpan) > 1) cell.rowSpan = Math.floor(Number(c.RowSpan));
@@ -1402,11 +1435,26 @@ function cellOf(c, cx, tt, ctx, kind, opt = {}) {
       t.drop(`a ${ar.Type} inside a table cell is not supported, so the cell is empty.`);
       dropInside(ar, cx);
     } else t.drop(`the item type "${ar.Type || '(none)'}" is not supported in a table cell, so the cell is empty.`);
+    if (t.state !== 'dropped') hideCell(ar, cell, cx, t, ctx);
     finish(cx, t, null);
   }
   if (span > 1) cell.colSpan = span;
   if (Number(c?.RowSpan) > 1) cell.rowSpan = Math.floor(Number(c.RowSpan));
   return cell;
+}
+
+const toggledCell = (v, t) => t.approx(`a click on "${v.ToggleItem}" toggles it in ActiveReports; here it is always shown.`);
+/** A text cell its item's Visibility hides: its text is cleared (a cell cannot go on its own). */
+function hideCell(ar, cell, cx, t, ctx) {
+  const src = hiddenBy([ar.Visibility], (v) => toggledCell(v, t));
+  const h = src === true || src === undefined ? src : ex(cx, t, src, ctx, { what: 'the condition that hides it' });
+  if (h === undefined) return;
+  for (const k of ['action', 'tooltip', 'bookmark', 'sortBy']) if (h === true) delete cell[k]; // they can hold the value too
+  if (h === true) { cell.value = ''; return; }
+  // a template ("Total: {…}") is an expression here: its translation without the template
+  const raw = typeof cell.value === 'string' && !cell.value.startsWith('=') && /[{}]/.test(cell.value) ? ex(cx, t, ar.Value ?? '', ctx, { what: 'its value' }) : cell.value;
+  cell.value = `=IIF(${inner(h)}, "", ${inner(raw ?? '')})`;
+  t.approx('it is hidden by a condition; ReportLeaf clears its text instead, so its background and borders stay.');
 }
 
 /** Report items a table cell can hold as a nested item (the cell lays them out in its box). */
@@ -1440,20 +1488,22 @@ function rowCells(src, N, cx, tt, ctx, kind, offset = 0) {
   return cells;
 }
 
-function tableRows(rows, N, cx, tt, ctx, kind) {
+/** vis: the Visibility of what holds the rows (a group and the groups around it, the details). */
+function tableRows(rows, N, cx, tt, ctx, kind, vis = []) {
   const out = [];
-  for (const r of Array.isArray(rows) ? rows : []) {
+  for (const [i, r] of (Array.isArray(rows) ? rows : []).entries()) {
     if (!r || typeof r !== 'object') continue;
-    if (r.Visibility && !r.Visibility.ToggleItem && isTrue(r.Visibility.Hidden)) { tt.approx('a hidden row was left out.'); continue; }
-    if (r.Visibility && !r.Visibility.ToggleItem && !isFalse(r.Visibility.Hidden)) tt.approx('a row hidden by a condition is always shown.');
     const cellSrc = r.TableCells || r.Cells || [];
+    const hidden = hiddenRow([...vis, { v: r.Visibility }], `row ${i + 1} of its ${ROW_PART[kind]}${wordsOf(cellSrc.map(c => c?.Item))}`, cx, tt, ctx);
     /** @type {Record<string, any>} */
     const row = { height: toPt(r.Height, 18), cells: rowCells(cellSrc, N, cx, tt, ctx, kind) };
     if (!cellSrc.some(c => isTrue(c?.Item?.CanGrow))) row.canGrow = false;
+    if (hidden !== undefined) row.hidden = hidden;
     out.push(row);
   }
   return out;
 }
+const ROW_PART = { header: 'header', groupHeader: 'group header', detail: 'details', groupFooter: 'group footer', footer: 'footer' };
 
 /** Drill-down: the level shown by a click on a text box above it → the group above becomes collapsible. */
 function toggles(groups, levelVis, tt) {
@@ -1465,7 +1515,7 @@ function toggles(groups, levelVis, tt) {
       above.collapsible = true;
       above.initiallyCollapsed = !isFalse(v.Hidden);
       if (!isTrue(v.Hidden) && !isFalse(v.Hidden)) tt.approx('whether a group starts collapsed depends on an expression; it starts collapsed.');
-    } else if (!isFalse(v.Hidden)) tt.approx('rows hidden by a condition are always shown.');
+    } // hidden without a toggle: the rows carry it (hiddenRow)
   });
 }
 
@@ -1478,13 +1528,19 @@ const TEXT_CELL = (it) => !it || ['textbox', 'formattedtext', 'checkbox'].includ
  * each cell a positioned item. ReportLeaf table cells hold only text.
  */
 function tableAsBands(ar) {
-  const widths = ar.TableColumns.filter(Boolean).map(c => toPt(c.Width, 72));
+  const colVis = ar.TableColumns.filter(Boolean).map(c => c.Visibility);
+  const lost = []; // hidden until a click: said on the converted item
+  const vis = (...list) => { const h = hiddenBy(list, (v) => lost.push(`something in it is hidden until a click on "${v.ToggleItem}" in ActiveReports; ReportLeaf cannot toggle it, ${never}.`)); return h === undefined ? undefined : { Hidden: h }; };
+  const gone = colVis.map(v => vis(v)?.Hidden === true);
+  const widths = ar.TableColumns.filter(Boolean).map((c, i) => (gone[i] ? 0 : toPt(c.Width, 72)));
   const xs = widths.map((_, i) => widths.slice(0, i).reduce((a, b) => a + b, 0));
-  const band = (rows) => {
+  const band = (rows, ...outer) => {
     let y = 0;
     const items = [];
     for (const r of Array.isArray(rows) ? rows : []) {
       if (!r) continue;
+      const rv = vis(r.Visibility, ...outer);
+      if (rv?.Hidden === true) continue;
       const h = toPt(r.Height, 18);
       const list = r.TableCells || r.Cells || [];
       const positional = list.length === widths.length || list.some(c => c == null);
@@ -1492,9 +1548,9 @@ function tableAsBands(ar) {
       for (const c of list) {
         if (col >= widths.length) break;
         const span = Math.max(1, Math.floor(Number(c?.ColSpan) || 1));
-        if (c?.Item) {
+        if (c?.Item && !gone.slice(col, col + span).every(Boolean)) {
           const w = widths.slice(col, col + span).reduce((a, b) => a + b, 0);
-          items.push({ ...c.Item, Left: `${r2(xs[col])}pt`, Top: `${r2(y)}pt`, Width: `${r2(w)}pt`, Height: `${h}pt` });
+          items.push({ ...c.Item, Visibility: vis(rv, c.Item.Visibility, ...(span === 1 ? [colVis[col]] : [])), Left: `${r2(xs[col])}pt`, Top: `${r2(y)}pt`, Width: `${r2(w)}pt`, Height: `${h}pt` });
         }
         col += c == null || positional ? 1 : span;
       }
@@ -1502,11 +1558,14 @@ function tableAsBands(ar) {
     }
     return { Height: `${r2(y)}pt`, ReportItems: items };
   };
+  const gs = (ar.TableGroups || []).filter(Boolean), groupVis = gs.map(g => g.Visibility);
   return {
     Type: 'bandedlist', Name: ar.Name, DataSetName: ar.DataSetName, Left: ar.Left, Top: ar.Top, Width: `${r2(widths.reduce((a, b) => a + b, 0))}pt`,
     Visibility: ar.Visibility, Filters: ar.Filters, SortExpressions: ar.SortExpressions ?? ar.Details?.SortExpressions, PageBreak: ar.PageBreak,
-    Header: band(ar.Header?.TableRows), Details: band(ar.Details?.TableRows), Footer: band(ar.Footer?.TableRows),
-    Groups: (ar.TableGroups || []).filter(Boolean).map(g => ({ Group: g.Group || g.Grouping, SortExpressions: g.SortExpressions, KeepTogether: g.KeepTogether, Header: band(g.Header?.TableRows), Footer: band(g.Footer?.TableRows) })),
+    Header: band(ar.Header?.TableRows), Details: band(ar.Details?.TableRows, ar.Details?.Visibility, ...groupVis), Footer: band(ar.Footer?.TableRows),
+    Groups: gs.map((g, i) => ({ Group: g.Group || g.Grouping, SortExpressions: g.SortExpressions, KeepTogether: g.KeepTogether,
+      Header: band(g.Header?.TableRows, ...groupVis.slice(0, i + 1)), Footer: band(g.Footer?.TableRows, ...groupVis.slice(0, i + 1)) })),
+    __notes: [...(ar.__notes || []), ...new Set(lost)], __info: ar.__info,
     __note: 'its cells hold more than text, so each row becomes a band of positioned items: cells no longer grow together and the header does not repeat on new pages.',
   };
 }
@@ -1525,19 +1584,26 @@ function table(ar, cx, ctx) {
   const it = common(ar, cx, t, ctx, 'table');
   const rctx = { ...ctx, region: it.name, top: false };
   const N = cols.length;
-  it.columns = cols.map(c => ({ width: toPt(c.Width, 72) }));
-  if (cols.some(c => c.Visibility && !isFalse(c.Visibility.Hidden))) t.approx('a hidden column is shown.');
+  it.columns = cols.map((c, i) => {
+    const h = hiddenRow([{ v: c.Visibility }], `column ${i + 1}${wordsOf((ar.Header?.TableRows || []).map(r => (r?.TableCells || r?.Cells || [])[i]?.Item))}`, cx, t, rctx);
+    return { width: toPt(c.Width, 72), ...(h !== undefined ? { hidden: h } : {}) };
+  });
   it.dataSet = ar.DataSetName || ctx.dataSet;
   it.repeatHeader = isTrue(ar.Header?.RepeatOnNewPage);
   it.header = tableRows(ar.Header?.TableRows, N, cx, t, rctx, 'header');
   const sorts = sortList(ar.SortExpressions ?? ar.Details?.SortExpressions, cx, t, rctx, it.dataSet);
+  // a group's Visibility (not a drill-down) hides every row in it: read in the group's scope from the rows below
+  /** @type {{ v: any, inScope?: string }[]} */
+  const above = [];
   it.groups = (Array.isArray(ar.TableGroups) ? ar.TableGroups : []).filter(Boolean).map((g, i) => {
     const G = g.Group || g.Grouping || {};
+    const own = g.Visibility && !g.Visibility.ToggleItem ? [{ v: g.Visibility }] : [];
     const keys = (G.GroupExpressions || []).map(e => ex(cx, t, e, rctx, { what: 'a group expression' })).filter(k => k !== undefined);
     /** @type {Record<string, any>} */
     const out = { name: G.Name || uniq(cx, `${it.name}_Group${i + 1}`, true), expr: keys.length ? joinKeys(keys) : '=""' };
-    out.header = tableRows(g.Header?.TableRows, N, cx, t, rctx, 'groupHeader');
-    out.footer = tableRows(g.Footer?.TableRows, N, cx, t, rctx, 'groupFooter');
+    out.header = tableRows(g.Header?.TableRows, N, cx, t, rctx, 'groupHeader', [...above, ...own]);
+    out.footer = tableRows(g.Footer?.TableRows, N, cx, t, rctx, 'groupFooter', [...above, ...own]);
+    above.push(...own.map(o => ({ ...o, inScope: out.name })));
     const gs = groupSort(g.SortExpressions ?? G.SortExpressions, out.expr, cx, t, rctx, `the group "${out.name}"`, it.dataSet);
     if (gs.dir) out.sort = gs.dir;
     if (gs.rows) sorts.splice(i, 0, gs.rows);
@@ -1552,17 +1618,18 @@ function table(ar, cx, ctx) {
     if (!keys.length) t.approx(`the group "${out.name}" has no group expression, so all rows form one group.`);
     return out;
   });
-  it.detail = tableRows(ar.Details?.TableRows, N, cx, t, rctx, 'detail');
+  it.detail = tableRows(ar.Details?.TableRows, N, cx, t, rctx, 'detail', [...above, ...(ar.Details?.Visibility?.ToggleItem ? [] : [{ v: ar.Details?.Visibility }])]);
   it.footer = tableRows(ar.Footer?.TableRows, N, cx, t, rctx, 'footer');
   toggles(it.groups, [...(ar.TableGroups || []).filter(Boolean).map(g => g.Visibility), ar.Details?.Visibility], t);
   if ((ar.Details?.Group || ar.Details?.Grouping)?.GroupExpressions?.length) t.approx('its detail rows are grouped (one row per group) in ActiveReports; ReportLeaf shows every row.');
-  if (ar.Details?.Visibility && !ar.Details.Visibility.ToggleItem && isTrue(ar.Details.Visibility.Hidden)) it.detail = [];
   regionData(ar, it, cx, t, rctx, ctx);
   if (sorts.length) it.sort = sorts;
   it.noRowsText = ar.NoRowsMessage ? ex(cx, t, ar.NoRowsMessage, rctx, { text: true }) : '';
-  it.w = r2(it.columns.reduce((s, c) => s + c.width, 0));
+  it.w = widthOf(it.columns);
   return finish(cx, t, it);
 }
+/** The width of a table: its columns that are not hidden for good. */
+const widthOf = (cols) => r2(cols.reduce((s, c) => s + (c.hidden === true ? 0 : c.width), 0));
 
 /** Filters of a data region, plus the parent keys when it sits in a grouped list over the same data. */
 function regionData(ar, it, cx, t, rctx, ctx) {
@@ -1707,13 +1774,26 @@ function tablixTable(ar, cx, ctx) {
       for (const m of ms) {
         const start = leaf;
         const span = m.Header ? Number(m.Header.LevelCount) || 1 : 0;
-        if (m.Visibility && !isFalse(m.Visibility.Hidden)) t.approx('a hidden column is shown.');
         if (members(m.Children ? { Members: m.Children } : null).length) walkCols(members({ Members: m.Children }), level + span); else leaf++;
         if (m.Header?.Item && level < C && R + start < N) grid[level][R + start] = cellOf({ Item: m.Header.Item, ColSpan: leaf - start }, cx, t, rctx, 'header');
       }
     };
     walkCols(members(colH), 0);
     colH.LevelSizes.forEach((h, l) => colRows.push({ height: toPt(h, 18), cells: grid[l] }));
+  }
+
+  // hidden columns: a column member's Visibility (or that of one above it)
+  {
+    let leaf = 0;
+    const walkVis = (ms, vis) => { for (const m of ms) {
+      const v = [...vis, { v: m.Visibility }], kids = members({ Members: m.Children });
+      if (kids.length) { walkVis(kids, v); continue; }
+      const i = leaf++, col = it.columns[R + i];
+      if (!col) continue;
+      const h = hiddenRow(v, `column ${i + 1}${wordsOf([m.Header?.Item, ...(ar.Body.Rows || []).map(r => r?.Cells?.[i]?.Item)])}`, cx, t, rctx);
+      if (h !== undefined) col.hidden = h;
+    } };
+    walkVis(members(colH), []);
   }
 
   // row hierarchy → leaves (one per body row) in order, each with the members above it
@@ -1755,15 +1835,30 @@ function tablixTable(ar, cx, ctx) {
     const br = ar.Body.Rows?.[L.bi];
     L.row = { height: toPt(br?.Height, 18), cells: rowCells(br?.Cells, N, cx, t, rctx, L.kind === 'detail' ? 'detail' : L.depth === 0 && L.place !== 'after' ? 'header' : 'groupHeader', R) };
     if (!(br?.Cells || []).some(c => isTrue(c?.Item?.CanGrow))) L.row.canGrow = false;
+    // hidden: by its own member or any above it. A group's drill-down (ToggleItem) is toggles()'s; a condition that belongs
+    // to a group (or the whole table) and is read in a row further down names that group
+    let owner = it.name, detail = false;
+    const vis = [], own = L.kind === 'detail' ? null : groups[L.depth - 1]?.name || it.name;
+    for (const { m } of L.path) {
+      if (isDyn(m)) owner = groups.find(g => g.m === m)?.name || owner; else if (m.Group) detail = true;
+      if (!(m.Group && m.Visibility?.ToggleItem)) vis.push({ v: m.Visibility, inScope: detail || owner === own ? undefined : owner });
+    }
+    L.hide = (list) => { const h = hiddenRow(list, `row ${L.bi + 1}${wordsOf((br?.Cells || []).map(c => c?.Item))}`, cx, t, rctx); if (h !== undefined) L.row.hidden = h; else delete L.row.hidden; };
+    L.vis = vis;
+    L.hide(vis);
   }
   // a member's header sits in the first row under it (ActiveReports merges it down the rows)
   const placed = new Set();
   const keyOf = (g) => { const ks = (g?.m.Group.GroupExpressions || []).map(e => translateExpression(e, { scopes: cx.scopes }).value).filter(k => typeof k === 'string'); return ks.length ? joinKeys(ks) : null; };
+  const skipped = new Set();
   for (const L of leaves) {
     for (const p of L.path) {
       if (placed.has(p.m)) continue;
+      const others = () => leaves.some(o => o !== L && o.row.hidden !== true && o.path.some(x => x.m === p.m));
+      if (L.row.hidden === true && others()) { skipped.add(p.m); continue; } // in the first row that shows
       placed.add(p.m);
       if (!p.m.Header?.Item || p.level >= R) continue;
+      if (typeof L.row.hidden === 'string' && isFalse(p.m.Visibility?.Hidden) && others()) t.approx(`the header "${p.m.Header.Item.Name || p.m.Group?.Name || ''}" is in row ${L.bi + 1}, which a condition hides: it goes with that row.`);
       const gi = groups.findIndex(g => g.m === p.m);
       const span = Math.min(p.span, R - p.level);
       if (gi >= 0 && L.kind === 'detail' && L.depth >= gi + 1) { // the first detail row under the group (nested groups' headers share it)
@@ -1772,7 +1867,7 @@ function tablixTable(ar, cx, ctx) {
         // the first header row of an inner group: shown on that group's first instance in this one (stair-step headers in one row)
         const key = keyOf(groups[L.depth - 1]);
         L.row.cells[p.level] = cellOf({ Item: p.m.Header.Item, ColSpan: span }, cx, t, rctx, 'groupHeader', { firstIn: { key, group: groups[gi].name } });
-      } else if (gi >= 0 && !(L.depth === gi + 1 && (L.kind === 'self' || L.place === 'before'))) {
+      } else if (gi >= 0 && !(L.depth === gi + 1 && (L.kind === 'self' || L.place === 'before' || skipped.has(p.m)))) {
         const cells = blankCells(cx, N);
         cells[p.level] = cellOf({ Item: p.m.Header.Item, ColSpan: span }, cx, t, rctx, 'groupHeader');
         groups[gi].header.unshift({ height: L.row.height, cells });
@@ -1789,6 +1884,7 @@ function tablixTable(ar, cx, ctx) {
   }
   if (problem) {
     t.approx(`${problem}, so its rows are listed without groups.`);
+    for (const L of leaves) L.hide(L.vis.map(({ v }) => ({ v }))); // no groups to name
     it.header = colRows;
     it.groups = [];
     it.detail = leaves.map(L => L.row);
@@ -1823,7 +1919,7 @@ function tablixTable(ar, cx, ctx) {
   it.repeatHeader = isTrue(ar.RepeatColumnHeaders) || members(rowH).some(m => !m.Group && isTrue(m.RepeatOnNewPage));
   regionData(ar, it, cx, t, rctx, ctx);
   it.noRowsText = ar.NoRowsMessage ? ex(cx, t, ar.NoRowsMessage, rctx, { text: true }) : '';
-  it.w = r2(it.columns.reduce((s, c) => s + c.width, 0));
+  it.w = widthOf(it.columns);
   return finish(cx, t, it);
 }
 
@@ -1842,15 +1938,28 @@ function tablixMatrix(ar, cx, ctx) {
   const leafIndex = (ms) => { const map = new Map(); let n = 0; const walk = (list) => { for (const m of list) { map.set(m, m.BodyIndex ?? n); const kids = members({ Members: m.Children }); if (kids.length) walk(kids); else n++; } }; walk(ms); return map; };
   const rIdx = leafIndex(rowMs), cIdx = leafIndex(colMs);
   /** The chain of dynamic members, with the static member beside each (its total) and the leaves under the innermost. */
+  let allHidden = '';
+  const hiddenFor = (m) => hiddenBy([m?.Visibility], (v) => t.approx(`"${m.Group?.Name || m.Header?.Item?.Name || 'a row or column'}" is hidden until a click on "${v.ToggleItem}" in ActiveReports; ReportLeaf cannot toggle it, ${never}.`));
   const chainOf = (ms, which) => {
     const levels = [];
     let list = ms, leaves = [];
     while (list.length) {
+      // static rows and columns (totals, values) hidden for good are left out
+      const kept = list.filter(m => m.Group || hiddenFor(m) !== true);
+      if (kept.length < list.length) t.note(`${list.length - kept.length === 1 ? `a ${which}` : `${list.length - kept.length} ${which}s`} hidden in ActiveReports ${list.length - kept.length === 1 ? 'is' : 'are'} left out.`);
+      list = kept;
       const dyns = list.filter(isDyn);
-      if (!dyns.length) { leaves = list; break; }
+      if (!dyns.length) { leaves = list; if (!list.length) allHidden ||= `every ${which} in it`; break; }
       if (dyns.length > 1) t.approx(`two ${which} groups sit side by side; only the first is kept.`);
       const d = dyns[0], i = list.indexOf(d);
       const before = list.slice(0, i).find(m => !m.Group), after = list.slice(i + 1).find(m => !m.Group);
+      if (!d.Visibility?.ToggleItem && isTrue(d.Visibility?.Hidden)) {
+        // a group hidden for good: only the totals beside it show, as the lines of the group around it
+        const tm = after || before;
+        if (levels.length && tm) { t.note(`the ${which} group "${d.Group.Name}" is hidden in ActiveReports, so it is left out: its totals show.`); leaves = [tm]; } else allHidden ||= `the ${which} group "${d.Group.Name}"`;
+        break;
+      }
+      for (const m of [after, before]) if (m && typeof hiddenFor(m) === 'string') t.approx(`its total "${m.Header?.Item?.Value ?? m.Header?.Item?.Name ?? ''}" is hidden by a condition in ActiveReports; ReportLeaf cannot hide a matrix total by a condition, ${never}.`);
       levels.push({ m: d, total: after ? 'after' : before ? 'before' : 'none', tm: after || before || null });
       list = members({ Members: d.Children });
       if (!list.length) leaves = [d];
@@ -1890,23 +1999,45 @@ function tablixMatrix(ar, cx, ctx) {
   };
   it.rowGroups = rc.levels.slice(0, 8).map((L, l) => groupOf(L, l, 'row'));
   it.columnGroups = cc.levels.slice(0, 8).map((L, l) => groupOf(L, l, 'column'));
+  /** A group a condition hides: by its rows, a filter; by parameters only, the group folds into one line. Totals change with either, so it is said. */
+  const hideFilters = [];
+  const hideGroup = (L, l, gs) => {
+    const name = L.m.Group.Name, src = L.m.Visibility.Hidden;
+    const e = ex(cx, t, src, rctx, { what: `the condition that hides the group "${name}"` });
+    if (e === undefined || AGG_RE.test(e)) { t.approx(`the group "${name}" is hidden by ${src} in ActiveReports, which ReportLeaf cannot do in a matrix, ${never}: check that it holds nothing private.`); return; }
+    if (l > 0 && !/\bFields\b/.test(e)) {
+      gs[l].expr = `=IIF(${inner(e)}, "", ${inner(gs[l].expr)})`;
+      if (gs[l].label) gs[l].label = `=IIF(${inner(e)}, "", ${inner(gs[l].label)})`;
+      t.approx(`when the condition ${src} hides the group "${name}", its rows show as one line without a name.`);
+    } else {
+      hideFilters.push({ expr: `=IIF(${inner(e)}, 1, 0)`, op: '=', value: '=0' });
+      t.approx(`the group "${name}" is hidden by a condition: its rows are filtered out, so totals leave them out too (in ActiveReports they count).`);
+    }
+  };
   // drill-down: a member hidden behind a toggle makes the group above it collapsible
   for (const [ch, gs] of [[rc, it.rowGroups], [cc, it.columnGroups]]) {
     ch.levels.forEach((L, l) => {
       const v = L.m.Visibility;
       if (l > 0 && v?.ToggleItem) { gs[l - 1].collapsible = true; if (isTrue(v.Hidden)) gs[l - 1].initiallyCollapsed = true; }
-      else if (v && !isFalse(v.Hidden)) t.approx('a hidden group is shown.');
+      else if (v?.ToggleItem) { if (!isFalse(v.Hidden)) t.approx(`the group "${L.m.Group.Name}" is hidden until a click on "${v.ToggleItem}" in ActiveReports; ReportLeaf cannot toggle it, ${never}.`); }
+      else if (v && !isFalse(v.Hidden)) hideGroup(L, l, gs);
     });
   }
   // values: the cells where the innermost row leaf meets each innermost column leaf
   const rLeaf = rc.leaves[0] || rowMs[0], cLeaves = cc.leaves.length ? cc.leaves : colMs.slice(0, 1);
   if (rc.leaves.length > 1) t.approx('several rows under the innermost row group are reduced to the first.');
   const ri = rLeaf ? rIdx.get(rLeaf) : 0;
+  const formula = new Set();
   it.values = cLeaves.map((cm) => {
     const ci = cIdx.get(cm) ?? 0;
     const vi = cellAt(ri, ci);
     /** @type {Record<string, any>} */
     const v = { value: vi ? ex(cx, t, vi.Value ?? '', rctx, { what: 'its cell value' }) ?? '=Count(Fields)' : '=Count(Fields)' };
+    // a value column (or row, or its text box) hidden by a condition: its values are blank then
+    const hv = hiddenRow([rLeaf, cm].filter(m => m && !isDyn(m)).map(m => ({ v: m.Visibility })).concat({ v: vi?.Visibility }), `the value "${cm.Header?.Item?.Value ?? vi?.Name ?? ''}"`, cx, t, rctx);
+    const shows = v.value;
+    if (hv === true) { v.value = '=null'; } else if (hv) { v.value = `=IIF(${inner(hv)}, null, ${inner(shows)})`; t.approx(`the value "${cm.Header?.Item?.Value ?? vi?.Name ?? ''}" is hidden by a condition: its cells are blank then, but keep their place.`); }
+    if (vi) formula.add(shows);
     if (vi) { used.add(vi); const f = formatOf(vi.Style?.Format); if (f) v.format = f; const va = action(vi.Action ?? vi.ActionInfo, cx, t, rctx); if (va) v.action = va; }
     if (cLeaves.length > 1 && cm.Header?.Item) { used.add(cm.Header.Item); v.label = ex(cx, t, cm.Header.Item.Value ?? '', rctx, { text: true }); }
     return v;
@@ -1919,7 +2050,7 @@ function tablixMatrix(ar, cx, ctx) {
     if (!ti || used.has(ti)) continue;
     used.add(ti);
     const tv = translateExpression(ti.Value, { scopes: cx.scopes }).value;
-    if (!it.values.some(v => v.value === tv)) t.approx(`a total cell uses ${ti.Value}; ReportLeaf totals use the same formula as the cells.`);
+    if (!formula.has(tv)) t.approx(`a total cell uses ${ti.Value}; ReportLeaf totals use the same formula as the cells.`);
   }
   // corner: one text, or one header per row group in its last row
   const crow = ar.Corner?.[ar.Corner.length - 1] || [];
@@ -1938,6 +2069,8 @@ function tablixMatrix(ar, cx, ctx) {
   if (rhs && Object.keys(textStyle(rhs, cx, t, rctx)).length) it.style = { padding: textStyle(rhs, cx, t, rctx).padding ?? 0 };
   if (isFalse(ar.RepeatColumnHeaders)) it.repeatHeader = false;
   regionData(ar, it, cx, t, rctx, ctx);
+  if (hideFilters.length) it.filters = [...(it.filters || []), ...hideFilters];
+  if (allHidden) { it.hidden = true; t.approx(`${allHidden} is hidden in ActiveReports and nothing else in the matrix has a place in ReportLeaf, so the whole matrix is hidden (Hidden, in the designer, shows it).`); }
   // count the items inside: what the matrix shows is mapped, the rest is noted
   for (const inside of tablixItems(ar)) {
     const ti = track(cx, inside);
@@ -1974,6 +2107,13 @@ function list(ar, cx, ctx) {
   it.keepTogether = isTrue(ar.KeepTogether) || hasDeco(st);
   const rctx = { ...ctx, region: it.name, top: false };
   regionData(ar, it, cx, t, rctx, ctx);
+  if (ar.__rowHidden === true) it.hidden = true;
+  else if (ar.__rowHidden) {
+    // rows hidden by a condition: filtered out (row numbers and running values skip them)
+    const e = ex(cx, t, ar.__rowHidden, rctx, { what: 'the condition that hides its rows' });
+    if (e === undefined || AGG_RE.test(e)) t.approx(`its rows are hidden by ${ar.__rowHidden} in ActiveReports, which ReportLeaf cannot do in a list, ${never}: check that they hold nothing private.`);
+    else { (it.filters ||= []).push({ expr: `=IIF(${inner(e)}, 1, 0)`, op: '=', value: '=0' }); if (lk) t.note('its groups are hidden by a condition: the condition filters the rows of each group.'); }
+  }
   const sorts = sortList(ar.SortExpressions ?? G?.SortExpressions, cx, t, rctx, it.dataSet);
   if (sorts.length) it.sort = sorts;
   it.items = convertItems(ar.ReportItems, cx, { ...rctx, dataSet: it.dataSet, listDataSet: it.dataSet, parentFilters: lk ? [...(ctx.listDataSet === it.dataSet ? ctx.parentFilters || [] : []), lk.filter] : [] });

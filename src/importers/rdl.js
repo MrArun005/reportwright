@@ -13,7 +13,7 @@
  */
 import { parseXml, XmlError } from './xml.js';
 import { sqlGeography, readShapefile, OVER } from '../engine/geo.js';
-import { importRdlx, toPt, ImportBudgetError, OUTPUT_LIMITS, rewordItems, translateExpression } from './rdlx.js';
+import { importRdlx, toPt, ImportBudgetError, OUTPUT_LIMITS, rewordItems, translateExpression, hiddenBy } from './rdlx.js';
 import { checkFunctions } from '../engine/expr/evaluate.js';
 
 const RDL_NS = /^http:\/\/schemas\.microsoft\.com\/sqlserver\/reporting\/(\d{4})\/\d{2}\/reportdefinition$/i;
@@ -452,11 +452,14 @@ function toRdlx(root, notes, year, resolve) {
    */
   function rowChain(ms) {
     let n = 0;
-    const statics = (m) => {
+    /** body row → the Visibility of its static members */
+    const vis = new Map();
+    const statics = (m, up = []) => {
       if (m.Group || m.Header) return null;
-      if (!m.Children.length) return [n++];
+      const v = [...up, m.Visibility];
+      if (!m.Children.length) { vis.set(n, v); return [n++]; }
       const out = [];
-      for (const k of m.Children) { const r = statics(k); if (!r) return null; out.push(...r); }
+      for (const k of m.Children) { const r = statics(k, v); if (!r) return null; out.push(...r); }
       return out;
     };
     const level = (list) => {
@@ -486,7 +489,8 @@ function toRdlx(root, notes, year, resolve) {
       }
       return out;
     };
-    return level(ms);
+    const out = level(ms);
+    return out && { ...out, vis };
   }
 
   function tablix(e) {
@@ -514,8 +518,9 @@ function toRdlx(root, notes, year, resolve) {
         const r = item(rect, false);
         const G = rm.Group?.GroupExpressions?.length ? rm.Group : { GroupExpressions: [], PageBreak: rm.Group?.PageBreak };
         if (!G.PageBreak && r.PageBreak) G.PageBreak = r.PageBreak;
-        if (rm.Visibility) notesOf.push('its rows are hidden or toggled in SSRS; here they are always shown.');
-        return { ...base, Type: 'list', Group: G, SortExpressions: rm.SortExpressions?.length ? rm.SortExpressions : base.SortExpressions,
+        // its row, the column and the rectangle it repeats: hidden with any of them
+        const rowHidden = hiddenBy([rm.Visibility, cm.Visibility, r.Visibility], (v) => notesOf.push(`its rows are hidden until a click on "${v.ToggleItem}" in SSRS; ReportLeaf cannot toggle them, so they are always shown.`));
+        return { ...base, __rowHidden: rowHidden, Type: 'list', Group: G, SortExpressions: rm.SortExpressions?.length ? rm.SortExpressions : base.SortExpressions,
           Filters: [...base.Filters, ...(rm.Group?.Filters || [])], ReportItems: r.ReportItems || [], Style: { ...base.Style, ...r.Style }, __notes: [...notesOf, ...(r.__notes || [])], __info: [...base.__info, ...(r.__info || [])] };
       }
       // a stack of rectangles: one column whose rows hold rectangles (letters, invoices) → the bands of a banded list
@@ -523,24 +528,30 @@ function toRdlx(root, notes, year, resolve) {
       if (cols.length === 1 && colH.Members.length === 1 && !cm.Group && !cm.Header && rowEls.some(r => cellItem(r)?.name === 'Rectangle')) {
         const chain = rowChain(rowH.Members);
         if (chain) {
-          const band = (idx) => {
+          const toggled = (v) => { const m = `something in it is hidden until a click on "${v.ToggleItem}" in SSRS; ReportLeaf cannot toggle it, so it is always shown.`; if (!notesOf.includes(m)) notesOf.push(m); };
+          /** outer: the Visibility of the groups (or details) the rows are in */
+          const band = (idx, ...outer) => {
             let y = 0;
             const its = [];
             for (const i of idx) {
               const r = rowEls[i], x = r && cellItem(r);
-              if (x) its.push({ ...item(x, false), Left: '0pt', Top: `${y}pt`, Width: cols[0], Height: raw(r, 'Height') });
+              const rowHidden = hiddenBy([...(chain.vis.get(i) || []), ...outer, cm.Visibility], toggled);
+              if (rowHidden === true) continue;
+              const it = x && item(x, false);
+              if (it && rowHidden) { const h = hiddenBy([{ Hidden: rowHidden }, it.Visibility], toggled); it.Visibility = { Hidden: h }; }
+              if (it) its.push({ ...it, Left: '0pt', Top: `${y}pt`, Width: cols[0], Height: raw(r, 'Height') });
               y += toPt(raw(r, 'Height'));
             }
             return { Height: `${y}pt`, ReportItems: its };
           };
           itemNotes = notesOf;
-          const Groups = [];
+          const Groups = [], outer = [];
           let c = chain;
           for (; c.group; c = c.inner) {
-            if (c.group.Visibility) notesOf.push(`the group "${c.group.Group.Name}" is hidden or toggled in SSRS; here it is always shown.`);
-            Groups.push({ Group: c.group.Group, SortExpressions: c.group.SortExpressions, KeepTogether: c.group.KeepTogether, Header: band(c.inner.before), Footer: band(c.inner.after) });
+            outer.push(c.group.Visibility);
+            Groups.push({ Group: c.group.Group, SortExpressions: c.group.SortExpressions, KeepTogether: c.group.KeepTogether, Header: band(c.inner.before, ...outer), Footer: band(c.inner.after, ...outer) });
           }
-          return { ...base, Type: 'bandedlist', Width: cols[0], Header: band(chain.before), Footer: band(chain.after), Groups, Details: band(c.details || []),
+          return { ...base, Type: 'bandedlist', Width: cols[0], Header: band(chain.before), Footer: band(chain.after), Groups, Details: band(c.details || [], c.detailsMember?.Visibility, ...outer),
             SortExpressions: c.detailsMember?.SortExpressions?.length ? c.detailsMember.SortExpressions : base.SortExpressions };
         }
       }
