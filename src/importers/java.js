@@ -538,7 +538,11 @@ function emCall(n, env, d) {
     case 'replace': return fn('Replace', [o, a[0], a[1]], 'str');
     case 'equals': return { s: `${wrap(o, 5)} = ${wrap(a[0], 5)}`, t: 'bool', p: 4 };
     case 'equalsIgnoreCase': return { s: `UCase(${o.s}) = UCase(${a[0].s})`, t: 'bool', p: 4 };
-    case 'compareTo': throw new Untranslatable('.compareTo()');
+    case 'compareTo': // numbers: -1, 0 or 1
+      if (o.t === 'num' && a[0]?.t === 'num') return fn('Math.Sign', [{ s: `${wrap(o, 6)} - ${wrap(a[0], 7)}`, t: 'num', p: 6 }], 'num');
+      throw new Untranslatable('.compareTo()');
+    case 'signum': if (o.t === 'num') return fn('Math.Sign', [o], 'num'); break;
+    case 'negate': if (o.t === 'num') return { s: `0 - ${wrap(o, 7)}`, t: 'num', p: 6 }; break;
     case 'intValue': case 'longValue': case 'shortValue': case 'byteValue': return { ...fn('Fix', [o], 'num'), i: true }; // truncates, as Java
     case 'doubleValue': case 'floatValue': return fn('CDbl', [o], 'num');
     case 'booleanValue': return o;

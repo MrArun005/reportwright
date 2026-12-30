@@ -87,3 +87,9 @@ describe('sorts, repeated values, bands and lines that do not print', () => {
     expect(two.notes.join()).toMatch(/removes its line when nothing on it prints; other items share the line/);
   });
 });
+
+it('BigDecimal signum, negate and compareTo work on numbers', async () => {
+  const { text, notes } = await run(jr({ n: 'Double' }, `<detail><band height="15">${tf(at(0, 0, 50), '$F{n}.signum() < 0 ? $F{n}.negate() : new java.math.BigDecimal("0")')}${tf(at(60, 0, 50), '$F{n}.compareTo(new java.math.BigDecimal("5")) > 0 ? "over" : "not over"')}</band></detail>`), [{ n: -7 }, { n: 9 }]);
+  expect(text[0]).toMatch(/^7(\.0+)? not over 0(\.0+)? over$/);
+  expect(notes).toEqual([]);
+});
