@@ -337,6 +337,7 @@ function toRdlx(root, notes, year, resolve) {
     return list(e, 'Paragraphs', 'Paragraph').map(p => ({
       style: obj(kid(p, 'Style')) || {},
       list: raw(p, 'ListStyle'),
+      gap: raw(p, 'SpaceAfter') ?? raw(p, 'SpaceBefore'),
       runs: list(p, 'TextRuns', 'TextRun').map(r => ({ value: raw(r, 'Value') ?? '', style: obj(kid(r, 'Style')) || {}, html: /^html$/i.test(raw(r, 'MarkupType') || '') })),
     }));
   }
@@ -431,7 +432,7 @@ function toRdlx(root, notes, year, resolve) {
         return { ...it, Value: fix(value) };
       }
       const merge = [];
-      return { ...it, Type: 'formattedtext', Html: richHtml(paras, merge), MailMergeFields: merge };
+      return { ...it, Type: 'formattedtext', Html: richHtml(paras, merge), MailMergeFields: merge, __gap: paras.reduce((m, p) => Math.max(m, toPt(p.gap) || 0), 0) };
     } finally { me = null; }
   }
 

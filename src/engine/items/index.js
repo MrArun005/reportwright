@@ -220,6 +220,10 @@ register('richtext', {
     const { blocks } = parseRich(html, { baseSize: Number(st.fontSize) || 9, warn: (msg) => lc.warn(`${who}: ${msg}`) });
     const rl = layoutRich(blocks, st, item.w, lc.m, { listIndent: item.listIndent, paragraphSpacing: item.paragraphSpacing, maxLineHeight: lc.maxUnitHeight - padding(st)[0] - padding(st)[2], warn: (msg) => lc.warn(`${who}: ${msg}`) });
     let h = item.h;
+    if (lc.fixed && item.canGrow !== false) { // as a text box: say when text is lost
+      let y = rl.pad[0];
+      if (rl.lines.some((ln, i) => { y += ln.h; const lost = i > 0 && y > h - rl.pad[2] + 1.01 && ln.frags.some(f => f.text.trim()); y += ln.gap; return lost; })) lc.warn(`${who}: its text needs ${Math.ceil(rl.needed)}pt, but a page header or footer does not grow, so it is cut at ${Math.round(h)}pt; make the box and the band taller`);
+    }
     if (!lc.fixed) {
       if (item.canGrow !== false && rl.needed > h + GROW_TOLERANCE) h = rl.needed;
       if (item.canShrink && rl.needed < h) h = rl.needed;
@@ -1485,7 +1489,7 @@ register('matrix', {
       if (c.rowSpan > 1) o.rowSpan = c.rowSpan;
       if (c.colSpan > 1) o.colSpan = c.colSpan;
       if (c.toggle) o.toggle = c.toggle;
-      const g = spec.columnGroups[c.level], own = c.role === 'corner' ? item.cornerStyle : c.role === 'group' ? g?.style : c.role === 'total' ? g?.totalStyle : null;
+      const g = spec.columnGroups[c.level], own = c.role === 'corner' ? item.cornerStyle : c.role === 'group' ? g?.style : c.role === 'total' ? g?.totalStyle : c.role === 'value' ? spec.values[c.v]?.headerStyle : null;
       if (c.role !== 'corner') o.style = spec.legacy || c.colSpan === 1 ? right : { textAlign: 'center' };
       if (own) o.style = { ...o.style, ...own };
       return click(o, c);

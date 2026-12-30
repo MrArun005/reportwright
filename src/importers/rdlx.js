@@ -1229,6 +1229,7 @@ function richtext(ar, cx, ctx) {
     }
     it.value = v;
   }
+  if (ar.__gap !== undefined && /<\/p>\s*</.test(it.value)) it.paragraphSpacing = ar.__gap; // SSRS: no space between paragraphs but their own
   it.canGrow = isTrue(ar.CanGrow);
   if (isTrue(ar.CanShrink)) it.canShrink = true;
   const st = textStyle(ar.Style, cx, t, ctx);
@@ -1554,17 +1555,24 @@ function cellOf(c, cx, tt, ctx, kind, opt = {}) {
 }
 
 const toggledCell = (v, t) => t.approx(`a click on "${v.ToggleItem}" toggles it in ActiveReports; here it is always shown.`);
+/** The background of a text a condition hides goes with it: what is behind it shows (the cell's own, when it has one). */
+function hiddenLook(st, h, behind) {
+  if (h === undefined || !st?.backgroundColor) return;
+  const back = `"${hexColor(behind) || 'transparent'}"`;
+  if (inner(st.backgroundColor) !== back) st.backgroundColor = h === 'true' ? back.slice(1, -1) : `=IIF(${inner(h)}, ${back}, ${inner(st.backgroundColor)})`;
+}
 /** A text cell its item's Visibility hides: its text is cleared (a cell cannot go on its own). */
 function hideCell(ar, cell, cx, t, ctx) {
   const src = hiddenBy([ar.Visibility], (v) => toggledCell(v, t));
   const h = src === true || src === undefined ? src : ex(cx, t, src, ctx, { what: 'the condition that hides it' });
   if (h === undefined) return;
   for (const k of ['action', 'tooltip', 'bookmark', 'sortBy']) if (h === true) delete cell[k]; // they can hold the value too
+  hiddenLook(cell.style, h === true ? 'true' : h, ar.__behind);
   if (h === true) { cell.value = ''; return; }
   // a template ("Total: {…}") is an expression here: its translation without the template
   const raw = typeof cell.value === 'string' && !cell.value.startsWith('=') && /[{}]/.test(cell.value) ? ex(cx, t, ar.Value ?? '', ctx, { what: 'its value' }) : cell.value;
   cell.value = `=IIF(${inner(h)}, "", ${inner(raw ?? '')})`;
-  t.approx('it is hidden by a condition; ReportLeaf clears its text instead, so its background and borders stay.');
+  t.approx('it is hidden by a condition; ReportLeaf clears its text instead, so its place and borders stay.');
 }
 
 /** Report items a table cell can hold as a nested item (the cell lays them out in its box). */
@@ -1788,7 +1796,7 @@ function mapItem(ar, cx, ctx) {
  * values are static members under the innermost column group. cell(rowTotal, columnTotal, k): the body item where the
  * row leaf (null, or the name of the group whose total it is) meets the column leaf of value k.
  * @param {{ name?: string, dataSet: string, repeatHeaders?: boolean, corner?: any, rowHeight: string, columnWidth: string,
- *   rows: Group[], columns: Group[], values: { label: string }[], cell: (r: string|null, c: string|null, k: number) => any }} s
+ *   rows: Group[], columns: Group[], values: { label: string, header?: any }[], cell: (r: string|null, c: string|null, k: number) => any }} s
  * @typedef {{ name: string, key?: string, desc?: boolean, size: string, header?: any, total?: 'before'|'after'|null, totalHeader?: any }} Group
  */
 export function crosstabTablix(s) {
@@ -1809,7 +1817,7 @@ export function crosstabTablix(s) {
     }
     return inner;
   };
-  const valueMembers = s.values.length > 1 ? s.values.map((v, k) => ({ Header: { Item: text(v.label) }, Children: [], __value: k })) : [];
+  const valueMembers = s.values.length > 1 ? s.values.map((v, k) => ({ Header: { Item: v.header ? { ...v.header, Value: v.label } : text(v.label) }, Children: [], __value: k })) : [];
   const rowMs = chain(s.rows, []), colMs = chain(s.columns, valueMembers);
   /** leaves in body order: the group whose total holds them (or null), the value index */
   const leaves = (ms, out = [], tot = null) => { for (const m of ms) { const t = m.__total ?? tot; if (m.Children.length) leaves(m.Children, out, t); else out.push({ total: t, k: m.__value ?? 0 }); } return out; };
@@ -2109,6 +2117,8 @@ function tablixMatrix(ar, cx, ctx) {
       const ta = clickOf(L.tm.Header?.Item);
       if (ta) g.totalAction = ta;
     }
+    // the header texts are over the values: JasperReports has no row for this group
+    if (m.Header?.Item?.__noRow && L.total === 'none') g.hideHeader = true;
     if (which === 'row') { const w = ar.RowHierarchy?.LevelSizes?.[l]; if (w != null) g.width = toPt(w, 110); }
     if (Array.isArray(m.Group.Filters) && m.Group.Filters.length) t.approx(`the group "${m.Group.Name}" has filters, which ReportLeaf groups do not support, so all its rows show.`);
     return g;
@@ -2218,7 +2228,7 @@ const PLAIN = { padding: 0, color: '#000000', backgroundColor: 'transparent', fo
  * value's cells have their own where they differ.
  */
 function matrixStyles(ar, it, cx, t, rctx, { rc, cc, cLeaves, ri, cIdx, rIdx, cellAt, corner }) {
-  const of = (item, cell) => { if (!item) return null; const s = textStyle(item.Style, cx, t, rctx); delete s.format; if (!cell) delete s.nullText; return s; };
+  const of = (item, cell) => { if (!item) return null; const s = textStyle(item.Style, cx, t, rctx); delete s.format; if (!cell) delete s.nullText; else { const h = hiddenBy([item.Visibility], () => {}); if (h !== undefined) hiddenLook(s, h === true ? 'true' : translateExpression(h, { scopes: cx.scopes }).value, item.__behind); } return s; };
   const some = (s) => !!s && Object.keys(s).length > 0;
   /** own, over a row styled as any of the bases; undefined when the row has it all */
   const over = (bases, own, label) => {
@@ -2246,29 +2256,35 @@ function matrixStyles(ar, it, cx, t, rctx, { rc, cc, cLeaves, ri, cIdx, rIdx, ce
     put(g, 'totalStyle', over(hs, of(cc.levels[l].tm?.Header?.Item), 'a total label'));
   });
   if (some(hs) || corner) put(it, 'cornerStyle', over(hs, of(corner) || {}, 'the corner'));
+  it.values.forEach((v, k) => {
+    const h = cLeaves.length > 1 && !isDyn(cLeaves[k]) ? of(cLeaves[k].Header?.Item) : null;
+    if (h) v.headerStyle = { textAlign: 'left', ...over(hs, h, 'a value header'), ...(h.textAlign ? { textAlign: h.textAlign } : {}) };
+  });
   // the cells, and the totals: rows and columns
   const cells = cLeaves.map(m => of(cellAt(ri, cIdx.get(m) ?? 0), true));
-  const cs = cells[0], look = (s) => JSON.stringify(['color', 'backgroundColor', 'fontWeight', 'fontStyle', 'fontSize', 'textDecoration'].map(k => s?.[k] ?? PLAIN[k] ?? null));
+  // a condition reads the rows of its cell: it goes on the value, as a row's style is read once for the whole row
+  const plain = (s) => s && Object.fromEntries(Object.entries(s).filter(([, v]) => typeof v !== 'string' || !v.startsWith('=')));
+  const cs = plain(cells[0]), look = (s) => JSON.stringify(['color', 'backgroundColor', 'fontWeight', 'fontStyle', 'fontSize', 'textDecoration'].map(k => s?.[k] ?? PLAIN[k] ?? null));
   if (cs) it.cellStyle = cs; // {}: no lines between the rows, as designed
   const totRow = rc.levels.filter(L => L.tm).map(L => rIdx.get(L.tm)), totCol = cc.levels.filter(L => L.tm).map(L => cIdx.get(L.tm));
   const c0 = cIdx.get(cLeaves[0]) ?? 0;
-  const rowTotals = totRow.map(r => of(cellAt(r, c0), true)), ts = rowTotals[0];
+  const rowTotals = totRow.map(r => of(cellAt(r, c0), true)), ts = plain(rowTotals[0]);
   if (ts) it.totalStyle = ts;
-  if (rowTotals.some(s => s && ts && look(s) !== look(ts))) t.approx('its subtotals are styled apart from its grand total; all totals have the style of the first here.');
+  if (rowTotals.some(s => s && ts && look(s) !== look(rowTotals[0]))) t.approx('its subtotals are styled apart from its grand total; all totals have the style of the first here.');
   const colTotals = totCol.map(c => of(cellAt(ri, c), true));
   if (colTotals.some(s => s && look(s) !== look(colTotals[0]))) t.approx('its column totals are styled apart from each other; all have the style of the first here.');
   it.values.forEach((v, k) => {
     const own = cells[k];
     if (!own) return;
-    const st = { ...(k ? over(cs, own) : {}), ...(own.textAlign ? { textAlign: own.textAlign } : {}) };
+    const st = { ...over(cs, own), ...(own.textAlign ? { textAlign: own.textAlign } : {}) };
     if (some(st)) v.style = st;
     // total cells: the value's own settings are undone in them, a column total has the style of its cell
-    const tk = of(cellAt(totRow[0], cIdx.get(cLeaves[k]) ?? 0)) || (k ? null : ts), ck = colTotals[0];
+    const tk = of(cellAt(totRow[0], cIdx.get(cLeaves[k]) ?? 0)) || (k ? null : rowTotals[0]), ck = colTotals[0];
     // the format of the total cells, when it is not the cells' own
     const fmt = (cell) => (cell && Object.keys(cell.Style || {}).length ? formatOf(isExpr(cell.Style?.Format) ? null : cell.Style?.Format) || (cell.Style?.__general ? 'G' : '') : v.format || '');
     const rowCell = totRow.length ? cellAt(totRow[0], cIdx.get(cLeaves[k]) ?? 0) : null, colCell = k ? null : totCol.length ? cellAt(ri, totCol[0]) : null;
     if (ck && Object.keys(ck).length + Object.keys(cellAt(ri, totCol[0])?.Style || {}).length) v.columnTotalStyle = { ...over({ ...cs, ...st }, ck), ...(ck.textAlign ? { textAlign: ck.textAlign } : {}) };
-    if (tk && Object.keys(st).length > (own.textAlign ? 1 : 0)) put(v, 'totalStyle', over({ ...ts, ...st }, tk));
+    if (tk && (Object.keys(st).length > (own.textAlign ? 1 : 0) || Object.values(tk).some(x => typeof x === 'string' && x.startsWith('=')))) put(v, 'totalStyle', over({ ...ts, ...st }, tk));
     if (fmt(rowCell) !== (v.format || '')) v.totalStyle = { ...v.totalStyle, format: fmt(rowCell) };
     if (colCell && fmt(colCell) !== (v.format || '')) v.columnTotalStyle = { ...(v.columnTotalStyle || { fontWeight: 'bold' }), format: fmt(colCell) };
   });
@@ -3016,10 +3032,13 @@ function pageOf(p, cx) {
 function growInBand(items, height, cx, where) {
   let tall = height;
   for (const it of [...items].sort((a, b) => a.y - b.y)) {
-    if (it.type !== 'textbox' || !it.canGrow || it.rotate || typeof it.value !== 'string') continue;
-    const st = it.style || {}, lines = it.value.split('\n').length, size = Number(st.fontSize) || 10;
+    if (!/^(textbox|richtext)$/.test(it.type) || !it.canGrow || it.rotate || typeof it.value !== 'string') continue;
+    const st = it.style || {}, size = Number(st.fontSize) || 10;
+    // rich text: a line for each paragraph and break, each at its largest size (empty paragraphs at the end do not count)
+    const rich = it.type === 'richtext' ? it.value.replace(/(?:<p[^>]*>(?:<span[^>]*><\/span>)*<\/p>)+$/, '').split(/<\/(?:p|li|h\d)>|<br\s*\/?>/i).filter((x, i, all) => i < all.length - 1 || x.trim()).map(x => [...x.matchAll(/font-size:\s*([\d.]+)pt/g)].reduce((m, f) => Math.max(m, Number(f[1])), /font-size/.test(x) ? 1 : size)) : null;
+    const lines = rich ? rich.length : it.value.split('\n').length;
     const pad = Array.isArray(st.padding) ? (st.padding[0] || 0) + (st.padding[2] || 0) : 2 * (Number(st.padding) || 0);
-    const need = r2(lines * size * (Number(st.lineHeight) || 1.25) + pad), more = need - it.h;
+    const need = r2((rich ? rich.reduce((a, b) => a + b, 0) + Math.max(0, lines - 1) * (it.paragraphSpacing ?? 4) / 1.25 : lines * size) * (Number(st.lineHeight) || 1.25) + pad), more = need - it.h;
     if (lines < 2 || more <= 1) continue;
     for (const o of items) if (o !== it && o.y >= it.y + it.h / 2 && o.x < it.x + it.w && it.x < o.x + o.w) o.y = r2(o.y + more);
     it.h = need;

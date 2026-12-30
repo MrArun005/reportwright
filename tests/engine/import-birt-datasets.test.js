@@ -35,7 +35,7 @@ describe('items with their own data set', () => {
   it('says when BIRT runs the data set with a value of the item\'s own', async () => {
     const p = '<list-property name="paramBindings"><structure><property name="paramName">key</property><simple-property-list name="expression"><value>\'Sales.title\'</value></simple-property-list></structure></list-property>';
     const { notes } = await run(`<data>${H}${p}${bound({ title: ['dataSetRow["title"]', 'string'] })}<property name="resultSetColumn">title</property></data>`);
-    expect(notes.join()).toMatch(/runs its data set "Header" for it alone, with key = 'Sales\.title'.*every other item/);
+    expect(notes.join()).toMatch(/runs its data set "Header" for it alone, with key = 'Sales\.title'.*every item.*the value it prints is wrong/);
   });
   it('each distinct constant passed to a data set is a data set of its own; a value of the row is named', () => {
     const q = (v) => `<list-property name="paramBindings"><structure><property name="paramName">key</property><simple-property-list name="expression"><value>${v}</value></simple-property-list></structure></list-property>`;

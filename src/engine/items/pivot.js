@@ -351,8 +351,15 @@ export function buildPivot(item, rows, ctx, lc) {
       header[l].push(withClick({ c: c0, text: n.label, rowSpan: last ? C - l : 1, colSpan: cs.count.get(n) * V, role: 'group', level: l, toggle: n.toggle || undefined }, clickOf(cg[l]), n, e.chain.slice(0, l + 1), cg, 'c'));
     });
     if (e.kind === 'total') header[e.level].push(withClick({ c: c0, text: cg[e.level].totalLabel ?? 'Total', rowSpan: C - e.level, colSpan: V, role: 'total', level: e.level }, clickOf(cg[e.level], 'totalAction'), e.node, e.chain, cg, 'c'));
-    if (valueRow) vals.forEach((v, vi) => header[H - 1].push({ c: c0 + vi, text: v.label ?? v.name ?? (C === 0 ? 'Value' : ''), rowSpan: 1, colSpan: 1, role: 'value' }));
+    if (valueRow) vals.forEach((v, vi) => header[H - 1].push({ c: c0 + vi, text: v.label ?? v.name ?? (C === 0 ? 'Value' : ''), rowSpan: 1, colSpan: 1, role: 'value', v: vi }));
   });
+
+  // a column group without a header row of its own (its texts are over the values): cells that reach over the row lose a line
+  for (let l = C - 1; l >= 0 && valueRow; l--) {
+    if (cg[l].hideHeader !== true || (cg[l].total && cg[l].total !== 'none')) continue;
+    for (let k = 0; k <= l; k++) for (const c of header[k]) if (k + (c.rowSpan || 1) > l && c.rowSpan > 1) { c.rowSpan--; if (k === l) header[l + 1].push(c); }
+    header.splice(l, 1);
+  }
 
   /* ---- body rows ---- */
   const body = [];

@@ -15,6 +15,7 @@
  * Pure JavaScript, no Node APIs and no DOM. It never throws: whatever it cannot map becomes a warning.
  */
 import { parseXml, XmlError } from './xml.js';
+import { decode } from '../engine/text/rich.js';
 import { importRdlx, guarded, stoppedEarly, crosstabTablix, ImportBudgetError, OUTPUT_LIMITS, toPt, rewordItems, translateExpression } from './rdlx.js';
 import { placeCharts } from './jrxml.js';
 import { javaToVb, javaPattern, Untranslatable } from './java.js';
@@ -115,6 +116,9 @@ function toRdlx(root, notes, reportName, charts) {
   walkAll(root, (e) => { if (e.name === 'method' && e.text.trim()) scripts++; });
   let scriptsDone = 0; // event scripts translated to style expressions (scriptStyle); the rest are noted at the end
   if (kids(root, 'list-property').some(l => l.attrs.name === 'libraries') || kid(root, 'list-property')?.attrs.name === 'libraries') note('The report uses BIRT libraries; their items are not in this file, so items from them are missing.');
+  // styles in CSS files: the design names the files, and items name their styles
+  const cssFiles = [...new Set(listProp(root, 'cssStyleSheets').map(s => prop(s, 'fileName')).filter(Boolean))];
+  if (cssFiles.length) note(`The report takes styles from the CSS file${cssFiles.length > 1 ? 's' : ''} ${cssFiles.slice(0, 10).map(f => `"${String(f).slice(0, 80)}"`).join(', ')}, which ${cssFiles.length > 1 ? 'are' : 'is'} not read: items that use them have the default font, size and colours.`);
 
   /* ---------------------------------------------------------------- parameters */
   const paramNames = new Set();
@@ -173,7 +177,7 @@ function toRdlx(root, notes, reportName, charts) {
         if (o.k === 'id' && o.name === 'params') return paramRef(String(n.key));
         if (o.k === 'id' && o.name === 'measure' && c.cube) return c.cube.measure(String(n.key));
         if (o.k === 'index' && o.obj.k === 'id' && o.obj.name === 'dimension' && c.cube) return c.cube.level(String(o.key), String(n.key));
-        if (o.k === 'id' && (o.name === 'vars' || o.name === 'reportContext')) throw new Untranslatable(`${o.name}["${n.key}"]`);
+        if (o.k === 'id' && (o.name === 'vars' || o.name === 'reportContext')) throw new Untranslatable(o.name === 'vars' ? `vars["${n.key}"], a variable that JavaScript sets while BIRT runs` : `${o.name}["${n.key}"]`);
         return undefined;
       },
       memberOf: (n, E) => {
@@ -338,7 +342,7 @@ function toRdlx(root, notes, reportName, charts) {
         return;
       }
     }
-    if (own.length) (it.__notes ||= []).push(`BIRT runs its data set "${set}" for it alone, with ${own.join(', ')}; ReportLeaf runs a data set once, so it shows the same rows as every other item that uses "${set}". Give it a data set of its own with that value in the query.`);
+    if (own.length) (it.__notes ||= []).push(`BIRT runs its data set "${set}" for it alone, with ${own.join(', ')}; ReportLeaf runs a data set once, for every item that uses "${set}", so ${ONE_ROW.has(e.name) ? 'the value it prints is wrong: always the first row of that data set, the same everywhere' : 'the rows and totals it prints are wrong: all rows of that data set, every time'}. Give it a data set of its own with that value in the query, or a filter.`);
   }
   /** a bound column as VB: its expression, or its aggregate (aggregateFunction + arguments, aggregateOn) */
   function binding(b, c, depth) {
@@ -374,7 +378,7 @@ function toRdlx(root, notes, reportName, charts) {
     try { return '=' + vb(s, c); } catch (e) {
       if (!(e instanceof Untranslatable)) throw e;
       (item.__exprs ||= []).push(s);
-      (item.__notes ||= []).push(`${e.message} has no ReportLeaf equivalent, so the expression ${s.length > 200 ? s.slice(0, 200) + '…' : s} is shown as text.`);
+      (item.__notes ||= []).push(`${e.message} has no ReportLeaf equivalent, so ${item.Type === 'image' ? 'its text is taken as the image\'s address' : 'its value is missing: the text of the expression prints in its place'} (${s.length > 200 ? s.slice(0, 200) + '…' : s}).`);
       return s.startsWith('=') ? `="${s.replace(/"/g, '""')}"` : s;
     }
   }
@@ -594,6 +598,7 @@ function toRdlx(root, notes, reportName, charts) {
   let seq = 0;
   const NAME_OK = /^[A-Za-z_][\w]{0,60}$/;
   let inBand = false; // while the page header and footer are read
+  let beside = 0; // …and then the page's right margin, which a wide grid runs into
   const nameFor = (e, kind) => (e.attrs.name && NAME_OK.test(e.attrs.name) ? e.attrs.name : `${kind}${++seq}`);
   const ITEM_KINDS = new Set(['label', 'data', 'text', 'text-data', 'auto-text', 'image', 'grid', 'table', 'list', 'extended-item', 'line', 'free-form', 'template-report-item', 'multi-line-data']);
   const ONE_ROW = new Set(['label', 'data', 'text', 'text-data', 'auto-text', 'image', 'grid', 'free-form', 'multi-line-data']);
@@ -613,7 +618,7 @@ function toRdlx(root, notes, reportName, charts) {
     if (last.t != null) last.t = last.t.trimEnd();
     return out;
   }
-  const decodeText = (s) => s.replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Math.min(0x10ffff, Number(n)))).replace(/&amp;/g, '&');
+  const decodeText = (s) => decode(s).replace(/\u00a0/g, ' ');
   /**
    * A value with the format of its <value-of>: a number, date or string pattern, or a name ("Short Date"). BIRT picks the
    * kind by the value; here the pattern tells it.
@@ -694,6 +699,8 @@ function toRdlx(root, notes, reportName, charts) {
     const x = len(prop(e, 'x'), W, 0);
     /** @type {Record<string, any>} */
     const it = { __pos: e.pos, Name: nameFor(e, e.name.replace(/(^|-)(\w)/g, (_, __, ch) => ch.toUpperCase())), Left: pt(x), Width: pt(w) };
+    const sn = prop(e, 'style');
+    if (sn && !styles.has(sn) && !/^(table|list|crosstab|toc)-/.test(sn)) (it.__notes ||= []).push(`its style "${sn.slice(0, 80)}" is not in the file${cssFiles.length ? ' (a CSS file?)' : ''}, so its font, size and colours are the default ones.`);
     paramBindings(e, it);
     if (ONE_ROW.has(e.name)) c = ownSet(e, it, c);
     const sc = scriptStyle(e, c, it);
@@ -736,7 +743,7 @@ function toRdlx(root, notes, reportName, charts) {
         if (col != null) {
           const b = c.bindings?.get(col);
           if (b) {
-            try { v = '=' + binding(b, c, 0); } catch (er) { if (!(er instanceof Untranslatable)) throw er; (it.__exprs ||= []).push(String(prop(b, 'expression') ?? col)); (it.__notes ||= []).push(`its column "${col}" uses ${er.message}, so it is shown as text.`); v = col; }
+            try { v = '=' + binding(b, c, 0); } catch (er) { if (!(er instanceof Untranslatable)) throw er; (it.__exprs ||= []).push(String(prop(b, 'expression') ?? col)); (it.__notes ||= []).push(`its column "${col}" uses ${er.message}, so its value is missing: the word "${col}" prints in its place.`); v = col; }
           } else v = `=${fieldRef(col).s}`;
         } else v = value(ve ?? '', it, c);
         return textItem(v, given || textH('', st));
@@ -747,7 +754,7 @@ function toRdlx(root, notes, reportName, charts) {
           if ((prop(e, 'contentType') || 'html') === 'html') (it.__notes ||= []).push('its value is HTML in BIRT; ReportLeaf shows it as text.');
           return textItem(value(ve, it, c), given || textH('', st));
         }
-        const content = prop(e, 'content') ?? '';
+        const content = (prop(e, 'content') ?? '').replace(/&amp;/g, '&'); // BIRT writes & as &amp; inside the CDATA too ("a &amp;&amp; b", "&amp;nbsp;")
         const type = prop(e, 'contentType') || 'auto';
         const html = type === 'html' || (type === 'auto' && /<[a-z!/][^>]*>/i.test(content));
         const parts = html ? htmlParts(content) : [{ t: content }];
@@ -994,7 +1001,7 @@ function toRdlx(root, notes, reportName, charts) {
     };
     const rows = axis('rows'), columns = axis('columns');
     const mviews = ext(e, 'measures', 'MeasureView').slice(0, 17); // the helper keeps 16 and notes the rest
-    const values = mviews.map(mv => ({ label: prop(mv, 'measure') || 'Value', cell: text(ext(mv, 'detail')[0]), total: text(ext(mv, 'aggregations')[0]) }));
+    const values = mviews.map(mv => ({ label: prop(mv, 'measure') || 'Value', cell: text(ext(mv, 'detail')[0]), head: text(ext(mv, 'header')[0]), total: text(ext(mv, 'aggregations')[0]) }));
     if (!values.length || !values.some(v => v.cell)) { it.Type = 'crosstab'; it.Height = pt(len(prop(e, 'height'), 0, 0)); it.__drop = 'the crosstab has no measure, so it was left out.'; return { it, h: 0 }; }
     for (const v of values) if (!v.cell) v.cell = { Type: 'textbox', Value: '' };
     if (extra) notes.push(`${extra} other items in its cells are not shown: a ReportLeaf matrix shows group headers, values and totals.`);
@@ -1003,7 +1010,7 @@ function toRdlx(root, notes, reportName, charts) {
     const tx = crosstabTablix({
       name: it.Name, dataSet: ds, repeatHeaders: prop(e, 'repeatColumnHeader') !== 'false',
       rowHeight: pt(20), columnWidth: pt(72), rows, columns,
-      values: values.map(v => ({ label: v.label })),
+      values: values.map(v => (v.head ? { label: v.head.Value, header: v.head } : { label: v.label })),
       cell: (r, cl, k) => ((r || cl) && values[k].total) || values[k].cell,
       corner: text(ext(e, 'header')[0]),
     });
@@ -1029,40 +1036,65 @@ function toRdlx(root, notes, reportName, charts) {
     const free = given.filter(v => v == null).length;
     return given.map(v => (v == null ? Math.max(18, (W - used) / Math.max(1, free)) : v));
   }
+  /** The place of each cell of a row: its own column, or the next one that no cell of a row above reaches down to. busy: rows still covered, by column. */
+  function places(row, busy, N) {
+    const out = [];
+    let col = 0;
+    for (const cell of kids(row, 'cell')) {
+      const span = Math.min(64, Math.max(1, Math.floor(Number(prop(cell, 'colSpan'))) || 1)), down = Math.min(1000, Math.max(1, Math.floor(Number(prop(cell, 'rowSpan'))) || 1));
+      let ci = Math.floor(Number(prop(cell, 'column'))) - 1;
+      if (!(ci >= 0)) { ci = col; while (busy[ci] > 0) ci++; }
+      out.push({ cell, ci, span, down });
+      col = ci + span;
+    }
+    for (let k = 0; k < Math.max(N, busy.length); k++) if (busy[k] > 0) busy[k]--;
+    for (const p of out) if (p.down > 1) for (let k = p.ci; k < Math.min(p.ci + p.span, N); k++) busy[k] = Math.max(busy[k] || 0, p.down - 1);
+    return out;
+  }
+  /** Columns wider than their place: narrowed to fit it. In a cell there is no page beside it, so any width is. */
+  function fitted(cw, W, it, nested) {
+    const wide = cw.reduce((t, w) => t + w, 0);
+    if (!nested) W += beside; // a page header does not grow, so narrower columns would lose text: only off the page is too wide
+    if (!(wide > W + 1)) return cw;
+    if (wide > W * 1.5 && !nested) { if (it.Type === 'rectangle') (it.__notes ||= []).push(`its columns are ${Math.round(wide)}pt wide and it has ${Math.round(W)}pt: what is past the page's edge is not shown.`); return cw; }
+    (wide > W * 1.5 ? it.__notes ||= [] : it.__info ||= []).push(`its columns are ${Math.round(wide)}pt wide and it has ${Math.round(W)}pt, so they are narrowed to fit.`);
+    return cw.map(w => w * W / wide);
+  }
+  /** where a cell that reaches over several rows ends */
+  const y0 = (o) => o.y + o.h;
   /** a grid: a rectangle with each cell's items at its column and row */
   function grid(e, it, W, st, c, depth) {
     it.Type = 'rectangle';
-    const cw = columns(e, W);
-    const items = [];
+    const cw = fitted(columns(e, W), W, it, depth > 0);
+    const items = [], busy = [], open = []; // open: cells that reach over the rows below
     let y = 0, rowNo = 0;
     for (const row of kids(e, 'row')) {
       const rst = { ...inherit(st), ...named(prop(row, 'style')), ...ownStyle(row) };
-      let x = 0, rowH = len(prop(row, 'height'), 0, 0), col = 0;
+      let rowH = len(prop(row, 'height'), 0, 0);
       const placed = [];
       // (in the body a grid with hidden rows is a table, so that its rows close up; a page header has no tables)
       const rowVis = hiddenOf(row, it, c, `row ${++rowNo}`);
       if (rowVis) (it.__notes ||= []).push(`row ${rowNo} is hidden by a rule: its place stays empty here.`);
-      for (const cell of kids(row, 'cell')) {
-        const span = Math.max(1, Number(prop(cell, 'colSpan')) || 1);
-        const ci = Math.max(0, Number(prop(cell, 'column')) - 1 || col);
+      for (const { cell, ci, span, down } of places(row, busy, cw.length)) {
         const x0 = cw.slice(0, ci).reduce((s, v) => s + v, 0);
         const w = cw.slice(ci, ci + span).reduce((s, v) => s + v, 0) || cw[ci] || 72;
         const r = cellItems(cell, w, rst, c, depth);
-        placed.push({ x0, w, r });
-        rowH = Math.max(rowH, r.h);
-        col = ci + span;
-        x = x0 + w;
+        placed.push({ x0, w, r, down });
+        if (down === 1) rowH = Math.max(rowH, r.h);
       }
-      void x;
-      for (const { x0, w, r } of placed) {
+      for (const o of open) if (--o.left === 0) rowH = Math.max(rowH, y0(o) - y); // the last row makes up what the cell still needs
+      for (const { x0, w, r, down } of placed) {
         if (rst.backgroundColor) r.box.BackgroundColor ??= rst.backgroundColor;
         if (rowVis) for (const i of r.f.items) i.Visibility = i.Visibility?.Hidden === true || rowVis.Hidden === true ? { Hidden: true } : { Hidden: i.Visibility ? `=(${i.Visibility.Hidden.slice(1)}) OrElse (${rowVis.Hidden.slice(1)})` : rowVis.Hidden };
         const deco = r.box.BackgroundColor || ['Top', 'Left', 'Bottom', 'Right'].some(s => r.box[`${s}Border`]);
         if (deco || r.f.items.length > 1) {
           items.push({ Type: 'rectangle', Name: `Cell${++seq}`, Left: pt(x0), Top: pt(y), Width: pt(w), Height: pt(rowH), ReportItems: r.f.items, Style: r.box, ...(rowVis ? { Visibility: rowVis } : {}) });
-        } else for (const i of r.f.items) items.push({ ...i, Left: pt(x0 + (parseFloat(i.Left) || 0)), Top: pt(y + (parseFloat(i.Top) || 0)) });
+          if (down > 1) open.push({ box: items[items.length - 1], y, h: r.h, left: down - 1 });
+        } else if (down > 1) open.push({ y, h: r.h, left: down - 1 });
+        if (!deco && r.f.items.length <= 1) for (const i of r.f.items) items.push({ ...i, Left: pt(x0 + (parseFloat(i.Left) || 0)), Top: pt(y + (parseFloat(i.Top) || 0)) });
       }
       y += rowH;
+      for (const o of open) if (o.box && o.left >= 0) { o.box.Height = pt(y - o.y); if (!o.left) o.left = -1; }
     }
     it.ReportItems = items;
     it.Height = pt(Math.max(y, len(prop(e, 'height'), 0, 0)));
@@ -1104,42 +1136,38 @@ function toRdlx(root, notes, reportName, charts) {
     if (!isGrid && !prop(e, 'dataSet') && !c.dataSet) (it.__notes ||= []).push('it has no data set in BIRT.');
     if (ds) it.DataSetName = ds;
     const cc = isGrid ? c : { bindings: bindingsOf(e), outer: c.bindings ? c : undefined, dataSet: ds, region: it.Name };
-    let cw = columns(e, W);
-    const wide = cw.reduce((t, w) => t + w, 0);
-    if (wide > W + 1 && wide <= W * 1.5) { // a little too wide: narrower columns, not a second page across
-      cw = cw.map(w => w * W / wide);
-      (it.__info ||= []).push(`its columns are ${Math.round(wide)}pt wide and it has ${Math.round(W)}pt, so they are narrowed to fit.`);
-    }
+    const cw = fitted(columns(e, W), W, it, depth > 0); // a little too wide: narrower columns, not a second page across
     const colVis = kids(e, 'column').flatMap((col, i) => { const v = hiddenOf(col, it, cc, `column ${i + 1}`); return Array.from({ length: Math.max(1, Math.min(50, Number(prop(col, 'repeat')) || 1)) }, () => v); });
     it.TableColumns = cw.map((w, i) => ({ Width: pt(w), ...(colVis[i] ? { Visibility: colVis[i] } : {}) }));
     let total = 0;
     const tst = { ...inherit(st) };
-    const rows = (slot, sel, gc) => (slot ? kids(slot, 'row').map(row => {
+    const rows = (slot, sel, gc) => { const busy = []; return (slot ? kids(slot, 'row').map(row => {
       const rst = { ...tst, ...named(sel), ...named(prop(row, 'style')), ...ownStyle(row) };
       let rowH = len(prop(row, 'height'), 0, 0);
-      const cells = kids(row, 'cell').map((cell, k) => {
-        const span = Math.max(1, Number(prop(cell, 'colSpan')) || 1);
-        const ci = Math.max(0, (Number(prop(cell, 'column')) || k + 1) - 1);
+      const at = new Array(cw.length).fill(null); // by column: a cell under a span is null
+      for (const { cell, ci, span, down } of places(row, busy, cw.length)) {
         const w = cw.slice(ci, ci + span).reduce((s, v) => s + v, 0) || 72;
         const r = cellItems(cell, w, rst, gc, depth);
-        rowH = Math.max(rowH, r.h);
+        if (down === 1) rowH = Math.max(rowH, r.h);
         /** @type {Record<string, any>} */
         const out = {};
         if (span > 1) out.ColSpan = span;
-        if (Number(prop(cell, 'rowSpan')) > 1) out.RowSpan = Number(prop(cell, 'rowSpan'));
+        if (down > 1) out.RowSpan = down;
         const items = r.f.items;
         const rowBox = rdlxStyle(rst, {}, gc);
         if (items.length === 1 && items[0].Type === 'textbox') out.Item = { ...items[0], Left: '0pt', Top: '0pt', Style: { ...pick(rowBox), ...r.box, ...items[0].Style } };
         else if (items.length) out.Item = { Type: 'rectangle', Name: `Cell${++seq}`, Left: '0pt', Top: '0pt', Width: pt(w), Height: pt(r.h), ReportItems: items, Style: { ...pick(rowBox), ...r.box } };
         else out.Item = { Type: 'textbox', Name: `Cell${++seq}`, Value: '', Style: { ...pick(rowBox), ...r.box } };
-        return out;
-      });
+        if (ci < at.length) at[ci] = out;
+        else if (items.length) (it.__notes ||= []).push(`a cell of its ${slot === e ? 'grid' : slot.name} stands past its last column, so it is left out.`);
+      }
+      const cells = at;
       rowH = rowH || 18;
       total += rowH;
       const vis = hiddenOf(row, it, gc, `a row of its ${slot === e ? 'grid' : slot.name}`);
       if (/^always/.test(prop(row, 'pageBreakBefore') || '') || /^always/.test(prop(row, 'pageBreakAfter') || '')) (it.__notes ||= []).push('a row of it starts a new page in BIRT; ReportLeaf breaks pages between groups only, so that break is left out.');
       return { Height: pt(rowH), TableCells: cells, ...(vis ? { Visibility: vis } : {}) };
-    }) : []);
+    }) : []); };
     if (isGrid) {
       it.Header = { TableRows: rows(e, undefined, c) };
       it.Height = pt(total);
@@ -1219,8 +1247,10 @@ function toRdlx(root, notes, reportName, charts) {
   const body = flow(kid(root, 'body')?.children || [], CW, reportStyle, {}, 0);
   const band = (el, hk) => {
     inBand = true;
+    beside = rm;
     const f = flow(el?.children || [], CW, reportStyle, {}, 0);
     inBand = false;
+    beside = 0;
     const h = Math.max(f.h, len(prop(mp, hk), 0, 0));
     return { Height: pt(f.items.length ? h : 0), PrintOnFirstPage: true, PrintOnLastPage: true, ReportItems: f.items };
   };

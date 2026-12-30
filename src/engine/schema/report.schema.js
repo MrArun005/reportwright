@@ -1715,6 +1715,10 @@ export const REPORT_SCHEMA = {
     "totalLabel": {
      "type": "string"
     },
+    "hideHeader": {
+     "type": "boolean",
+     "description": "a column group without a header row of its own: the value headers under it say it all (several values, no total)"
+    },
     "collapsible": {
      "type": "boolean"
     },
@@ -1763,6 +1767,10 @@ export const REPORT_SCHEMA = {
     "columnTotalStyle": {
      "$ref": "#/$defs/Style",
      "description": "the value's cells in the total columns (bold when absent)"
+    },
+    "headerStyle": {
+     "$ref": "#/$defs/Style",
+     "description": "the value's header, over the matrix's headerStyle"
     },
     "format": {
      "type": "string"
