@@ -100,7 +100,7 @@ describe('AI route', () => {
     const old = { ...process.env };
     Object.assign(process.env, env);
     try {
-      const { POST } = await import('../../app/api/ai/report/route.js');
+      const { POST } = await import('../../src/app/api/ai/report/route.js');
       return await POST(new Request('http://x/api/ai/report', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }));
     } finally { for (const k of Object.keys(env)) { if (old[k] === undefined) delete process.env[k]; else process.env[k] = old[k]; } }
   };

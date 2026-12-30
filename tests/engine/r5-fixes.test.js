@@ -67,7 +67,7 @@ describe('R5 #5: the Excel formulas option reaches the exporter', () => {
     for (const v of [0, '0', 'false', false, 'off']) expect(await sheet(v), String(v)).not.toContain('<f>');
   });
   it('the server link reads ?formulas= and does not pass it on as a report parameter', () => {
-    const src = fs.readFileSync('app/api/reports/[id]/pdf/route.js', 'utf8');
+    const src = fs.readFileSync('src/app/api/reports/[id]/pdf/route.js', 'utf8');
     expect(src).toMatch(/searchParams\.get\('formulas'\)/);
     expect(src).toMatch(/k !== 'formulas'/);
   });
@@ -205,7 +205,7 @@ describe('R5 #11: small fixes', () => {
     expect(fs.readFileSync('src/home/ScheduleToggle.jsx', 'utf8')).toMatch(/^'use client'/);
   });
   it('"Allow SSO" shows only when single sign-on is configured', () => {
-    expect(fs.readFileSync('app/admin/users/page.js', 'utf8')).toMatch(/sso=\{ssoOn\(\)\}/);
-    expect(fs.readFileSync('app/admin/users/UsersAdmin.jsx', 'utf8')).toMatch(/\{sso && !u\.sso && <button[^>]*allowSsoHint/);
+    expect(fs.readFileSync('src/app/admin/users/page.js', 'utf8')).toMatch(/sso=\{ssoOn\(\)\}/);
+    expect(fs.readFileSync('src/app/admin/users/UsersAdmin.jsx', 'utf8')).toMatch(/\{sso && !u\.sso && <button[^>]*allowSsoHint/);
   });
 });

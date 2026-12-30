@@ -76,8 +76,8 @@ describe('SQL builder', () => {
   });
 
   it('the routes are for designers only', async () => {
-    const { GET } = await import('../../app/api/data/sql/schema/route.js');
-    const { POST } = await import('../../app/api/data/sql/build/route.js');
+    const { GET } = await import('../../src/app/api/data/sql/schema/route.js');
+    const { POST } = await import('../../src/app/api/data/sql/build/route.js');
     const { decide } = await import('../../src/server/access.js');
     expect(decide('GET', '/api/data/sql/schema', 'viewer')).not.toBe('allow');
     expect(decide('GET', '/api/data/sql/schema', 'designer')).toBe('allow');

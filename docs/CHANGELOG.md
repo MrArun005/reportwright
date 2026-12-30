@@ -1,6 +1,6 @@
 # Changelog
 
-All `@reportwright/*` packages (formerly `@pagewrightjs/*`) share one version. The versioning policy is in [CONTRIBUTING.md](.github/CONTRIBUTING.md#versioning-semver).
+All `@reportwright/*` packages (formerly `@pagewrightjs/*`) share one version. The versioning policy is in [CONTRIBUTING.md](../.github/CONTRIBUTING.md#versioning-semver).
 
 ## 1.0.2 — 2026-12-30
 
@@ -95,7 +95,7 @@ report's). Thank you.
 ## 1.0.0 — unreleased
 
 The first stable release. From here on ReportWright follows semantic versioning; what is covered is listed in
-[docs/PUBLIC-API.md](docs/PUBLIC-API.md) and the policy is in the README ("Stability and versioning").
+[docs/PUBLIC-API.md](PUBLIC-API.md) and the policy is in the README ("Stability and versioning").
 
 ### Summary since 0.13.1 (the 0.13.2 and 0.14.0 release candidates)
 - **PDFs are written by `@reportwright/pdf`** (pinned `1.0.0`): every report (text, pictures, SVG paths, rounded
@@ -553,7 +553,7 @@ export may depend on: check them before you upgrade.
 ## 0.10.0
 
 Streaming exports and a pool that uses every core. No change to rendering, totals or page counts. Design and measurements:
-[docs/research/STREAMING-1M.md](docs/research/STREAMING-1M.md).
+[docs/research/STREAMING-1M.md](research/STREAMING-1M.md).
 
 ### Added
 - **Streaming data CSV and Excel.** A report with one table and row-by-row expressions (group and table footers may
@@ -623,7 +623,7 @@ Supply-chain hardening (what Socket.dev and similar scanners read). No change to
 
 ### Added
 - `npm run scan:packages` (`scripts/scan-packages.mjs`): a Socket-style scan of every packed package, run in CI and
-  before publishing. Release steps: [docs/RELEASING.md](docs/RELEASING.md).
+  before publishing. Release steps: [docs/RELEASING.md](RELEASING.md).
 
 ## 0.8.0
 

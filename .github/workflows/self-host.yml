@@ -3,7 +3,7 @@ on:
   push:
     branches: [feat/self-host]
   pull_request:
-    paths: ['deploy/**', 'Dockerfile', '.github/workflows/self-host.yml']
+    paths: ['deploy/**', '.github/workflows/self-host.yml']
 permissions:
   contents: read
 jobs:

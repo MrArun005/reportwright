@@ -4,6 +4,8 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 
+// never formatted: benchmarks, the demo site, static files, reports, minified files and the lock file
+const SKIP = /^(tests\/bench|site|public)\/|^package-lock\.json$|\.pw\.json$|\.min\.js$/;
 const base = process.env.FORMAT_BASE || 'main';
 const git = (/** @type {string[]} */ args) =>
   execFileSync('git', args, { encoding: 'utf8' }).split('\n').filter(Boolean);
@@ -13,7 +15,7 @@ const files = [
     ...git(['diff', '--name-only', '--diff-filter=ACMR', mergeBase]),
     ...git(['ls-files', '--others', '--exclude-standard']),
   ]),
-].filter((f) => /\.(m?js|cjs|jsx|ts|tsx|json|css|ya?ml)$/.test(f) && fs.existsSync(f));
+].filter((f) => /\.(m?js|cjs|jsx|ts|tsx|json|css|ya?ml)$/.test(f) && !SKIP.test(f) && fs.existsSync(f));
 if (!files.length) {
   console.log(`format:check: no changed files against ${base}`);
   process.exit(0);

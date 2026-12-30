@@ -21,13 +21,13 @@ beforeAll(async () => {
   limits = await import('../../src/server/limits.js');
   settings = await import('../../src/server/settings.js');
   R = {
-    login: (await import('../../app/api/auth/login/route.js')).POST,
-    mfa: (await import('../../app/api/auth/mfa/route.js')).POST,
-    mfaSetup: (await import('../../app/api/auth/mfa/setup/route.js')).POST,
-    account: (await import('../../app/api/account/route.js')).GET,
-    twoFa: (await import('../../app/api/account/2fa/route.js')).POST,
-    patchUser: (await import('../../app/api/users/[email]/route.js')).PATCH,
-    settings: (await import('../../app/api/admin/settings/route.js')),
+    login: (await import('../../src/app/api/auth/login/route.js')).POST,
+    mfa: (await import('../../src/app/api/auth/mfa/route.js')).POST,
+    mfaSetup: (await import('../../src/app/api/auth/mfa/setup/route.js')).POST,
+    account: (await import('../../src/app/api/account/route.js')).GET,
+    twoFa: (await import('../../src/app/api/account/2fa/route.js')).POST,
+    patchUser: (await import('../../src/app/api/users/[email]/route.js')).PATCH,
+    settings: (await import('../../src/app/api/admin/settings/route.js')),
   };
   await users.createUser({ email: 'admin@x.test', role: 'admin', password: 'admin password 1' });
   await users.createUser({ email: 'dee@x.test', role: 'designer', password: 'designer password 1' });

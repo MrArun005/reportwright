@@ -31,7 +31,7 @@ beforeAll(async () => {
   users = await import('../../src/server/users.js');
   session = await import('../../src/server/session.js');
   ({ store } = await import('../../src/server/storage/index.js'));
-  R = { logout: (await import('../../app/api/auth/logout/route.js')).POST, slo: await import('../../app/api/auth/saml/slo/route.js'), metadata: (await import('../../app/api/auth/saml/metadata/route.js')).GET };
+  R = { logout: (await import('../../src/app/api/auth/logout/route.js')).POST, slo: await import('../../src/app/api/auth/saml/slo/route.js'), metadata: (await import('../../src/app/api/auth/saml/metadata/route.js')).GET };
   await users.createUser({ email: 'bob@x.test', role: 'viewer', sso: { via: 'saml', issuer: IDP, subject: `${NAMEID_FMT}|bob@x.test` } });
   await users.createUser({ email: 'olly@x.test', role: 'viewer', sso: { via: 'oidc', issuer: oidc.issuer, subject: 'o1' } });
 });

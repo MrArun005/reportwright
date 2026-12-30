@@ -8,7 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { runSql, runSavedSql, bindSql, limits } from '../../src/server/sql.js';
 import { writeReport, deleteReport } from '../../src/server/reports.js';
 import { stampDefinition } from '../../src/server/perms.js';
-import { POST } from '../../app/api/data/sql/route.js';
+import { POST } from '../../src/app/api/data/sql/route.js';
 import { loadSources } from '../../src/engine/data/index.js';
 import { render } from '../../src/engine/index.js';
 import { fontStore, texts, report } from '../helpers.js';

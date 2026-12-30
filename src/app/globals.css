@@ -64,7 +64,7 @@
   color-scheme: light;
 }
 
-/* Night desk. Set by data-theme on <html> (see app/layout.js). Same contrast rules as light: text 4.5:1 on --panel, borders 3:1. */
+/* Night desk. Set by data-theme on <html> (see src/app/layout.js). Same contrast rules as light: text 4.5:1 on --panel, borders 3:1. */
 :root[data-theme="dark"] {
   --desk: #0e1318;
   --panel: #151b22;

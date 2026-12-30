@@ -97,14 +97,14 @@ describe('what the routes record', () => {
   const last = async (type) => (await queryAudit({ type, limit: 1 }))[0];
 
   it('sign-in, failures and sign-out, never the password', async () => {
-    const login = (await import('../../app/api/auth/login/route.js')).POST;
+    const login = (await import('../../src/app/api/auth/login/route.js')).POST;
     await login(rq('/api/auth/login', { method: 'POST', body: { email: 'ann@x.io', password: 'not her password at all' } }));
     expect(await last('auth.login_failed')).toMatchObject({ status: 'failed', ip: '203.0.113.9', detail: { email: 'ann@x.io', reason: 'wrong email or password' } });
     const ok = await login(rq('/api/auth/login', { method: 'POST', body: { email: 'ann@x.io', password: 'ann password 123' } }));
     expect(ok.status).toBe(200);
     expect(await last('auth.login')).toMatchObject({ actor: 'user:ann@x.io', ip: '203.0.113.9' });
     const annCookie = ok.headers.get('set-cookie').split(';')[0];
-    await (await import('../../app/api/auth/logout/route.js')).POST(rq('/api/auth/logout', { method: 'POST', headers: { cookie: annCookie } }));
+    await (await import('../../src/app/api/auth/logout/route.js')).POST(rq('/api/auth/logout', { method: 'POST', headers: { cookie: annCookie } }));
     expect(await last('auth.logout')).toMatchObject({ actor: 'user:ann@x.io' });
     const all = JSON.stringify(await queryAudit({ limit: 1000 }));
     expect(all).not.toContain('not her password');
@@ -113,10 +113,10 @@ describe('what the routes record', () => {
   });
 
   it('report changes, sharing and renders, with a hash for the parameters', async () => {
-    const list = await import('../../app/api/reports/route.js');
-    const one = await import('../../app/api/reports/[id]/route.js');
-    const access = await import('../../app/api/reports/[id]/access/route.js');
-    const pdf = await import('../../app/api/reports/[id]/pdf/route.js');
+    const list = await import('../../src/app/api/reports/route.js');
+    const one = await import('../../src/app/api/reports/[id]/route.js');
+    const access = await import('../../src/app/api/reports/[id]/access/route.js');
+    const pdf = await import('../../src/app/api/reports/[id]/pdf/route.js');
     const P = (id) => ({ params: Promise.resolve({ id }) });
     const h = { cookie };
     const { id } = await (await list.POST(rq('/api/reports', { method: 'POST', body: { name: 'Audited' }, headers: h }))).json();
@@ -136,7 +136,7 @@ describe('what the routes record', () => {
   });
 
   it('API key use by key id, never the key; denied keys too', async () => {
-    const tpl = (await import('../../app/api/v1/templates/route.js')).GET;
+    const tpl = (await import('../../src/app/api/v1/templates/route.js')).GET;
     await tpl(rq('/api/v1/templates', { headers: { authorization: 'Bearer ann-secret-key' } }));
     expect(await last('api.call')).toMatchObject({ actor: 'user:ann@x.io', status: 'ok', detail: { method: 'GET', path: '/api/v1/templates' } });
     await tpl(rq('/api/v1/templates', { headers: { authorization: 'Bearer svc-secret-key' } }));
@@ -148,28 +148,28 @@ describe('what the routes record', () => {
   });
 
   it('user changes by the admin, and permission changes on folders', async () => {
-    const u = await import('../../app/api/users/[email]/route.js');
+    const u = await import('../../src/app/api/users/[email]/route.js');
     await u.PATCH(rq('/api/users/ann@x.io', { method: 'PATCH', body: { role: 'viewer', password: 'a brand new password', groups: ['sales'] }, headers: { cookie } }), { params: Promise.resolve({ email: 'ann@x.io' }) });
     const e = await last('user.update');
     expect(e).toMatchObject({ actor: 'user:boss@x.io', detail: { user: 'ann@x.io', role: 'viewer', groups: ['sales'], password: 'changed' } });
     expect(JSON.stringify(e)).not.toContain('a brand new password');
-    const folders = await import('../../app/api/folders/route.js');
+    const folders = await import('../../src/app/api/folders/route.js');
     const f = await (await folders.POST(rq('/api/folders', { method: 'POST', body: { name: 'Audit F' }, headers: { cookie } }))).json();
     expect(await last('folder.create')).toMatchObject({ detail: { folder: f.id, name: 'Audit F' } });
-    const fo = await import('../../app/api/folders/[id]/route.js');
+    const fo = await import('../../src/app/api/folders/[id]/route.js');
     await fo.PATCH(rq(`/api/folders/${f.id}`, { method: 'PATCH', body: { inherit: false }, headers: { cookie } }), { params: Promise.resolve({ id: f.id }) });
     expect(await last('access.folder')).toMatchObject({ detail: { folder: f.id } });
   });
 
   it('only admins read the log; anyone who may view a report may record a browser export', async () => {
     const annCookie = session.sessionCookie(new Request(BASE), await users.getUser('ann@x.io')).split(';')[0];
-    const log = (await import('../../app/api/audit/route.js')).GET;
+    const log = (await import('../../src/app/api/audit/route.js')).GET;
     expect((await log(rq('/api/audit', { headers: { cookie: annCookie } }))).status).toBe(403);
     expect((await log(rq('/api/audit'))).status).toBe(403);
     const ok = await log(rq('/api/audit?type=auth.&format=csv', { headers: { cookie } }));
     expect(ok.headers.get('content-type')).toMatch(/text\/csv/);
     expect((await ok.text()).split('\r\n')[0]).toBe('at,type,status,actor,ip,report,format,params,detail');
-    const exp = (await import('../../app/api/audit/export/route.js')).POST;
+    const exp = (await import('../../src/app/api/audit/export/route.js')).POST;
     const { writeReport } = await import('../../src/server/reports.js');
     await writeReport('exp-r', { $schema: 'reportwright/report@1', name: 'E', sections: { body: { items: [] } } });
     const { store: st } = await import('../../src/server/storage/index.js');

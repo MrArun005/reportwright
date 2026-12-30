@@ -38,7 +38,7 @@ describe('S-5: errors, health, metrics', () => {
     const was = process.env.PW_STORAGE;
     process.env.PW_STORAGE = 'sqlite:/nonexistent-dir-r1a/x/y.db';
     try {
-      const { GET } = await import('../../app/api/reports/route.js');
+      const { GET } = await import('../../src/app/api/reports/route.js');
       const res = await GET(new Request('http://pw.test/api/reports'));
       expect(res.status).toBe(500);
       const body = await res.json();
@@ -48,8 +48,8 @@ describe('S-5: errors, health, metrics', () => {
   });
 
   it('readyz and livez need no key; readyz is 503 when the storage does not answer', async () => {
-    const { GET: ready } = await import('../../app/api/v1/readyz/route.js');
-    const { GET: live } = await import('../../app/api/v1/livez/route.js');
+    const { GET: ready } = await import('../../src/app/api/v1/readyz/route.js');
+    const { GET: live } = await import('../../src/app/api/v1/livez/route.js');
     expect((await live()).status).toBe(200);
     const ok = await ready();
     expect(ok.status).toBe(200);
@@ -59,7 +59,7 @@ describe('S-5: errors, health, metrics', () => {
     process.env.PW_STORAGE = 'sqlite:/nonexistent-dir-r1a/x/y.db';
     try { expect((await ready()).status).toBe(503); } finally { process.env.PW_STORAGE = was; log.mockRestore(); }
     // with accounts on, the gate lets both through without a session (they are under /api/v1)
-    const { proxy } = await import('../../proxy.js');
+    const { proxy } = await import('../../src/proxy.js');
     process.env.PW_AUTH = 'users'; process.env.PW_SESSION_SECRET = 'x'.repeat(48);
     try { expect(await proxy(new Request('http://pw.test/api/v1/readyz'))).toBeUndefined(); } finally { delete process.env.PW_AUTH; delete process.env.PW_SESSION_SECRET; }
   });
@@ -67,7 +67,7 @@ describe('S-5: errors, health, metrics', () => {
   it('metrics: Prometheus text behind a service key', async () => {
     process.env.PW_API_KEYS = 'metrics-key-123456';
     try {
-      const { GET } = await import('../../app/api/v1/metrics/route.js');
+      const { GET } = await import('../../src/app/api/v1/metrics/route.js');
       expect((await GET(new Request('http://pw.test/api/v1/metrics'))).status).toBe(401);
       const res = await GET(new Request('http://pw.test/api/v1/metrics', { headers: { authorization: 'Bearer metrics-key-123456' } }));
       expect(res.status).toBe(200);
@@ -80,7 +80,7 @@ describe('S-5: errors, health, metrics', () => {
   });
 
   it('the Docker HEALTHCHECK asks readyz and passes on 200 only', () => {
-    const df = fs.readFileSync(path.join(import.meta.dirname, '../../Dockerfile'), 'utf8');
+    const df = fs.readFileSync(path.join(import.meta.dirname, '../../deploy/Dockerfile'), 'utf8');
     expect(df).toMatch(/HEALTHCHECK[^\n]*\/api\/v1\/readyz[^\n]*status===200/);
   });
 });
@@ -93,7 +93,7 @@ describe('S-6: a short PW_AUDIT_KEY is never silently off', () => {
     set({ PW_AUDIT_KEY: 'k'.repeat(31), PW_SESSION_SECRET: 's'.repeat(36), NODE_ENV: 'production' });
     expect(audit.auditKeyProblem()).toMatch(/31 characters/);
     expect(() => audit.publicKey()).toThrow(/PW_AUDIT_KEY/); // production: refuses, never signs nothing
-    const { register } = await import('../../instrumentation.js');
+    const { register } = await import('../../src/instrumentation.js');
     process.env.NEXT_RUNTIME = 'nodejs';
     try { await expect(register()).rejects.toThrow(/PW_AUDIT_KEY/); } finally { delete process.env.NEXT_RUNTIME; }
     set({ NODE_ENV: 'development' });

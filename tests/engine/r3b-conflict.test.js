@@ -15,7 +15,7 @@ beforeAll(async () => {
   for (const [k, v] of Object.entries(ENV)) { saved[k] = process.env[k]; process.env[k] = v; }
   users = await import('../../src/server/users.js');
   session = await import('../../src/server/session.js');
-  route = await import('../../app/api/reports/[id]/route.js');
+  route = await import('../../src/app/api/reports/[id]/route.js');
   for (const e of ['a@x.test', 'b@x.test']) await users.createUser({ email: e, role: 'designer', password: 'a long password 1' });
   A = session.sessionCookie(new Request(BASE), await users.getUser('a@x.test')).split(';')[0];
   B = session.sessionCookie(new Request(BASE), await users.getUser('b@x.test')).split(';')[0];

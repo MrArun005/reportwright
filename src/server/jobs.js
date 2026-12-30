@@ -313,7 +313,7 @@ async function drainAfterResponse() {
   try { (await import('next/server')).after(() => drainQueue().catch(logWarn('batch queue'))); }
   catch { /* not inside a request: the cron route drains the queue */ }
 }
-/** Vercel Cron's "Authorization: Bearer $CRON_SECRET" (app/api/v1/cron; called inside limits.checkCredential). */
+/** Vercel Cron's "Authorization: Bearer $CRON_SECRET" (src/app/api/v1/cron; called inside limits.checkCredential). */
 export function cronSecretOk(req) {
   const want = Buffer.from(`Bearer ${process.env.CRON_SECRET || ''}`), got = Buffer.from(req.headers.get('authorization') || '');
   return (process.env.CRON_SECRET || '').length >= 16 && got.length === want.length && crypto.timingSafeEqual(got, want);

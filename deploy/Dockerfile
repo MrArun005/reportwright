@@ -1,5 +1,5 @@
 # ReportWright: the app (designer, viewer, server renders, automation API) in one image.
-#   docker build -t reportwright .
+#   docker build -t reportwright -f deploy/Dockerfile .
 #   docker run -p 3000:3000 -e PW_BASIC_AUTH=admin:change-me -v pw-data:/app/data -v pw-reports:/app/reports reportwright
 # Settings are the same environment variables as in the README (PW_AUTH, PW_STORAGE, PW_DB_<NAME>, …).
 # PW_EMBED_ORIGINS is read at build time: pass it with --build-arg.

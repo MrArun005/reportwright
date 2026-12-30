@@ -179,7 +179,7 @@ describe('saving warns about drill-through reports that do not exist', () => {
   let tmp;
   const ORIGIN = 'http://pw.test';
   const put = async (id, def) => {
-    const { PUT } = await import('../../app/api/reports/[id]/route.js');
+    const { PUT } = await import('../../src/app/api/reports/[id]/route.js');
     const res = await PUT(new Request(`${ORIGIN}/api/reports/${id}`, { method: 'PUT', headers: { host: 'pw.test', origin: ORIGIN, 'content-type': 'application/json', 'if-match': '*' }, body: JSON.stringify(def) }), { params: Promise.resolve({ id }) });
     return res.json();
   };

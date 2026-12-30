@@ -19,8 +19,8 @@ beforeAll(async () => {
   for (const [k, v] of Object.entries(ENV)) { saved[k] = process.env[k]; process.env[k] = v; }
   const users = await import('../../src/server/users.js');
   await users.createUser({ email: 'ann@x.test', role: 'viewer', password: 'a long password 1' });
-  R = { reset: (await import('../../app/api/auth/reset/request/route.js')).POST, devices: (await import('../../app/api/account/devices/route.js')).DELETE,
-    acs: (await import('../../app/api/auth/saml/acs/route.js')).POST, login: (await import('../../app/api/auth/login/route.js')).POST };
+  R = { reset: (await import('../../src/app/api/auth/reset/request/route.js')).POST, devices: (await import('../../src/app/api/account/devices/route.js')).DELETE,
+    acs: (await import('../../src/app/api/auth/saml/acs/route.js')).POST, login: (await import('../../src/app/api/auth/login/route.js')).POST };
   const res = await R.login(new Request(`${BASE}/x`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-pw-peer': '10.0.0.2' }, body: JSON.stringify({ email: 'ann@x.test', password: 'a long password 1' }) }));
   cookie = (res.headers.getSetCookie() || []).map(c => c.split(';')[0]).find(c => c.startsWith('pw_session='));
 });
@@ -78,7 +78,7 @@ describe('request body caps', () => {
       if (e.isDirectory()) walk(p);
       else if (/\.[cm]?[jt]sx?$/.test(e.name)) fs.readFileSync(p, 'utf8').split('\n').forEach((l, i) => { if (/\breq(uest)?\.(json|formData|text|arrayBuffer|blob)\s*\(/.test(l)) offenders.push(`${p}:${i + 1}`); });
     } };
-    walk(path.join(process.cwd(), 'app'));
+    walk(path.join(process.cwd(), 'src/app'));
     expect(offenders).toEqual([]);
   });
 });

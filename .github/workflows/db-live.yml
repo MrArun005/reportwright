@@ -10,7 +10,7 @@ on:
       - 'src/server/sql*'
       - 'src/server/sql/**'
       - 'tests/live/**'
-      - 'vitest.config.mjs'
+      - 'tests/config/vitest.config.mjs'
       - '.github/workflows/db-live.yml'
   workflow_dispatch:
 
@@ -54,7 +54,7 @@ jobs:
           docker exec -i "$CID" sqlplus -S "system/PwSys1234@//localhost:1521/FREEPDB1" < tests/live/oracle-setup.sql
           docker exec -i "$CID" sqlplus -S "sys/PwSys1234@//localhost:1521/FREEPDB1 as sysdba" < tests/live/oracle-revoke.sql
       - name: Oracle unit and live tests
-        run: npx vitest run tests/engine/sql-connectors.test.js tests/live/oracle.live.test.js
+        run: npm test -- tests/engine/sql-connectors.test.js tests/live/oracle.live.test.js
 
   bigquery:
     name: bigquery (goccy/bigquery-emulator, an emulator not Google BigQuery)
@@ -78,7 +78,7 @@ jobs:
           for i in $(seq 1 60); do curl -sf http://127.0.0.1:9050/bigquery/v2/projects/pwtest/datasets >/dev/null && { echo "emulator up"; exit 0; }; sleep 2; done
           docker logs bqemu; exit 1
       - name: BigQuery emulator tests
-        run: npx vitest run tests/live/bigquery.live.test.js
+        run: npm test -- tests/live/bigquery.live.test.js
       - name: Emulator log on failure
         if: failure()
         run: docker logs bqemu || true
@@ -106,4 +106,4 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Snowflake live tests
         if: steps.gate.outputs.enabled == 'true'
-        run: npx vitest run tests/live/snowflake.live.test.js
+        run: npm test -- tests/live/snowflake.live.test.js

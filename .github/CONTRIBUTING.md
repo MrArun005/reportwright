@@ -4,7 +4,7 @@ Issues and pull requests are welcome at https://github.com/MrArun005/reportwrigh
 
 ```bash
 npm ci
-npx vitest run --maxWorkers=4        # unit and engine tests
+npm test -- --maxWorkers=4        # unit and engine tests
 node bin/pw.mjs test reports         # report snapshot tests
 npm run lint:engine && npm run typecheck
 npm run build:packages               # builds packages/* (then: npm pack ./packages/engine)
@@ -36,7 +36,7 @@ All `@reportwright/*` packages share one version and are released together.
 - **The public API** is what `index.d.ts` / `report.d.ts` of each package declare, and the report JSON schema
   (`@reportwright/engine/schema.json`). A report that validates in a release keeps rendering the same in every later
   release of the same major version (older definitions are upgraded on load, `src/engine/schema/upgrade.js`).
-- Every release has a CHANGELOG.md entry.
+- Every release has a docs/CHANGELOG.md entry.
 
 ## Test it
 
@@ -69,7 +69,7 @@ src/designer/    React designer (Zustand + immer)
 src/embed/       entry for the embeddable viewer bundle
 src/server/      report storage, versions, renderer, auth, batch jobs, cron, schedules
 src/worker/      engine Web Worker
-app/             Next.js pages and API routes
+src/app/         Next.js pages and API routes
 public/fonts/    bundled OFL fonts (Inter, JetBrains Mono)
 reports/         report definitions (+ .history versions)
 data/            run-time state: jobs, schedules, folder outputs (not in git)

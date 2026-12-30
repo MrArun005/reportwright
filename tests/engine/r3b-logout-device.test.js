@@ -6,8 +6,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createUser, updateUser, getUser, listDevices, removeDevice } from '../../src/server/users.js';
-import { POST as login } from '../../app/api/auth/login/route.js';
-import { POST as logout } from '../../app/api/auth/logout/route.js';
+import { POST as login } from '../../src/app/api/auth/login/route.js';
+import { POST as logout } from '../../src/app/api/auth/logout/route.js';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pw-r3b-logout-'));
 const ENV = { PW_AUTH: 'users', PW_SESSION_SECRET: 'r3b-secret-'.padEnd(48, 'x'), PW_STORAGE: `sqlite:${path.join(tmp, 's.db')}` };
@@ -96,7 +96,7 @@ describe('sign-out keeps this browser a known device', () => {
     expect((await signIn('four@x.test', PW, '192.0.2.20', `pw_device=${four.pw_device}`)).status).toBe(429);
   });
   it('the Account page lists the known browsers and removes one (GET/DELETE /api/account/devices)', async () => {
-    const r = await import('../../app/api/account/devices/route.js');
+    const r = await import('../../src/app/api/account/devices/route.js');
     await (await import('../../src/server/limits.js')).unlockLogin('owner@x.test');
     const c = jar(await signIn('owner@x.test', PW, '192.0.2.10'));
     const auth = { origin: BASE, cookie: `pw_session=${c.pw_session}`, 'content-type': 'application/json' };

@@ -7,7 +7,7 @@ name: reportwright
 services:
   app:
     # ponytail: no published image yet, so it builds from this repository; swap for `image:` once one ships
-    build: { context: ../.. }
+    build: { context: ../.., dockerfile: deploy/Dockerfile }
     image: reportwright:local
     restart: unless-stopped
     environment:

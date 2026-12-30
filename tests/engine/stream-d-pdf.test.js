@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { GET as pdfRoute } from '../../app/api/reports/[id]/pdf/route.js';
+import { GET as pdfRoute } from '../../src/app/api/reports/[id]/pdf/route.js';
 import { writeReport } from '../../src/server/reports.js';
 import { stampDefinition, OPEN } from '../../src/server/perms.js';
 import { streamInPool, stopPool, poolStats } from '../../src/server/pool.js';

@@ -147,22 +147,22 @@ describe.each(backends)('routes on %s storage', (kind, setup) => {
     const session = await import('../../src/server/session.js');
     const { writeReport } = await import('../../src/server/reports.js');
     R = {
-      list: await import('../../app/api/reports/route.js'),
-      one: await import('../../app/api/reports/[id]/route.js'),
+      list: await import('../../src/app/api/reports/route.js'),
+      one: await import('../../src/app/api/reports/[id]/route.js'),
     };
-    versions = await import('../../app/api/reports/[id]/versions/route.js');
-    pdf = await import('../../app/api/reports/[id]/pdf/route.js');
-    thumb = await import('../../app/api/reports/[id]/thumb/route.js');
-    access = await import('../../app/api/reports/[id]/access/route.js');
-    folders = await import('../../app/api/folders/route.js');
-    folderOne = await import('../../app/api/folders/[id]/route.js');
-    sqlRoute = await import('../../app/api/data/sql/route.js');
+    versions = await import('../../src/app/api/reports/[id]/versions/route.js');
+    pdf = await import('../../src/app/api/reports/[id]/pdf/route.js');
+    thumb = await import('../../src/app/api/reports/[id]/thumb/route.js');
+    access = await import('../../src/app/api/reports/[id]/access/route.js');
+    folders = await import('../../src/app/api/folders/route.js');
+    folderOne = await import('../../src/app/api/folders/[id]/route.js');
+    sqlRoute = await import('../../src/app/api/data/sql/route.js');
     v1 = {
-      render: await import('../../app/api/v1/render/route.js'),
-      templates: await import('../../app/api/v1/templates/route.js'),
-      batches: await import('../../app/api/v1/batches/route.js'),
-      schedules: await import('../../app/api/v1/schedules/route.js'),
-      schedule: await import('../../app/api/v1/schedules/[id]/route.js'),
+      render: await import('../../src/app/api/v1/render/route.js'),
+      templates: await import('../../src/app/api/v1/templates/route.js'),
+      batches: await import('../../src/app/api/v1/batches/route.js'),
+      schedules: await import('../../src/app/api/v1/schedules/route.js'),
+      schedule: await import('../../src/app/api/v1/schedules/[id]/route.js'),
     };
     cookie = {};
     for (const [email, role, groups] of [['admin@x.io', 'admin', []], ['alice@x.io', 'designer', []], ['bob@x.io', 'designer', []], ['carol@x.io', 'viewer', ['Finance']], ['dan@x.io', 'viewer', []]]) {

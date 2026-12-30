@@ -67,7 +67,7 @@ Reports are JSON files in `reports/*.pw.json`. Commit them with your code. Each 
 **Self-host for free:** one-command install on a $5–10 VPS with HTTPS, backups and upgrades: [deploy/compose/README.md](../deploy/compose/README.md).
 
 ```bash
-docker build -t reportwright .                     # add --build-arg PW_EMBED_ORIGINS=https://your.site for embeds
+docker build -t reportwright -f deploy/Dockerfile .                     # add --build-arg PW_EMBED_ORIGINS=https://your.site for embeds
 docker run -p 3000:3000 -e PW_BASIC_AUTH=admin:change-me \
   -v pw-data:/app/data -v pw-reports:/app/reports reportwright
 ```

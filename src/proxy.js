@@ -4,10 +4,10 @@
 // In production that is open to whoever reaches it only with PW_BASIC_AUTH or PW_AUTH=proxy (a reverse proxy in front
 // signs people in). With neither it fails closed: static files and /api/v1 (its own keys) only, and with
 // PW_PUBLIC_READONLY=1 what a viewer may do (open and render the saved reports). See openTrusted in session.js.
-import { basicAuth } from './src/server/basicAuth.js';
-import { accountsOn, sameOrigin, openTrusted, publicReadonly, devOpen, devHostOk, proxySecretOk, proxySecretHeader, NO_AUTH_HELP } from './src/server/session.js';
-import { largestBodyBytes } from './src/server/body.js';
-import { guard, decide, canonical, UNSAFE, CROSS_SITE_WRITES } from './src/server/access.js';
+import { basicAuth } from './server/basicAuth.js';
+import { accountsOn, sameOrigin, openTrusted, publicReadonly, devOpen, devHostOk, proxySecretOk, proxySecretHeader, NO_AUTH_HELP } from './server/session.js';
+import { largestBodyBytes } from './server/body.js';
+import { guard, decide, canonical, UNSAFE, CROSS_SITE_WRITES } from './server/access.js';
 
 export async function proxy(request) {
   // defence in depth: a declared body bigger than any route takes is refused before routing (each route's streaming cap,
@@ -47,5 +47,5 @@ export async function proxy(request) {
 async function proxySecretChecked(request) {
   if (!process.env.PW_PROXY_SECRET || process.env.PW_AUTH !== 'proxy') return proxySecretOk(request);
   if (!proxySecretHeader(request)) return false; // nothing presented: nothing to count
-  return (await import('./src/server/limits.js')).checkCredential({ kind: 'proxy', req: request }, () => proxySecretOk(request)).catch((e) => { if (e.status === 429) return false; throw e; });
+  return (await import('./server/limits.js')).checkCredential({ kind: 'proxy', req: request }, () => proxySecretOk(request)).catch((e) => { if (e.status === 429) return false; throw e; });
 }

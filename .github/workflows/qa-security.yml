@@ -85,7 +85,7 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/src" -w /src semgrep/semgrep:1.95.0 semgrep scan --metrics=off --quiet \
             --config p/javascript --config p/nodejsscan --config p/secrets \
-            --exclude node_modules --exclude 'public/*.js' --exclude '*.min.js' --exclude qa --json -o /src/semgrep.json src app bin proxy.js packages || true
+            --exclude node_modules --exclude 'public/*.js' --exclude '*.min.js' --exclude qa --json -o /src/semgrep.json src bin packages || true
           node -e '
             const fs=require("fs");let r;try{r=JSON.parse(fs.readFileSync("semgrep.json","utf8"))}catch(e){r=null}
             const f=r?.results||[],by={};for(const x of f){const k=x.check_id.split(".").pop();by[k]=(by[k]||0)+1}

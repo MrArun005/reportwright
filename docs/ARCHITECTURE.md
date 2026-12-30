@@ -302,7 +302,7 @@ Charts and barcodes also produce only `path`, `rect`, `line` and `text`. So ever
 
 ```
 reportwright/
-├─ app/
+├─ src/app/
 │  ├─ page.js                        # report list
 │  ├─ designer/[id]/page.js
 │  ├─ viewer/[id]/page.js

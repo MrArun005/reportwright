@@ -63,7 +63,7 @@ Measured on GitHub Actions, every output checked. [All the numbers, including wh
 Want the full server, with users, schedules and an API?
 
 ```bash
-docker build -t reportwright . && docker run -p 3000:3000 -e PW_BASIC_AUTH=admin:change-me reportwright
+docker build -t reportwright -f deploy/Dockerfile . && docker run -p 3000:3000 -e PW_BASIC_AUTH=admin:change-me reportwright
 ```
 
 Reports are lost with the container unless you add volumes: [server guide](docs/SERVER.md#docker).
@@ -72,7 +72,7 @@ Reports are lost with the container unless you add volumes: [server guide](docs/
 
 <div align="center">
 
-[Overview](docs/OVERVIEW.md) · [Feature guide](docs/guide/README.md) · [API](docs/API.md) · [Changelog](CHANGELOG.md) · [Contributing](.github/CONTRIBUTING.md) · [Security](.github/SECURITY.md)
+[Overview](docs/OVERVIEW.md) · [Feature guide](docs/guide/README.md) · [API](docs/API.md) · [Changelog](docs/CHANGELOG.md) · [Contributing](.github/CONTRIBUTING.md) · [Security](.github/SECURITY.md)
 
 Just need PDFs, without the reports? See [**@reportwright/pdf**](https://github.com/MrArun005/reportwright-pdf).
 
