@@ -11,6 +11,14 @@
     "reportwright": "bin/pw.mjs",
     "pw": "bin/pw.mjs"
   },
+  "prettier": {
+    "printWidth": 120,
+    "singleQuote": true,
+    "semi": true,
+    "trailingComma": "all",
+    "arrowParens": "always",
+    "endOfLine": "lf"
+  },
   "scripts": {
     "predev": "node scripts/ensure-embed.mjs",
     "dev": "next dev -p 3000",
@@ -34,7 +42,8 @@
     "build:site": "node scripts/build-site.mjs",
     "format:check": "node scripts/format-check.mjs",
     "qa": "node scripts/qa.mjs",
-    "test:mutation": "stryker run"
+    "test:mutation": "stryker run tests/config/stryker.config.mjs",
+    "test:designer": "playwright test -c tests/config/playwright.config.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.131.0",

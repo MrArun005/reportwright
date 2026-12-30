@@ -1,5 +1,5 @@
-// The benchmarks page: everything shown comes from bench/results.json (written by bench/run.mjs). Nothing is typed in
-// here except the pinned versions (bench/package.json) and how each library is used (bench/README.md).
+// The benchmarks page: everything shown comes from bench/results.json (written by tests/bench/run.mjs). Nothing is typed in
+// here except the pinned versions (tests/bench/package.json) and how each library is used (tests/bench/README.md).
 const $ = (s) => document.querySelector(s);
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 
@@ -126,7 +126,7 @@ function standards(r) {
   const rowsUsed = [...new Set(checks.filter(c => c.workload === 'table').map(c => c.rows))].join(', ');
   $('#vera-note').textContent = `${r.verapdf.tool}; the table at ${rowsUsed} rows. Hover a verdict for the failed rules. A failure means the file as that library writes it, with the option shown; it is not a claim that the library could never pass with more work.`;
 
-  // capabilities, as the harness uses them (bench/libs/*.mjs)
+  // capabilities, as the harness uses them (tests/bench/libs/*.mjs)
   const CAPS = [
     ['Repeated header', ['Built in (repeatHeader)', 'Built in (headerRows)', 'Built in (fixed View)', 'Your code (redrawn per page)', 'Built in (<thead>)']],
     ['Page N of M', ['Built in (TotalPages)', 'Built in (footer function)', 'Built in (render prop)', 'Your code (bufferPages, second pass)', 'Built in (CSS counter(pages))']],

@@ -4,7 +4,7 @@ dist/
 public/
 packages/*/dist/
 data/
-bench/
+tests/bench/
 site/
 package-lock.json
 *.pw.json

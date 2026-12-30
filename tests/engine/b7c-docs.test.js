@@ -7,7 +7,7 @@ const ROOT = path.join(import.meta.dirname, '..', '..');
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 const PUBLIC_DOCS = [
   ...fs.readdirSync(path.join(ROOT, 'packages')).map(p => `packages/${p}/README.md`),
-  'docs/RELEASING.md', 'SECURITY.md', 'README.md',
+  'docs/RELEASING.md', '.github/SECURITY.md', 'README.md',
 ];
 
 describe('package docs', () => {

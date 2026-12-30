@@ -1,6 +1,6 @@
 # Changelog
 
-All `@reportwright/*` packages (formerly `@pagewrightjs/*`) share one version. The versioning policy is in [CONTRIBUTING.md](CONTRIBUTING.md#versioning-semver).
+All `@reportwright/*` packages (formerly `@pagewrightjs/*`) share one version. The versioning policy is in [CONTRIBUTING.md](.github/CONTRIBUTING.md#versioning-semver).
 
 ## 1.0.2 — 2026-12-30
 

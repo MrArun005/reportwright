@@ -72,7 +72,7 @@ Reports are lost with the container unless you add volumes: [server guide](docs/
 
 <div align="center">
 
-[Overview](docs/OVERVIEW.md) · [Feature guide](docs/guide/README.md) · [API](docs/API.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+[Overview](docs/OVERVIEW.md) · [Feature guide](docs/guide/README.md) · [API](docs/API.md) · [Changelog](CHANGELOG.md) · [Contributing](.github/CONTRIBUTING.md) · [Security](.github/SECURITY.md)
 
 Just need PDFs, without the reports? See [**@reportwright/pdf**](https://github.com/MrArun005/reportwright-pdf).
 

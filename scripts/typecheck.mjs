@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The type check CI runs (npm run typecheck): tsc over the files with // @ts-check (tsconfig.check.json).
+// The type check CI runs (npm run typecheck): tsc over the files with // @ts-check (scripts/tsconfig.check.json).
 // src/server, proxy.js and instrumentation.js must have no errors at all. The engine and the exporters have a
 // baseline (scripts/typecheck-baseline.json, errors per file) that may only go down: a file with more errors than
 // its baseline, or a new file with errors, fails. `--update` writes the baseline from the current errors.
@@ -10,7 +10,7 @@ import path from 'node:path';
 const ROOT = path.join(import.meta.dirname, '..');
 const BASE = path.join(ROOT, 'scripts', 'typecheck-baseline.json');
 let out = '';
-try { execFileSync(process.execPath, [path.join(ROOT, 'node_modules/typescript/bin/tsc'), '-p', 'tsconfig.check.json'], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); }
+try { execFileSync(process.execPath, [path.join(ROOT, 'node_modules/typescript/bin/tsc'), '-p', 'scripts/tsconfig.check.json'], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); }
 catch (e) { out = String(e.stdout || '') + String(e.stderr || ''); if (!/error TS/.test(out)) { console.error(out); process.exit(2); } }
 const lines = out.split('\n').filter(l => /error TS\d+/.test(l));
 const count = {};

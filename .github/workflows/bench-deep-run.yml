@@ -1,5 +1,5 @@
 # The deep PDF benchmark, shared by bench-deep.yml (every group), bench-engines.yml (report engines) and
-# bench-pdf.yml (the PDF library). Called only (workflow_call); see bench/deep/README.md.
+# bench-pdf.yml (the PDF library). Called only (workflow_call); see tests/bench/deep/README.md.
 # fixtures (once) -> one job a language or a job group -> report (merge, summary, artifacts).
 name: bench-deep-run
 on:
@@ -74,18 +74,18 @@ jobs:
               groups = [g for g in groups if g.split(':')[0] in os.environ['ONLY_GROUPS'].split()]
           print('groups=' + json.dumps(groups if layout == 'same-machine' else []))
           known = ['ours', 'js', 'python', 'java', 'dotnet', 'go', 'rust', 'cli']
-          if os.environ['GITHUB_EVENT_NAME'] == 'push' and os.path.exists('bench/deep/.push-langs'):  # narrows a push run while fixing
-              os.environ['LANGS'] = open('bench/deep/.push-langs').read()
+          if os.environ['GITHUB_EVENT_NAME'] == 'push' and os.path.exists('tests/bench/deep/.push-langs'):  # narrows a push run while fixing
+              os.environ['LANGS'] = open('tests/bench/deep/.push-langs').read()
           want = known if os.environ['LANGS'].strip() in ('', 'all') else [l.strip() for l in os.environ['LANGS'].split(',')]
           bad = [l for l in want if l not in known]
           assert not bad, f'unknown langs: {bad}'
           if os.environ['TIER'] == 'million':  # only these have contestants flagged "million" in contestants.json
-              c = json.load(open('bench/deep/contestants.json'))['langs']
+              c = json.load(open('tests/bench/deep/contestants.json'))['langs']
               want = [l for l in want if any(v.get('million') for v in c[l]['libs'].values())]
           print('langs=' + json.dumps(want if layout == 'per-lang' else []))
           print('all_langs=' + ','.join(want))
           refs = {'engine_ref': os.environ.get('ENGINE_REF', ''), 'pdf_ref': os.environ.get('PDF_REF', '')}
-          ref_lines = ctl_lines[1:] if ctl_lines and ctl != 'bench/deep/.push-tier' else (open('bench/deep/.push-refs').read().splitlines() if push and os.path.exists('bench/deep/.push-refs') else [])
+          ref_lines = ctl_lines[1:] if ctl_lines and ctl != 'tests/bench/deep/.push-tier' else (open('tests/bench/deep/.push-refs').read().splitlines() if push and os.path.exists('tests/bench/deep/.push-refs') else [])
           if ref_lines:  # branch code on a push (dispatch only works on main)
               for line in ref_lines:
                   k, _, v = line.strip().partition('=')
@@ -98,7 +98,7 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: bench/deep/fixtures/make.py
+          cache-dependency-path: tests/bench/deep/fixtures/make.py
       - name: Tools for the fixtures (Pillow, qpdf, openssl)
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq qpdf >/dev/null
@@ -110,7 +110,7 @@ jobs:
             full) ROWS=100,1000,10000,100000 PLAIN=10,100,1000 FUZZ=200 ;;
             million) ROWS=1000000 PLAIN=10 FUZZ=10 ;;
           esac
-          python3 bench/deep/fixtures/make.py "$FX" --rows "$ROWS" --plain "$PLAIN" --fuzz "$FUZZ"
+          python3 tests/bench/deep/fixtures/make.py "$FX" --rows "$ROWS" --plain "$PLAIN" --fuzz "$FUZZ"
           du -sh "$FX"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -147,11 +147,11 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: |
-            bench/deep/tools/package-lock.json
-            bench/deep/js/package-lock.json
-            bench/deep/ours/package-lock.json
+            tests/bench/deep/tools/package-lock.json
+            tests/bench/deep/js/package-lock.json
+            tests/bench/deep/ours/package-lock.json
       - name: pdf.js for the validity check
-        run: npm ci --prefix bench/deep/tools --no-audit --no-fund
+        run: npm ci --prefix tests/bench/deep/tools --no-audit --no-fund
       - name: veraPDF (the CLI image) as a command
         if: contains(fromJSON('["ours","js","python"]'), matrix.lang)
         run: |
@@ -163,7 +163,7 @@ jobs:
       - name: ours
         if: matrix.lang == 'ours'
         continue-on-error: true # a broken build still reaches the driver, which records the contestant as not started
-        run: npm ci --prefix bench/deep/ours --no-audit --no-fund
+        run: npm ci --prefix tests/bench/deep/ours --no-audit --no-fund
       - name: ours from branch code (engine_ref / pdf_ref)
         if: matrix.lang == 'ours' && (needs.fixtures.outputs.engine_ref != '' || needs.fixtures.outputs.pdf_ref != '')
         env:
@@ -199,34 +199,34 @@ jobs:
             cd "$GITHUB_WORKSPACE"
           fi
           ls -la "$SIDE/tgz"
-          npm install --prefix bench/deep/ours --no-audit --no-fund "$SIDE"/tgz/*.tgz
-          npm ls --prefix bench/deep/ours @reportwright/engine @reportwright/pdf || true
+          npm install --prefix tests/bench/deep/ours --no-audit --no-fund "$SIDE"/tgz/*.tgz
+          npm ls --prefix tests/bench/deep/ours @reportwright/engine @reportwright/pdf || true
           (IFS=,; echo "BENCH_SOURCE=${SRC[*]}") >> "$GITHUB_ENV"
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         if: matrix.lang == 'js'
         with:
           path: /home/runner/.cache/puppeteer
-          key: puppeteer-${{ hashFiles('bench/deep/js/package-lock.json') }}
+          key: puppeteer-${{ hashFiles('tests/bench/deep/js/package-lock.json') }}
       - name: js
         if: matrix.lang == 'js'
         continue-on-error: true
-        run: npm ci --prefix bench/deep/js --no-audit --no-fund
+        run: npm ci --prefix tests/bench/deep/js --no-audit --no-fund
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         if: matrix.lang == 'python' || matrix.lang == 'cli'
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: bench/deep/${{ matrix.lang }}/requirements.txt
+          cache-dependency-path: tests/bench/deep/${{ matrix.lang }}/requirements.txt
       - name: python
         if: matrix.lang == 'python'
         continue-on-error: true
         run: |
           sudo apt-get install -y -qq libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 >/dev/null
-          pip install -q -r bench/deep/python/requirements.txt
+          pip install -q -r tests/bench/deep/python/requirements.txt
       - name: cli
         if: matrix.lang == 'cli'
         continue-on-error: true
-        run: pip install -q -r bench/deep/cli/requirements.txt
+        run: pip install -q -r tests/bench/deep/cli/requirements.txt
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         if: matrix.lang == 'java'
         with:
@@ -234,15 +234,15 @@ jobs:
           java-version: "21"
           cache: maven
           cache-dependency-path: |
-            bench/deep/java/pom.xml
-            bench/deep/java/jasper/pom.xml
+            tests/bench/deep/java/pom.xml
+            tests/bench/deep/java/jasper/pom.xml
       - name: java
         if: matrix.lang == 'java'
         continue-on-error: true
         run: |
-          mvn -q -B -f bench/deep/java/pom.xml package
-          mvn -q -B -f bench/deep/java/jasper/pom.xml package
-          sh bench/deep/java/birt/build.sh
+          mvn -q -B -f tests/bench/deep/java/pom.xml package
+          mvn -q -B -f tests/bench/deep/java/jasper/pom.xml package
+          sh tests/bench/deep/java/birt/build.sh
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         if: matrix.lang == 'dotnet'
         with:
@@ -251,23 +251,23 @@ jobs:
         if: matrix.lang == 'dotnet'
         with:
           path: ~/.nuget/packages
-          key: nuget-${{ hashFiles('bench/deep/dotnet/Bench.csproj', 'bench/deep/dotnet/fastreport/FastReportBench.csproj') }}
+          key: nuget-${{ hashFiles('tests/bench/deep/dotnet/Bench.csproj', 'tests/bench/deep/dotnet/fastreport/FastReportBench.csproj') }}
       - name: dotnet
         if: matrix.lang == 'dotnet'
         continue-on-error: true
         run: |
           sudo apt-get install -y -qq libgdiplus >/dev/null # FastReport's System.Drawing on Linux
-          dotnet publish bench/deep/dotnet/Bench.csproj -c Release -o bench/deep/dotnet/out --nologo -v q
-          dotnet publish bench/deep/dotnet/fastreport/FastReportBench.csproj -c Release -o bench/deep/dotnet/fastreport/out --nologo -v q
+          dotnet publish tests/bench/deep/dotnet/Bench.csproj -c Release -o tests/bench/deep/dotnet/out --nologo -v q
+          dotnet publish tests/bench/deep/dotnet/fastreport/FastReportBench.csproj -c Release -o tests/bench/deep/dotnet/fastreport/out --nologo -v q
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         if: matrix.lang == 'go'
         with:
           go-version: "1.24"
-          cache-dependency-path: bench/deep/go/go.mod
+          cache-dependency-path: tests/bench/deep/go/go.mod
       - name: go
         if: matrix.lang == 'go'
         continue-on-error: true
-        working-directory: bench/deep/go
+        working-directory: tests/bench/deep/go
         run: go mod tidy && go build -o bench .
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         if: matrix.lang == 'rust'
@@ -275,13 +275,13 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            bench/deep/rust/target
-          key: cargo-${{ hashFiles('bench/deep/rust/Cargo.toml', 'bench/deep/rust/src/**') }}
+            tests/bench/deep/rust/target
+          key: cargo-${{ hashFiles('tests/bench/deep/rust/Cargo.toml', 'tests/bench/deep/rust/src/**') }}
           restore-keys: cargo-
       - name: rust
         if: matrix.lang == 'rust'
         continue-on-error: true
-        working-directory: bench/deep/rust
+        working-directory: tests/bench/deep/rust
         run: cargo build --release --quiet
 
       - name: Runner
@@ -289,7 +289,7 @@ jobs:
           mkdir -p results
           { echo "lang $LANG_ tier $TIER runs $RUNS"; date -u; lscpu | head -20; free -m; df -h /tmp; } | tee "results/$LANG_-runner.txt"
       - name: Benchmark
-        run: python3 bench/deep/drive.py --lang "$LANG_" --tier "$TIER" --runs "$RUNS" --fixtures "$FX" --out "results/$LANG_.jsonl"
+        run: python3 tests/bench/deep/drive.py --lang "$LANG_" --tier "$TIER" --runs "$RUNS" --fixtures "$FX" --out "results/$LANG_.jsonl"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
@@ -315,47 +315,47 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: |
-            bench/deep/tools/package-lock.json
-            bench/deep/js/package-lock.json
-            bench/deep/ours/package-lock.json
+            tests/bench/deep/tools/package-lock.json
+            tests/bench/deep/js/package-lock.json
+            tests/bench/deep/ours/package-lock.json
             package-lock.json
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: /home/runner/.cache/puppeteer
-          key: puppeteer-${{ hashFiles('bench/deep/js/package-lock.json') }}
+          key: puppeteer-${{ hashFiles('tests/bench/deep/js/package-lock.json') }}
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
           java-version: "21"
           cache: maven
           cache-dependency-path: |
-            bench/deep/java/pom.xml
-            bench/deep/java/jasper/pom.xml
+            tests/bench/deep/java/pom.xml
+            tests/bench/deep/java/jasper/pom.xml
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           dotnet-version: 8.0.x
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.nuget/packages
-          key: nuget-${{ hashFiles('bench/deep/dotnet/Bench.csproj', 'bench/deep/dotnet/fastreport/FastReportBench.csproj') }}
+          key: nuget-${{ hashFiles('tests/bench/deep/dotnet/Bench.csproj', 'tests/bench/deep/dotnet/fastreport/FastReportBench.csproj') }}
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version: "1.24"
-          cache-dependency-path: bench/deep/go/go.mod
+          cache-dependency-path: tests/bench/deep/go/go.mod
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            bench/deep/rust/target
-          key: cargo-${{ hashFiles('bench/deep/rust/Cargo.toml', 'bench/deep/rust/src/**') }}
+            tests/bench/deep/rust/target
+          key: cargo-${{ hashFiles('tests/bench/deep/rust/Cargo.toml', 'tests/bench/deep/rust/src/**') }}
           restore-keys: cargo-
       - name: node contestants (npm)
         run: |
-          npm ci --prefix bench/deep/tools --no-audit --no-fund
-          npm ci --prefix bench/deep/ours --no-audit --no-fund
-          npm ci --prefix bench/deep/js --no-audit --no-fund
-      - name: ours from branch code (engine_ref / pdf_ref) into bench/deep/ours-branch
+          npm ci --prefix tests/bench/deep/tools --no-audit --no-fund
+          npm ci --prefix tests/bench/deep/ours --no-audit --no-fund
+          npm ci --prefix tests/bench/deep/js --no-audit --no-fund
+      - name: ours from branch code (engine_ref / pdf_ref) into tests/bench/deep/ours-branch
         id: side
         if: needs.fixtures.outputs.engine_ref != '' || needs.fixtures.outputs.pdf_ref != ''
         env:
@@ -390,33 +390,33 @@ jobs:
             echo "engine_src=$ENGINE_REF@$(git -C "$SIDE/engine" rev-parse --short=9 HEAD)" >> "$GITHUB_OUTPUT"
             cd "$GITHUB_WORKSPACE"
           fi
-          cp -r bench/deep/ours bench/deep/ours-branch
-          npm install --prefix bench/deep/ours-branch --no-audit --no-fund "$SIDE"/tgz/*.tgz
-          npm ls --prefix bench/deep/ours-branch @reportwright/engine @reportwright/pdf || true
+          cp -r tests/bench/deep/ours tests/bench/deep/ours-branch
+          npm install --prefix tests/bench/deep/ours-branch --no-audit --no-fund "$SIDE"/tgz/*.tgz
+          npm ls --prefix tests/bench/deep/ours-branch @reportwright/engine @reportwright/pdf || true
       - name: java
         run: |
-          mvn -q -B -f bench/deep/java/pom.xml package
-          mvn -q -B -f bench/deep/java/jasper/pom.xml package
-          sh bench/deep/java/birt/build.sh
+          mvn -q -B -f tests/bench/deep/java/pom.xml package
+          mvn -q -B -f tests/bench/deep/java/jasper/pom.xml package
+          sh tests/bench/deep/java/birt/build.sh
       - name: dotnet
         run: |
-          dotnet publish bench/deep/dotnet/Bench.csproj -c Release -o bench/deep/dotnet/out --nologo -v q
-          dotnet publish bench/deep/dotnet/fastreport/FastReportBench.csproj -c Release -o bench/deep/dotnet/fastreport/out --nologo -v q
+          dotnet publish tests/bench/deep/dotnet/Bench.csproj -c Release -o tests/bench/deep/dotnet/out --nologo -v q
+          dotnet publish tests/bench/deep/dotnet/fastreport/FastReportBench.csproj -c Release -o tests/bench/deep/dotnet/fastreport/out --nologo -v q
       - name: go
-        working-directory: bench/deep/go
+        working-directory: tests/bench/deep/go
         run: go mod tidy && go build -o bench .
       - name: rust
-        working-directory: bench/deep/rust
+        working-directory: tests/bench/deep/rust
         run: cargo build --release --quiet
       - name: Pack the builds
         run: |
           tar -I 'zstd -T0 -3' -cf /tmp/build.tar.zst -C / home/runner/.cache/puppeteer \
-            -C "$GITHUB_WORKSPACE" bench/deep/tools/node_modules bench/deep/ours/node_modules bench/deep/js/node_modules \
-            $(ls -d bench/deep/ours-branch 2>/dev/null) bench/deep/java/target bench/deep/java/jasper/target \
-            bench/deep/java/birt/target bench/deep/java/birt/runtime bench/deep/dotnet/fastreport/out \
-            bench/deep/dotnet/out bench/deep/go/bench bench/deep/rust/target/release/bench
+            -C "$GITHUB_WORKSPACE" tests/bench/deep/tools/node_modules tests/bench/deep/ours/node_modules tests/bench/deep/js/node_modules \
+            $(ls -d tests/bench/deep/ours-branch 2>/dev/null) tests/bench/deep/java/target tests/bench/deep/java/jasper/target \
+            tests/bench/deep/java/birt/target tests/bench/deep/java/birt/runtime tests/bench/deep/dotnet/fastreport/out \
+            tests/bench/deep/dotnet/out tests/bench/deep/go/bench tests/bench/deep/rust/target/release/bench
           ls -la /tmp/build.tar.zst
-          if [ -d bench/deep/ours-branch ]; then tar -cf /tmp/ours-branch.tar --exclude=.bin bench/deep/ours-branch; fi # pure JS, for the Windows job
+          if [ -d tests/bench/deep/ours-branch ]; then tar -cf /tmp/ours-branch.tar --exclude=.bin tests/bench/deep/ours-branch; fi # pure JS, for the Windows job
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: steps.side.outcome == 'success'
         with:
@@ -460,7 +460,7 @@ jobs:
         run: |
           tar -I zstd -xf /tmp/build/build.tar.zst -C "$GITHUB_WORKSPACE" --exclude='home/*'
           mkdir -p /home/runner/.cache && tar -I zstd -xf /tmp/build/build.tar.zst -C / home/runner/.cache/puppeteer
-          ls bench/deep
+          ls tests/bench/deep
       - name: Validators (qpdf, MuPDF, Poppler), GNU time, WeasyPrint's libraries
         run: |
           sudo apt-get update -qq
@@ -473,9 +473,9 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: |
-            bench/deep/python/requirements.txt
-            bench/deep/cli/requirements.txt
-      - run: pip install -q -r bench/deep/python/requirements.txt -r bench/deep/cli/requirements.txt
+            tests/bench/deep/python/requirements.txt
+            tests/bench/deep/cli/requirements.txt
+      - run: pip install -q -r tests/bench/deep/python/requirements.txt -r tests/bench/deep/cli/requirements.txt
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
@@ -515,7 +515,7 @@ jobs:
       - name: Benchmark
         env:
           BENCH_SOURCE: ${{ needs.build.outputs.engine_src && format('engine {0}', needs.build.outputs.engine_src) }}${{ needs.build.outputs.pdf_src && format(',pdf {0}', needs.build.outputs.pdf_src) }}
-        run: python3 bench/deep/drive.py --group "$G" ${ONLY:+--only "$ONLY"} --langs "${{ needs.fixtures.outputs.all_langs }}" --tier "$TIER" --runs "$RUNS" --fixtures "$FX" --out "results/$SLUG.jsonl" ${PRUNE:+--prune "$PRUNE"}
+        run: python3 tests/bench/deep/drive.py --group "$G" ${ONLY:+--only "$ONLY"} --langs "${{ needs.fixtures.outputs.all_langs }}" --tier "$TIER" --runs "$RUNS" --fixtures "$FX" --out "results/$SLUG.jsonl" ${PRUNE:+--prune "$PRUNE"}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
@@ -578,8 +578,8 @@ jobs:
           python-version: "3.12"
       - name: node contestants (npm) and pdf.js
         run: |
-          npm ci --prefix bench/deep/tools --no-audit --no-fund
-          npm ci --prefix bench/deep/ours --no-audit --no-fund
+          npm ci --prefix tests/bench/deep/tools --no-audit --no-fund
+          npm ci --prefix tests/bench/deep/ours --no-audit --no-fund
       - name: The fixture fonts installed for GDI (SSRS takes fonts by family name from the system)
         shell: pwsh
         run: |
@@ -594,13 +594,13 @@ jobs:
           (New-Object System.Drawing.Text.InstalledFontCollection).Families | Where-Object Name -like 'Inter*' | ForEach-Object Name
       - name: SSRS (ReportViewer LocalReport, .NET Framework 4.8)
         continue-on-error: true # a broken build still reaches the driver, which records the contestant as not started
-        run: dotnet build bench/deep/dotnet/ssrs/Ssrs.csproj -c Release -o bench/deep/dotnet/ssrs/out --nologo -v q
+        run: dotnet build tests/bench/deep/dotnet/ssrs/Ssrs.csproj -c Release -o tests/bench/deep/dotnet/ssrs/out --nologo -v q
       - name: Runner
         run: |
           mkdir -p results-win
           { echo "windows tier $TIER runs $RUNS"; date -u; systeminfo | grep -E 'OS Name|OS Version|Processor|Total Physical Memory'; nproc; } | tee results-win/windows-runner.txt
       - name: Benchmark (ours and SSRS, the report job)
-        run: PATH="$MSYS_BIN:$PATH" PYTHONUTF8=1 "$pythonLocation/python" bench/deep/drive.py --group create-engines --only report --langs ours,ssrs --tier "$TIER" --runs "$RUNS" --fixtures "${{ runner.temp }}/fx" --work "${{ runner.temp }}/work" --out results-win/windows.jsonl
+        run: PATH="$MSYS_BIN:$PATH" PYTHONUTF8=1 "$pythonLocation/python" tests/bench/deep/drive.py --group create-engines --only report --langs ours,ssrs --tier "$TIER" --runs "$RUNS" --fixtures "${{ runner.temp }}/fx" --work "${{ runner.temp }}/work" --out results-win/windows.jsonl
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
@@ -628,7 +628,7 @@ jobs:
       - name: Merge
         run: |
           W=(); [ -s winres/windows.jsonl ] && W=(--source winres "windows-latest, ours vs SSRS on one Windows runner (not comparable with the Linux tables)")
-          python3 bench/deep/merge.py results out --title "${{ inputs.title }}" "${W[@]}"
+          python3 tests/bench/deep/merge.py results out --title "${{ inputs.title }}" "${W[@]}"
           cp winres/* out/ 2>/dev/null || true
           cp out/results.md "out/${{ inputs.results_md }}"
           cp results/*.jsonl results/*-runner.txt out/ 2>/dev/null || true

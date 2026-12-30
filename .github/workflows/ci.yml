@@ -85,7 +85,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run build:packages # public/embed/esm and packages/fonts/public/fonts, which the specs serve
       - run: npx playwright install --with-deps ${{ matrix.browser }}
-      - run: npx playwright test --project=${{ matrix.browser }}
+      - run: npx playwright test -c tests/config/playwright.config.mjs --project=${{ matrix.browser }}
       - name: Screenshots and traces of failed specs
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
