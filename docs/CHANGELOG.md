@@ -21,6 +21,26 @@ Other products use the name ReportWright, so the project has a new one. Nothing 
 ### Fixed
 - `npm create`: `npm run build` failed in the React, Vue, Svelte and Angular starters (`Invalid value "iife" for option
   "worker.format"`). They now set `worker: { format: 'es' }`.
+- **Wrong results without a word.** Found by people using it for the first time:
+  - Dates compared with dates written as text (`Fields.d > "2024-01-15"`, filters) compare as dates; a date plus or minus
+    a number is days; numbers written as text follow the cell's format, and `Max` and `Min` read them as numbers.
+  - Word: a line that wraps is one line again, and text with characters XML cannot hold no longer damages the file.
+  - Excel: a ratio of totals is no longer turned into an average; CSV keeps the time of day the page shows.
+- **`createPool`** takes `sources`, `now` and `baseUrl`; the bytes carry the render's `warnings`; an unknown option rejects
+  (it was ignored, so `{ data }` gave an empty report).
+- A function with too few arguments is an error that shows them (`Left needs 2 arguments: Left(text, count)`), not a blank.
+- What was left out is said: an image that did not load, a pie's negative values, text in a chart, extra table cells, a
+  negative column width.
+
+### Added
+- **Sizes with units:** `"2cm"`, `"10mm"`, `"1in"`, `"96px"` and `"12pt"` work wherever a number of points does. Text that
+  is no size is an error that names it.
+- **Excel looks like the report:** text and background colours, alignment, italics and wrapping; the currency goes where the
+  locale has it (`1.234,50 €`).
+- `render(def, { sources })` may name some of the sources: the others keep their inline data.
+- `keepTogether` on a table; the rows of a footer (subtotal, tax, total) stay on one page.
+- `vbCrLf`, `vbLf`, `vbCr`, `vbNewLine`, `vbTab`; a locale written `en_US`.
+- `docs/FUNCTIONS.md` lists every function's arguments.
 
 ## 1.0.2 — 2026-12-30
 

@@ -336,6 +336,18 @@ function memoFor(all, kind, fmt, locale) {
   else if (memo.size >= 5000) memo.clear();
   return memo;
 }
+const LOCALES = new Map();
+/** The locale as Intl takes it ("en_US" → "en-US"), or undefined when it is none. @param {string} l @returns {string|undefined} */
+export function goodLocale(l) {
+  if (LOCALES.has(l)) return LOCALES.get(l);
+  let good;
+  for (const x of [l, l.replace(/_/g, '-').replace(/[.@].*$/, '')]) try { new Intl.Locale(x); good = x; break; } catch { /* the next */ }
+  if (LOCALES.size > 500) LOCALES.clear();
+  LOCALES.set(l, good);
+  return good;
+}
+/** @param {string} l */
+export const validLocale = (l) => goodLocale(l) !== undefined;
 /** @type {Map<string, (v: number) => string>} a number format, compiled once per format, locale and currency */
 const numberFns = new Map();
 function numberFn(fmt, locale, currency, grouping) {

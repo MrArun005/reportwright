@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { REPORT_SCHEMA } from '../src/engine/schema/report.schema.js';
 import { FUNCTION_NAMES } from '../src/engine/expr/evaluate.js';
+import { SIGNATURES } from '../src/engine/expr/signatures.js';
+import { NOTES } from './function-notes.mjs';
 
 const root = path.join(import.meta.dirname, '..');
 const name = (r) => r.replace('#/$defs/', '');
@@ -46,7 +48,8 @@ export function functionsMd() {
     `GENERATED from the engine's function list (\`FUNCTION_NAMES\` in \`src/engine/expr/evaluate.js\`) by \`node scripts/gen-docs.mjs\`: ${names.length} functions.`,
     'Expressions are SSRS/VB style: `=Sum(Fields.amount)`, `=IIF(Fields.qty > 10, "bulk", "single")`, `=Format(Fields.d, "dd MMM yyyy")`.',
     'Aggregates take an optional scope: `=Sum(Fields.amount, "Orders")` (a data set, group or table name).', '',
-    ...names.sort((a, b) => a.localeCompare(b)).map(n => `- \`${n}()\``), ''].join('\n');
+    'An argument in [brackets] is optional.', '', '| Function | Gives |', '|---|---|',
+    ...names.sort((a, b) => a.localeCompare(b)).map((n) => { const s = SIGNATURES.get(n.toLowerCase()); if (!s) throw new Error(`${n} is not in src/engine/expr/signatures.js`); return `| \`${n}(${s.args.replace(/(\w+)\?/g, '[$1]')})\` | ${NOTES[s.name] || ''} |`; }), ''].join('\n');
 }
 const FILES = { 'docs/SCHEMA.md': schemaMd, 'docs/FUNCTIONS.md': functionsMd };
 if (import.meta.url === `file://${process.argv[1]}`) {

@@ -4,14 +4,19 @@ export interface PoolRenderOptions {
   /** default pdf */
   format?: 'pdf' | 'xlsx' | 'docx' | 'pptx' | 'csv' | 'html';
   parameters?: Record<string, unknown>;
+  /** the data by source name, as render() takes it: { orders: rows } */
+  sources?: Record<string, unknown>;
+  /** the report's Now() */
+  now?: Date;
+  baseUrl?: string;
   timeZone?: string;
   timeoutMs?: number;
   /** passed to the exporter: exportPdf's title, pdfa, … */
   options?: Record<string, unknown>;
 }
 export interface Pool {
-  /** the file's bytes */
-  render(definition: Report | object, opts?: PoolRenderOptions): Promise<Uint8Array>;
+  /** the file's bytes; `warnings` on them are the render's (an unknown option rejects) */
+  render(definition: Report | object, opts?: PoolRenderOptions): Promise<Uint8Array & { readonly warnings: string[] }>;
   /** stops the workers; renders still waiting are rejected */
   close(): Promise<void>;
   readonly size: number;

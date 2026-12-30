@@ -1,4 +1,5 @@
 // @ts-check
+import { tooFew } from './signatures.js';
 import { parse, ExprError, capText } from './parser.js';
 import { formatValue, formatDate, english, toDate as readDate, roundHalfAway, roundHalfEven, toWall, fromWall as zoneFromWall, parseNumber } from './format.js';
 import { javaString, jsString, javaFormatString } from './javafmt.js';
@@ -761,7 +762,7 @@ export const FUNCTIONS = {
   format: (ctx, v, f) => toText(v, f, ctx),
   upper: (ctx, s) => vbUpper(S(s)), ucase: (ctx, s) => vbUpper(S(s)),
   lower: (ctx, s) => S(s).toLowerCase(), lcase: (ctx, s) => S(s).toLowerCase(),
-  left: (ctx, s, n) => S(s).slice(0, Number(n)),
+  left: (ctx, s, n) => { if (Number(n) < 0) throw new ExprError('Left: the count must be 0 or more'); return S(s).slice(0, Number(n)); },
   right: (ctx, s, n) => (Number(n) <= 0 ? '' : S(s).slice(-Number(n))),
   // VB Mid: the start is 1 or more (0 raises an error, as VB does: it printed the last character)
   mid: (ctx, s, start, len) => { const st = Number(start); if (!(st >= 1)) throw new ExprError('Mid: the start must be 1 or more'); if (len != null && Number(len) < 0) throw new ExprError('Mid: the length must be 0 or more'); return S(s).substr(st - 1, len == null ? undefined : Number(len)); },
@@ -1156,9 +1157,9 @@ function jasperRun(rows, ast, calc, start, incrEnd, ctx) {
 }
 
 /** Names that may be written without brackets. */
-const CONSTANTS = { pi: Math.PI, e: Math.E };
+const CONSTANTS = { pi: Math.PI, e: Math.E, vbcrlf: '\n', vblf: '\n', vbcr: '\n', vbnewline: '\n', vbtab: '\t' };
 
-/** Names shown in the designer's expression helper. */
+/** Names shown in the designer's expression helper (their arguments: signatures.js). */
 export const FUNCTION_NAMES = [
   'Sum', 'Avg', 'Count', 'CountDistinct', 'CountRows', 'Min', 'Max', 'First', 'Last', 'RunningValue', 'RowNumber',
   'Median', 'Mode', 'Rank', 'StDev', 'StDevP', 'Var', 'VarP', 'DistinctSum', 'AggregateIf',
@@ -1391,7 +1392,11 @@ function call(n, ctx) {
     return null;
   }
   const f = Object.hasOwn(FUNCTIONS, name) ? FUNCTIONS[name] : undefined;
-  if (f) return f(ctx, ...args.map(a => evaluate(a, ctx)));
+  if (f) {
+    const few = args.length < 3 && tooFew(name, args.length);
+    if (few) throw new ExprError(few, n.p);
+    return f(ctx, ...args.map(a => evaluate(a, ctx)));
+  }
   return callCustom(n, name, ctx);
 }
 

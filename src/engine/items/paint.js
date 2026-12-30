@@ -179,7 +179,7 @@ export function paintBoxAt(x, y, w, h, st, tl, numeric, m, ellipsis, items, cell
           const gap = (tl.inner - ws.reduce((s, v) => s + v, 0)) / (words.length - 1);
           let wx = x + pad[3];
           for (let k = 0; k < words.length; k++) { out.push({ x: wx, y: ly, text: words[k], w: ws[k] }); wx += ws[k] + gap; }
-          if (j != null && i) out[out.length - words.length].j = j;
+          if (j != null && i) /** @type {any} */ (out[out.length - words.length]).j = j;
           continue;
         }
       }

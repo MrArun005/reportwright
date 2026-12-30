@@ -17,7 +17,7 @@ import { layerFilter } from './layout.js';
 import { resolvePage } from './units.js';
 import { baseContext, resolveParameters, ReportError } from './index.js';
 import { validTimeZone, isoDate, numberFromText } from './expr/format.js';
-import { BASE_STYLE, resolveStyle } from './style.js';
+import { BASE_STYLE, resolveStyle, cellLook } from './style.js';
 import { evalValue, evaluate, streamable, streamableAst, FOLDS, aggregator, compile, groupKeyText, isDynamic, functionTable } from './expr/evaluate.js';
 import { coerce, badValues, detectFields, jsonPath, jsonPathRows, rowFilter, SET_OPS, sortKeys, compareKeys, parseCsv, sourceResponse, csvChar } from './data/index.js';
 import { jsonRows, csvRows } from './data/stream.js';
@@ -196,6 +196,8 @@ export async function planStream(def0, opts) {
       v = numberFromText(v, st.format, cell.value);
       const plain = textOf(v, st, ctx, lc);
       cells.push({ col: Math.round((colX[ci] - item.x) * 100), value: v instanceof Date || typeof v === 'boolean' ? v : typeof v === 'number' ? roundFor(v, st.format) : plain, format: st.format || null, bold: st.fontWeight === 'bold' || Number(st.fontWeight) >= 600, span, colIndex: colIdx[ci] });
+      const look = cellLook(st, base);
+      if (look) /** @type {any} */ (cells[cells.length - 1]).look = look;
     }
     return { kind, level, cells };
   };

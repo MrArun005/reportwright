@@ -7,7 +7,7 @@ Base URL in the API examples: `http://localhost:3000`. Keys are sent in the `x-a
 ## Start here (5 minutes)
 
 1. **Install and see a report (1 min).** Run `npm create reportleaf@latest my-app -- --template node --yes`, then `npm i && npm start`. You get a PDF from the sample report. See [create-reportleaf](create-reportleaf.md).
-2. **Render a report from the command line (1 min).** Run `npx pw render <report.pw.json> -d <source>=data.json -f pdf -o out.pdf`. See [render-a-report](render-a-report.md) and [export-formats](export-formats.md).
+2. **Render a report from the command line (1 min).** Run `npx -p @reportleaf/cli pw render <report.pw.json> -d <source>=data.json -f pdf -o out.pdf`. See [render-a-report](render-a-report.md) and [export-formats](export-formats.md).
 3. **Add a parameter (1 min).** Pass `-p accountId=LN-2025-001982` to `pw render`, or set `parameters` in an API call. See [parameters](parameters.md).
 4. **Call the API (1 min).** Set `PW_API_KEYS` on the server, then call `POST /api/v1/render` with `x-api-key`. See [api-keys-and-limits](api-keys-and-limits.md).
 5. **Make it safe for people (1 min).** Set a sign-in before production (`PW_AUTH=users` with `PW_SESSION_SECRET`, or single sign-on). See [sign-in-sso-and-2fa](sign-in-sso-and-2fa.md) and [self-hosting](self-hosting.md).

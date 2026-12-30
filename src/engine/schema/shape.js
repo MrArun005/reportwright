@@ -13,7 +13,7 @@ const obj = (/** @type {any} */ v) => !!v && typeof v === 'object' && !Array.isA
  * @returns {string[]} what is wrong, empty when the shape is right
  */
 export function shapeErrors(def) {
-  if (!obj(def)) return ['The report definition is not an object'];
+  if (!obj(def)) return [typeof def === 'string' ? 'The report definition is text, not an object: read it with JSON.parse() first' : 'The report definition is not an object'];
   const s = def.sections, out = [], bands = [];
   if (s == null) return out;
   if (!obj(s)) return ['"sections" must be an object'];
@@ -43,7 +43,10 @@ export function itemListErrors(items, at) {
     if (!Array.isArray(list)) out.push(`${where}: "items" must be a list`);
     else if (depth > MAX_NESTING) out.push(`${where}: items are nested more than ${MAX_NESTING} deep`);
     // a child list is named by the nearest named item
-    else list.forEach((it, i) => (obj(it) ? todo.push([it.items, typeof it.name === 'string' && it.name ? it.name.slice(0, 60) : where, depth + 1]) : out.push(`${where}: item ${i + 1} is not an object`)));
+    else list.forEach((it, i) => {
+      if (obj(it) && it.type === 'table') for (const k of ['columns', 'header', 'detail', 'footer', 'groups']) if (it[k] != null && !Array.isArray(it[k])) out.push(`${it.name || 'table'}: "${k}" must be a list, e.g. "${k}": [${k === 'columns' ? '{ "width": 100 }' : k === 'groups' ? '{ "expr": "=Fields.region" }' : '{ "height": 18, "cells": […] }'}]`);
+      return obj(it) ? todo.push([it.items, typeof it.name === 'string' && it.name ? it.name.slice(0, 60) : where, depth + 1]) : out.push(`${where}: item ${i + 1} is not an object`);
+    });
   }
   return out;
 }

@@ -9,9 +9,10 @@ import { resolvePage } from './units.js';
 import { FontStore, CORE_FONT_KEY, PRELOAD_KEYS, fontsFor, fontsForDef, familyOf, fontCss, embeddedFace, isStandard, SHAPER, OPTIONAL_KEYS } from './text/fonts.js';
 import { safeUrl } from './url.js';
 import { TextMeasurer, finishText } from './text/measure.js';
-import { loadSources, buildDataSets, coerce } from './data/index.js';
+import { loadSources, withInline, buildDataSets, coerce } from './data/index.js';
+import { inPoints } from './schema/lengths.js';
 import { evalValue, evaluate, functionTable, didYouMean } from './expr/evaluate.js';
-import { isoDate, validTimeZone } from './expr/format.js';
+import { isoDate, validTimeZone, goodLocale } from './expr/format.js';
 import { BASE_STYLE } from './style.js';
 import { resolveImageSrc } from './image.js';
 import { ITEMS, tocEntries } from './items/index.js';
@@ -101,7 +102,7 @@ function* textsOf(def, dataSets) {
 }
 
 /** The start of the warning for CJK text without the optional CJK fonts (the viewer opens its warnings for it). */
-import { NO_CJK_FONTS } from './notices.js';
+import { NO_CJK_FONTS, NO_EMOJI_FONT } from './notices.js';
 export { NO_CJK_FONTS };
 
 /**
@@ -116,14 +117,17 @@ export async function render(def0, opts = {}) {
   // masters, stylesheets and part libraries: other saved reports, each loaded once for this render and its subreports
   const reuseWarnings = [];
   const getReport = makeLoader(opts.loadReport, opts.reportCache || (opts.reportCache = new Map()));
+  if (typeof def0 === 'string' && def0.trim()) throw new ReportError(shapeErrors(def0)[0]);
   let def = def0, parts = null;
   const shape = shapeErrors(def0); // before anything walks it: a hostile file stops here, not in a stack overflow
   if (def0 && typeof def0 === 'object' && shape.length) throw new ReportError(shape[0], { errors: shape });
+  def0 = def = inPoints(def0); // "2cm" is a size too (after shapeErrors: a hostile file has stopped by now)
   if (def0 && typeof def0 === 'object' && !Array.isArray(def0)) {
     // one item budget for report parts across this render and its subreports (opts is passed on to them)
     ({ def, parts } = await resolveReuse(def0, getReport, (m) => { if (!reuseWarnings.includes(m)) reuseWarnings.push(m); }, opts.reportId ? [opts.reportId] : [], opts.reuseBudget || (opts.reuseBudget = { items: 0 })));
   }
   const v = validateCached(def);
+  if (def && typeof def.locale === 'string' && def.locale !== goodLocale(def.locale)) def = { ...def, locale: goodLocale(def.locale) }; // en_US is en-US; an unknown one is none (validate() warned)
   def = bareSorts(def); // a sort by "region" sorts by Fields.region (validate() warned)
   // an expression that does not parse stops only its own item or cell (#Error there, a warning here)
   const cellErrors = new Set(v.exprErrors);
@@ -176,7 +180,7 @@ export async function render(def0, opts = {}) {
   const target = opts.target || opts.state?.target || 'export';
   const layerOff = layerFilter(def.layers, target);
   const named = flattenNamed(def.styles?.named, warn);
-  const sources = opts.sources || await loadSources(def, { params, fetch: opts.fetch, baseUrl: opts.baseUrl, sql: opts.sql, reportId: opts.reportId, ...fetchOpts(opts, deadline) });
+  const sources = opts.sources ? withInline(def, opts.sources) : await loadSources(def, { params, fetch: opts.fetch, baseUrl: opts.baseUrl, sql: opts.sql, reportId: opts.reportId, ...fetchOpts(opts, deadline) });
   opts.onSources?.(sources); // the worker's first-pages render hands its data to the full render that follows
   const dataSets = buildDataSets(def, sources, { ...baseCtx, warn });
   baseCtx.dataSets = dataSets;
@@ -549,7 +553,8 @@ export async function render(def0, opts = {}) {
     // Chinese, Japanese, Korean and emoji fonts are optional (about 40 MB): say how to add them
     const cjk = [...m.noGlyph].some(c => /[\u1100-\u11ff\u2600-\u27bf\u2b00-\u2bff\u3000-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]|[\u{1f000}-\u{1faff}]/u.test(c));
     const list = [...m.noGlyph].slice(0, 20).join(' ');
-    warn(cjk ? `${NO_CJK_FONTS}. Until then these characters show as boxes: ${list}.`
+    const emoji = cjk && ![...m.noGlyph].some(c => /[\u1100-\u11ff\u3000-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]/u.test(c));
+    warn(cjk ? `${emoji ? NO_EMOJI_FONT : NO_CJK_FONTS}. Until then these characters show as boxes: ${list}.`
       : `No font has these characters, so they show as boxes: ${list}. Upload a font that has them and use it for this text.`);
   }
   if (opts.bodyOnly) return { units: result.body.units, tables: result.body.tables, height: result.body.height, regions, warnings, clipped: clipped() };
@@ -685,7 +690,7 @@ export async function parameterOptions(def, given = {}, opts = {}) {
   const sets = (def.dataSets || []).filter(d => need.has(d.name));
   const srcNames = new Set(sets.map(d => d.source));
   const sub = { ...def, dataSources: (def.dataSources || []).filter(s => srcNames.has(s.name)), dataSets: sets };
-  const sources = opts.sources || await loadSources(sub, { params, fetch: opts.fetch, baseUrl: opts.baseUrl, sql: opts.sql, reportId: opts.reportId, ...fetchOpts(opts) });
+  const sources = opts.sources ? withInline(sub, opts.sources) : await loadSources(sub, { params, fetch: opts.fetch, baseUrl: opts.baseUrl, sql: opts.sql, reportId: opts.reportId, ...fetchOpts(opts) });
   const ctx = { params, globals: { ExecutionTime: new Date() }, dataSets: {}, fields: null, functions: functionTable(def) };
   const built = buildDataSets(sub, sources, ctx);
   for (const p of dyn) {

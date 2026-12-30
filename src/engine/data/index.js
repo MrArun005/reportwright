@@ -294,6 +294,22 @@ export async function loadSources(def, opt) {
   return out;
 }
 
+/**
+ * Data passed to render() by source name, with the report's own inline data for the sources it does not name. A source
+ * that would be fetched is not: its data set then says which name is missing.
+ * @param {any} def @param {Record<string, any>} given
+ */
+export function withInline(def, given) {
+  const out = { ...given };
+  for (const s of def?.dataSources || []) {
+    if (Object.hasOwn(out, s.name) || s.data == null) continue;
+    if (s.type === 'json') out[s.name] = typeof s.data === 'string' ? JSON.parse(s.data) : s.data;
+    else if (s.type === 'csv') out[s.name] = parseCsv(s.data, s);
+    else if (s.type === 'xml') out[s.name] = xmlDocument(s.data, s);
+  }
+  return out;
+}
+
 /** Source types whose data is fetched (an xml or csv source with inline data is not). */
 export const FETCHED_TYPES = ['rest', 'csv', 'graphql', 'xml', 'soap', 'odata'];
 
@@ -529,7 +545,7 @@ export function buildDataSets(def, sources, baseCtx) {
       }
     } else {
       let raw = sources[ds.source];
-      if (raw === undefined) throw new Error(`Data set "${ds.name}": the source "${ds.source}" does not exist`);
+      if (raw === undefined) throw new Error(`Data set "${ds.name}": ${(def.dataSources || []).some(s => s.name === ds.source) ? `no data was given for its source "${ds.source}" (sources has ${Object.keys(sources).map(k => `"${k}"`).join(', ') || 'none'})` : `the source "${ds.source}" does not exist`}`);
       // data pushed for an XML or SOAP source (render API): XML text is read as XML; JSON rows are the rows (the XPath is not a JSONPath)
       const xmlSrc = (def.dataSources || []).find(s => s.name === ds.source && (s.type === 'xml' || s.type === 'soap'));
       if (xmlSrc && typeof raw === 'string') raw = xmlDocument(raw, xmlSrc);

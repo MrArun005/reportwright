@@ -136,3 +136,20 @@ export const padding = (st) => {
 const PADS = new WeakMap();
 
 export const DASH = { solid: null, dashed: [4, 3], dotted: [1, 2] };
+
+/** @type {Map<string, { color?: string, bg?: string, align?: string, italic?: boolean } | null>} */
+const LOOKS = new Map();
+/**
+ * What a spreadsheet cell keeps of a style: its colours, alignment and italics, or null when it has nothing of its own.
+ * The same object for the same style, so a million cells hold a few.
+ * @param {any} st @param {any} base the report's base style: its text colour is no cell's own
+ */
+export function cellLook(st, base) {
+  const color = st.color && st.color !== base?.color ? st.color : '', bg = st.backgroundColor || '', italic = st.fontStyle === 'italic';
+  const align = ['left', 'center', 'right', 'justify'].includes(st.textAlign) ? st.textAlign : '';
+  if (!color && !bg && !align && !italic) return null;
+  const k = `${color}|${bg}|${align}|${italic}`;
+  let o = LOOKS.get(k);
+  if (o === undefined) { if (LOOKS.size > 5000) LOOKS.clear(); LOOKS.set(k, o = { ...(color && { color }), ...(bg && { bg }), ...(align && { align }), ...(italic && { italic }) }); }
+  return o;
+}

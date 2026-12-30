@@ -20,9 +20,16 @@ export function paintRound(type, g) {
   return paintPie(type, g);
 }
 
+/** A pie's or funnel's values: one below 0 has no share, so it is left out and said. @param {any} g @returns {number[]} */
+function shares({ data, lc, who, item }) {
+  const raw = data.series[0]?.values || [], below = raw.filter((/** @type {any} */ v) => v != null && v < 0).length;
+  if (below) lc.warn(`${who}: ${below} of ${raw.length} values are below 0, which a ${item.chartType} chart cannot show, so they are left out; a bar chart can`);
+  return raw.map((/** @type {any} */ v) => Math.max(0, v || 0));
+}
+
 function paintPie(type, g) {
   const { item, data, out, X, W, top, bottom, fs, bold, text, measure, fmtV, pointFill, pointLink, pal, label, labelText, anim } = g;
-  const vals = (data.series[0]?.values || []).map(v => Math.max(0, v || 0));
+  const vals = shares(g);
   const total = vals.reduce((a, b) => a + b, 0) || 1;
   const showL = item.showValues !== false;
   const outside = item.labelPosition === 'outside' && showL;
@@ -237,7 +244,7 @@ function paintGauge(g) {
 /** Funnel: one stage per category in data order; each a trapezoid from its value's width to the next one's. */
 function paintFunnel(g) {
   const { item, data, out, X, W, top, bottom, fs, text, measure, fmtV, pointFill, pointLink, pal, labelText, anim } = g;
-  const vals = (data.series[0]?.values || []).map(v => Math.max(0, v || 0));
+  const vals = shares(g);
   const n = vals.length;
   let max = 0; for (const v of vals) max = Math.max(max, v);
   if (!max) { text('No data', X + W / 2, (top + bottom) / 2, { align: 'center', color: '#9ca3af' }); return; }

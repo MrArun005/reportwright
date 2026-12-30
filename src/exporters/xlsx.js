@@ -1,4 +1,5 @@
 // @ts-check
+import { parseColor } from './color.js';
 import { mergedRegions, textRows, needsTableData } from './regions.js';
 import { figures, figurePicture, altOf } from './figures.js';
 import { toWall, standardDate, currencyOf } from '../engine/expr/format.js';
@@ -46,7 +47,11 @@ export function excelFormat(fmt, currencySymbol = '', locale, value) {
       return `[>=10000000]${s}##\\,##\\,##\\,##0${dec};[>=100000]${s}##\\,##\\,##0${dec};${s}##,##0${dec}`;
     } : null;
     switch (m[1].toUpperCase()) {
-      case 'C': return lakh ? lakh(`"${currencySymbol}"`) : `"${currencySymbol}"#,##0${dec}`;
+      case 'C': {
+        if (lakh) return lakh(`"${currencySymbol}"`);
+        const [before, after] = currencyPlace(locale); // 1.234,50 € in de-DE: after the number
+        return after ? `#,##0${dec}${before}"${currencySymbol}"` : `"${currencySymbol}"${before}#,##0${dec}`;
+      }
       case 'N': return lakh ? lakh('') : `#,##0${dec}`;
       case 'F': return `0${dec}`;
       case 'P': return `0${dec}%`;
@@ -58,6 +63,14 @@ export function excelFormat(fmt, currencySymbol = '', locale, value) {
   return null;
 }
 
+/** Where the locale writes a currency: [the space between, true when it comes after the number]. @param {string} [locale] @returns {[string, boolean]} */
+function currencyPlace(locale) {
+  if (!locale) return ['', false];
+  try {
+    const p = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR' }).formatToParts(1), i = p.findIndex(x => x.type === 'currency'), n = p.findIndex(x => x.type === 'integer');
+    return [p.some(x => x.type === 'literal' && /^\s+$/.test(x.value)) ? ' ' : '', i > n];
+  } catch { return ['', false]; }
+}
 /** The currency symbol for a code in the report locale ("INR" → ₹), else the code. */
 export function currencySymbol(iso, locale) {
   if (!iso) return '';
@@ -172,14 +185,23 @@ export function sheetNamer() {
   };
 }
 
+/** A colour as Excel writes it (FFRRGGBB), or undefined: none, or see-through. @param {any} c */
+const argb = (c) => { const p = c ? parseColor(c) : null; return p && p.a > 0.5 ? `FF${[p.r, p.g, p.b].map(x => Math.round(Math.max(0, Math.min(1, x)) * 255).toString(16).padStart(2, '0')).join('').toUpperCase()}` : undefined; };
 /** A region cell → an Excel cell: its value (dates as the report's wall clock), number format, bold and header fill. */
-export function xlsxCell({ sym, locale, tz }) {
+export function xlsxCell({ sym, locale, tz, columns = undefined }) {
+  /** @param {any} c how many characters its columns show */
+  const widths = columns && ((c) => { let w = 0; for (let i = 0; i < Math.max(1, c.span || 1); i++) w += columns[c.colIndex + i] || 0; return Math.max(6, w / 5.5); });
   const cellValue = (v) => (v === '' ? null : v instanceof Date ? new Date(toWall(v, tz)) : v);
   /** @param {any} c @param {boolean} header */
   return (c, header) => {
     const nf = excelFormat(c.format, sym, locale, c.value);
     const numFmt = nf && (typeof c.value === 'number' || c.value instanceof Date) ? nf : c.value instanceof Date ? 'dd mmm yyyy' : null;
-    return /** @type {any} */ ({ v: cellValue(c.value), style: { numFmt, bold: !!(c.bold || header), fill: header } });
+    const l = c.look, v = cellValue(c.value), text = typeof v === 'string';
+    // text on the left and numbers on the right is what Excel does by itself
+    const align = l?.align && l.align !== (text ? 'left' : 'right') ? l.align : undefined;
+    // long text wraps, as on the page (it ran under the next cell, or was cut by it)
+    const wrap = text && (v.includes('\n') || (widths && v.length > widths(c) * 1.1)) ? true : undefined;
+    return /** @type {any} */ ({ v, style: { numFmt, bold: !!(c.bold || header), fill: argb(l?.bg) || header, color: argb(l?.color), italic: l?.italic, align, wrap } });
   };
 }
 
@@ -209,7 +231,6 @@ async function xlsxOf(model, opt) {
   const tz = timeZone ?? model.timeZone ?? undefined;
   // the page's currency when none is passed: the report's, else the locale's own (en-IN ₹), as C2 shows it (N7)
   const sym = currencySymbol(currency || model.currency || currencyOf(model.locale), model.locale);
-  const toCell = xlsxCell({ sym, locale: model.locale, tz });
   const wb = new Book({ title: title || model.name || 'Report' });
   const regions = mergedRegions(model);
   const sheetName = sheetNamer();
@@ -222,6 +243,7 @@ async function xlsxOf(model, opt) {
   }
   for (const r of regions) {
     const ws = wb.addSheet(sheetName(r.name));
+    const toCell = xlsxCell({ sym, locale: model.locale, tz, columns: r.columns });
     ws.widths = r.columns.map(w => Math.max(6, Math.round(w / 5.5)));
     let headerRows = 0;
     const merges = []; // applied after the rows exist (clipped to the last row)

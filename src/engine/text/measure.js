@@ -298,7 +298,7 @@ export class TextMeasurer {
     let from = 0; // the first line of this paragraph in out
     const paras = str.includes('\n') ? str.split(/\r?\n/) : [str];
     for (let pi = 0; pi < paras.length; pi++) {
-      if (pi && out[from]) out[from].j = '\n';
+      if (pi && out[from]) /** @type {any} */ (out[from]).j = '\n';
       from = out.length;
       const para = paras[pi];
       const dir = this.direction(para, k);
@@ -343,7 +343,7 @@ export class TextMeasurer {
       push();
       out[out.length - 1].end = true; // the last line of a paragraph: justify leaves it ragged
     }
-    if (paras.length > 1 && out[from]) out[from].j = '\n';
+    if (paras.length > 1 && out[from]) /** @type {any} */ (out[from]).j = '\n';
     return out;
   }
 

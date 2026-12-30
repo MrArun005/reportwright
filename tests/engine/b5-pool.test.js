@@ -21,6 +21,20 @@ describe.skipIf(!built)('createPool', () => {
     await expect(pool.render(def(9))).rejects.toThrow(/closed/);
   }, 120000);
 
+  it('takes the data as sources, hands back the warnings, and refuses an option it does not have', async () => {
+    const { createPool } = await import('../../packages/engine/pool/index.js');
+    const pool = createPool({ workers: 1, fontsDir: path.resolve('public/fonts') });
+    try {
+      const d = { ...def(1), dataSources: [{ name: 's', type: 'json' }], dataSets: [{ name: 'D', source: 's' }], sections: { body: { items: [{ type: 'table', name: 'T', x: 0, y: 0, w: 100, h: 20, dataSet: 'D', columns: [{ width: -100 }, { width: 100 }], detail: [{ cells: [{ value: '' }, { value: '=Fields.a' }] }] }] } } };
+      const out = await pool.render(d, { format: 'csv', sources: { s: [{ a: 41 }] } });
+      expect(new TextDecoder().decode(out)).toContain('41');
+      expect(out.warnings.join()).toContain('-100 wide');
+      await expect(pool.render(d, { data: { s: [] } })).rejects.toThrow(/"data" is not an option.*sources/);
+      await expect(pool.render(d, { sources: { s: [() => 1] } })).rejects.toThrow(/plain data/);
+      expect((await pool.render(d, { format: 'csv', sources: { s: [] } })).length).toBeGreaterThan(0); // the pool goes on
+    } finally { await pool.close(); }
+  }, 120000);
+
   it('heapMB and timeoutMs: a render past either fails alone, and the pool goes on', async () => {
     const { createPool } = await import('../../packages/engine/pool/index.js');
     // big renders in ~6 s on a warm worker; a cold replacement worker boots in ~1 s. timeoutMs is 2 s, so the render after the

@@ -19,12 +19,12 @@ Save the data it used as JSON (one array of rows per data source) so ReportLeaf 
 ## 2. Import and compare
 
 ```bash
-npx pw import sales.rdl -o sales.pw.json
-npx pw compare original.pdf sales.pw.json -d Sales=sales.json -p Year=2025 -o compare/
+npx -p @reportleaf/cli pw import sales.rdl -o sales.pw.json
+npx -p @reportleaf/cli pw compare original.pdf sales.pw.json -d Sales=sales.json -p Year=2025 -o compare/
 open compare/compare.html
 ```
 
-Or compare two PDFs (the original and a PDF ReportLeaf made): `npx pw compare original.pdf converted.pdf`.
+Or compare two PDFs (the original and a PDF ReportLeaf made): `npx -p @reportleaf/cli pw compare original.pdf converted.pdf`.
 Install poppler-utils (`pdftotext`, `pdftoppm`) for word positions and the pixel overlay; without them the words are
 compared in reading order.
 
@@ -41,7 +41,7 @@ compared in reading order.
 ## 4. In CI
 
 ```bash
-npx pw compare original.pdf sales.pw.json -d Sales=sales.json --threshold 0.5 -o compare/ || exit 1
+npx -p @reportleaf/cli pw compare original.pdf sales.pw.json -d Sales=sales.json --threshold 0.5 -o compare/ || exit 1
 ```
 
 Exit 1 when a number or a total differs, the page count differs, or the share of differing words or pixels passes

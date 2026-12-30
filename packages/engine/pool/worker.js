@@ -23,10 +23,10 @@ const EXPORT = {
   try {
     const format = opts.format || 'pdf';
     if (!EXPORT[format]) throw new Error(`unknown format "${format}" (pdf, xlsx, docx, pptx, html, csv)`);
-    const model = await render(def, { fontStore: fonts, parameters: opts.parameters, timeZone: opts.timeZone, timeoutMs: opts.timeoutMs, exportData: needsExportData(format, opts.options) });
+    const model = await render(def, { fontStore: fonts, parameters: opts.parameters, sources: opts.sources, now: opts.now, baseUrl: opts.baseUrl, timeZone: opts.timeZone, timeoutMs: opts.timeoutMs, exportData: needsExportData(format, opts.options) });
     const bytes = await EXPORT[format](model, opts.options || {});
     const buf = bytes.buffer.byteLength === bytes.byteLength ? bytes.buffer : bytes.slice().buffer;
-    parentPort?.postMessage({ bytes: buf }, [buf]);
+    parentPort?.postMessage({ bytes: buf, warnings: (model.warnings || []).map(String) }, [buf]);
   } catch (e) {
     parentPort?.postMessage({ error: { message: String(e?.message || e), status: e?.status } });
   }

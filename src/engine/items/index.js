@@ -2,7 +2,7 @@
 import { evalValue, toText, isDynamic, truthy } from '../expr/evaluate.js';
 import { ExprError } from '../expr/parser.js';
 import { isoDate, numberFromText } from '../expr/format.js';
-import { resolveStyle, padding, borders } from '../style.js';
+import { resolveStyle, padding, borders, cellLook } from '../style.js';
 import { layoutTextLines, paintBox, paintBoxAt, OWNED } from './paint.js';
 import { applyFilters, applySort, related } from '../data/index.js';
 import { paintChart, CHART_TYPES } from './chart.js';
@@ -395,6 +395,7 @@ register('table', {
     { key: 'repeatHeader', label: 'Repeat header on each page', type: 'bool', category: 'Layout' },
     { key: 'fitColumns', label: 'Column widths from the content', type: 'bool', category: 'Layout' },
     { key: 'printAtBottom', label: 'Footer at the bottom of the page', type: 'bool', category: 'Layout' },
+    { key: 'keepTogether', label: 'Keep on one page', type: 'bool', category: 'Layout' },
     { key: 'overflowTo', label: 'Fixed frame: continue rows in', labelKey: 'overflowTo', type: 'overflowTarget', category: 'Layout' },
     { key: 'overflow', label: 'Wider than the page', type: 'select', options: OVERFLOW_OPTIONS, category: 'Layout' },
     { key: 'repeatColumns', label: 'Columns repeated on each page set', type: 'number', category: 'Layout', showIf: (it) => (it.overflow || 'paginate') === 'paginate' },
@@ -465,6 +466,8 @@ register('table', {
     const regionCell = (c) => {
       const o = { col: Math.round((c.x - item.x) * 100), value: c.raw instanceof Date || typeof c.raw === 'boolean' ? c.raw : typeof c.raw === 'number' ? roundFor(c.raw, c.st.format) : c.plain, format: c.st.format || null, bold: c.st.fontWeight === 'bold' || Number(c.st.fontWeight) >= 600, span: c.span, colIndex: c.ci != null ? colIdx[c.ci] : colX.indexOf(c.x) };
       if (c.left > 1) o.rowSpan = c.left;
+      const look = cellLook(c.st, lc.base);
+      if (look) o.look = look;
       return o;
     };
     // merged cells across rows: spans still open, each { ci, cols, left, x, w, st, tl, numeric, cell, ctx, raw, plain, units }
@@ -472,6 +475,8 @@ register('table', {
     const cover = new Array(cols.length).fill(null); // the open span over each column: O(1) per cell
     const covered = (ci) => cover[ci] !== null;
     const cellsAt = new WeakMap(); // row → its cells by column
+    // subtotal, tax, total: a footer of a few rows stays on one page (the last row alone on a page of its own had no meaning)
+    const keepRows = (/** @type {any[]} */ us) => { if (us.length > 1 && !lc.fixed && us.reduce((s, u) => s + u.height, 0) <= (lc.maxUnitHeight ?? 0) / 3) for (let k = 1; k < us.length; k++) us[k].keepWithPrevious = true; };
     const layRow = (row, ctx, kind, extra) => {
       // a row hidden by its expression (per record for detail rows) takes no space; merged cells over it still count it
       if (row.hidden != null && row.hidden !== false && row.hidden !== '' && hidden({ hidden: row.hidden, name: `${item.name || item.type} row` }, ctx, lc)) {
@@ -822,6 +827,7 @@ register('table', {
           groupTables.push({ top: units[before].top, bottom: y, headerHeight: off, headerItems: its, x0: item.x, x1: item.x + width, owner: tableKey, depth: rep.length });
         }
         if (fu.length && open) fu[0].keepWithPrevious = true;
+        keepRows(fu);
         if (units.length > start) {
           if ((g.pageBreak === 'between' || g.newSection) && bi > 0) units[start].breakBefore = true;
           if (g.newSection) units[start].sectionStart = true;
@@ -858,6 +864,9 @@ register('table', {
     const footerUnits = lc.rowBudget?.cut ? [] : (item.footer || []).map(r => layRow(r, fl && rows.length ? { ...base, fields: rows[rows.length - 1] } : base, 'footer')).filter(Boolean);
     endBand();
     if (footerUnits.length) footerUnits[0].keepWithPrevious = true;
+    keepRows(footerUnits);
+    // the whole table on one page, when it fits one (a taller table breaks as usual)
+    if (item.keepTogether && !lc.fixed && units.length > 1 && units.reduce((s, u) => s + u.height, 0) <= (lc.maxUnitHeight ?? 0)) { const id = `t:${item.name || item.type}:${lc.nextId()}`; for (const u of units) /** @type {any} */ (u).block = id; }
     if (item.printAtBottom && footerUnits.length && !lc.fixed) {
       // the footer sits at the bottom of the page the table ends on; what follows starts on the next page
       for (let k = fStart; k < units.length; k++) { units[k].atBottom = true; if (k > fStart) units[k].keepWithPrevious = true; }

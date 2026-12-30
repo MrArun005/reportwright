@@ -71,6 +71,8 @@ export const bwipApart = { name: 'libs-apart', setup: (b) => {
     const { REPORT_SCHEMA } = await import(pathToFileURL(a.path).href);
     return { contents: `export const REPORT_SCHEMA = ${JSON.stringify(stripSchema(REPORT_SCHEMA))};`, loader: 'js' };
   });
+  // fontkit only inflates (its Unicode tables): pako without the compressor, 21 KB less
+  b.onResolve({ filter: /^pako$/ }, () => ({ path: path.join(root, 'node_modules/pako/lib/inflate.js') }));
   b.onResolve({ filter: /^\.\/sfnt\.js$/ }, () => ({ path: 'sfnt', namespace: 'node-only' }));
   b.onLoad({ filter: /.*/, namespace: 'node-only' }, () => ({ contents: 'export const liteFont = () => null;', loader: 'js' }));
 } };

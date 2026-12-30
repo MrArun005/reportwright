@@ -172,6 +172,8 @@ export async function exportPdf(model, options) {
   for (const w of checkOptions(opt)) (opt.onWarning || console.warn)(w);
   const subset = opt.subset === false ? undefined : opt.subset || defaultSubsetter();
   const { fonts, fontStore, ...rest } = opt;
+  // what was left out (an image that did not load) is in the model's warnings too: nobody is told by a callback they did not pass
+  rest.onWarning = (/** @type {string} */ m) => { if (Array.isArray(model.warnings) && !model.warnings.includes(m) && !/subset could not be used/.test(m)) model.warnings.push(m); opt.onWarning?.(m); }; // the subset's own warning is added once, below
   // pdfa: true (or without icc): the sRGB profile from @reportleaf/fonts/public/icc
   if (rest.pdfa && !(typeof rest.pdfa === 'object' && rest.pdfa.icc)) {
     const url = fontsUrl('icc/sRGB-v2-magic.icc');

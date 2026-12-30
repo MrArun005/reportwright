@@ -368,7 +368,7 @@ const CASES = [
   ],
   [
     'a coordinate not a number',
-    () => R({}, [tb({ x: '0' })]),
+    () => R({}, [tb({ x: 'left' })]),
     'errors',
     'T: "x" must be a number',
     () => R({}, [tb()]),
@@ -1004,7 +1004,8 @@ describe('validate: each message, and one step from it none', () => {
     });
   });
   it('no report', () => {
-    for (const d of [null, undefined, 5, 'x']) expect(validate(d).errors).toEqual(['The report definition is empty']);
+    for (const d of [null, undefined, 5, ' ']) expect(validate(d).errors).toEqual(['The report definition is empty']);
+    expect(validate('x').errors[0]).toContain('is text, not an object');
   });
   it('an expression error is in errors and exprErrors; an unknown function in checkOnly too', () => {
     const v = validate(R({}, [tb({ value: '=1 +' })]));

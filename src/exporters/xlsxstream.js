@@ -33,7 +33,7 @@ export async function writeXlsxStream(plan, put, opt = {}) {
   if (ncols > EXCEL_COLS) throw Object.assign(new Error(`The table has ${ncols} columns; Excel takes at most ${EXCEL_COLS}.`), { status: 413 });
   const tz = opt.timeZone ?? plan.timeZone ?? undefined;
   const sym = currencySymbol(opt.currency || plan.currency || currencyOf(plan.locale), plan.locale);
-  const toCell = xlsxCell({ sym, locale: plan.locale, tz });
+  const toCell = xlsxCell({ sym, locale: plan.locale, tz, columns: plan.columns });
   const wb = new Book({ title: opt.title || plan.title || 'Report' });
   wb.fullCalcOnLoad = !!formulas;
   const sheetName = sheetNamer();

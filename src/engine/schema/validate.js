@@ -5,7 +5,8 @@ import { ITEMS } from '../items/index.js';
 import { symbologyError } from '../items/barcode.js';
 import { rowCells } from '../items/cells.js';
 import { REPORT_SCHEMA } from './report.schema.js';
-import { toDate } from '../expr/format.js';
+import { inPoints, lengthErrors } from './lengths.js';
+import { toDate, validLocale } from '../expr/format.js';
 import { PAGE_SIZES, normalizePageSize, resolvePage } from '../units.js';
 
 export const SCHEMA_ID = 'reportleaf/report@1';
@@ -145,18 +146,22 @@ const ownKeys = (type) => {
  * Structural checks. Errors stop the render; warnings do not. exprErrors: the errors that are an item's expression
  * that does not parse. They are in `errors` too (the designer shows them), but render() goes on and draws #Error in
  * that item or cell with a warning, as SSRS does.
- * @param {any} def
+ * @param {any} def0
  */
-export function validate(def) {
+export function validate(def0) {
   // checkOnly: errors a render reports itself where it meets them (an unknown function, a symbology): non-fatal, and
   // left out of the render's own warnings so they are not said twice
   // hints: warnings about one item that prints nothing or not what is meant (also in warnings); the designer's Issues
   // panel lists them with the errors
   const errors = [], warnings = [], exprErrors = [], checkOnly = [], hints = [];
-  if (!def || typeof def !== 'object') return { errors: ['The report definition is empty'], warnings, exprErrors, checkOnly, hints };
+  if (!def0 || typeof def0 !== 'object') return { errors: [typeof def0 === 'string' && def0.trim() ? 'The report definition is text, not an object: read it with JSON.parse() first' : 'The report definition is empty'], warnings, exprErrors, checkOnly, renderSays: [], hints };
+  let def = def0;
   // a band or an item list of the wrong shape: the checks below would walk it
   const shape = shapeErrors(def);
   if (shape.length) return { errors: shape, warnings, exprErrors, checkOnly, renderSays: [], hints };
+  def = inPoints(def); // "2cm" and "40" are sizes too
+  for (const e of lengthErrors(def)) errors.push(e);
+  if (def.locale && typeof def.locale === 'string' && !validLocale(def.locale)) warnings.push(`The locale "${def.locale}" is not known (write it as en-US, de-DE or fr-FR), so numbers and dates are as in en-US`);
   if (!def.$schema) warnings.push(`The report has no "$schema", so an editor cannot check it; add "$schema": "${SCHEMA_ID}" at the top. It renders as before.`);
   if (def.$schema && def.$schema !== SCHEMA_ID && !SCHEMA_ALIASES.includes(def.$schema)) warnings.push(`Unknown schema "${def.$schema}". Expected "${SCHEMA_ID}".`);
   for (const k of Object.keys(def)) if (!DEF_KEYS.has(k) && !k.startsWith('_')) { const g = didYouMean(k, DEF_KEYS); warnings.push(`Unknown report property "${k}"${g ? ` (did you mean "${g}"?)` : ''}; it is ignored`); }
@@ -477,6 +482,7 @@ function itemRefs(it, warnings, fields, params, exprErrors) {
   if (!/line/i.test(String(it.type))) for (const [k, what] of [['w', 'width'], ['h', 'height']]) {
     if (typeof it[k] === 'number' && it[k] <= 0) warnings.push(`${label}: ${what} is ${it[k]}, so the item is not drawn; give it a positive ${what}`);
   }
+  layoutIssues(it, label, warnings);
   const seen = new Set();
   const scan = (node, depth) => {
     if (depth > 64 || node == null) return;
@@ -490,7 +496,7 @@ function itemRefs(it, warnings, fields, params, exprErrors) {
         // a near miss of a declared name (Regoin for Region) is an error; another name stays a warning, as imported
         // reports name their tool's built-in parameters (IS_IGNORE_PAGINATION). render() draws #Error, in the same words
         if (m[1] === 'Parameters' && ![...params].some(p => String(p).toLowerCase() === m[2].toLowerCase())) (didYouMean(m[2], params) ? exprErrors : warnings).push(`${label}: ${noParam(m[2], params)}`);
-        if (m[1] === 'Fields' && fields && !fields.has(m[2])) warnings.push(`${label}: The field "${m[2]}" does not exist; check the spelling, or the data set that has it`);
+        if (m[1] === 'Fields' && fields && !fields.has(m[2]) && ![...fields].some(k => k.toLowerCase() === m[2].toLowerCase())) warnings.push(`${label}: The field "${m[2]}" does not exist; check the spelling, or the data set that has it`);
       }
       return;
     }
@@ -498,6 +504,17 @@ function itemRefs(it, warnings, fields, params, exprErrors) {
     if (typeof node === 'object') for (const [k, v] of Object.entries(node)) if (k !== 'items' && !(v && typeof v === 'object' && v.type && v.name)) scan(v, depth + 1);
   };
   scan(it, 0);
+}
+
+/** Parts of an item that would be left out of the page without a word. @param {any} it @param {string} label @param {string[]} out */
+function layoutIssues(it, label, out) {
+  if (it.type !== 'table' || !Array.isArray(it.columns)) return;
+  const n = it.columns.length;
+  it.columns.forEach((/** @type {any} */ c, /** @type {number} */ i) => { if (typeof c?.width === 'number' && c.width < 0) out.push(`${label}: column ${i + 1} is ${c.width} wide, so it is not drawn; give it a positive width`); });
+  for (const k of ['header', 'detail', 'footer']) for (const row of Array.isArray(it[k]) ? it[k] : []) {
+    const used = Array.isArray(row?.cells) ? row.cells.findLastIndex((/** @type {any} */ c) => c != null && !(c && typeof c === 'object' && !Object.keys(c).length)) + 1 : 0; // null: a placeholder
+    if (n && used > n) out.push(`${label}: a ${k} row has ${used} cells and the table ${n} column${n > 1 ? 's' : ''}, so the last ${used - n > 1 ? `${used - n} are` : 'one is'} not drawn; add columns`);
+  }
 }
 
 /** A number written as a constant: 80, "80" or "=80"; else null (an expression is not judged). @param {any} v */
