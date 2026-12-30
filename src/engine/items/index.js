@@ -155,6 +155,9 @@ register('textbox', {
     const ctx = lc.ctxFor(item);
     if (hidden(item, ctx, lc)) return { height: 0, units: [] };
     const { st, tl, h: h0, numeric, rot, text } = paintTextbox(item, lc, ctx, lc.fixed ? item.h : null);
+    if (lc.fixed && item.canGrow !== false && !rot && tl.lines.length > Math.max(1, Math.floor((h0 - tl.pad[0] - tl.pad[2] + 1.01) / tl.lh))) {
+      lc.warn(`${item.name || 'A text box'}: its text needs ${Math.ceil(tl.needed)}pt, but a page header or footer does not grow, so it is cut at ${Math.round(h0)}pt; make the box and the band taller`);
+    }
     // vertical text keeps the designed box (it does not grow or split), like a rotated box
     if (st.writingMode === 'tb-rl') {
       const items = paintVertical({ x: item.x, y: 0, w: item.w, h: item.h, st, text, m: lc.m });

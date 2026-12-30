@@ -2844,11 +2844,34 @@ function pageOf(p, cx) {
   return { page, width: w, height: h, bodyWidth: r2(w - margins[1] - margins[3]), contentH: r2(h - margins[0] - margins[2]) };
 }
 
+/**
+ * Text boxes that can grow, in a band that cannot: one whose text is known to need more lines than fit is made as tall
+ * as it needs, and the band with it when nothing is below; what still does not fit is said (rendering says it for a text
+ * that is known only then). @returns {number} the band's height
+ */
+function growInBand(items, height, cx, where) {
+  let tall = height;
+  for (const it of items) {
+    if (it.type !== 'textbox' || !it.canGrow || it.rotate || typeof it.value !== 'string') continue;
+    const st = it.style || {}, lines = it.value.split('\n').length, size = Number(st.fontSize) || 10;
+    const pad = Array.isArray(st.padding) ? (st.padding[0] || 0) + (st.padding[2] || 0) : 2 * (Number(st.padding) || 0);
+    const need = lines * size * (Number(st.lineHeight) || 1.25) + pad;
+    if (lines < 2 || need <= it.h + 1) continue;
+    const plain = !st.backgroundColor && !Object.keys(st).some(k => k.startsWith('border')) && (!st.verticalAlign || st.verticalAlign === 'top');
+    const below = items.filter(o => o !== it && o.y >= it.y + it.h - 0.5 && o.x < it.x + it.w && it.x < o.x + o.w).map(o => o.y);
+    if (plain) it.h = Math.max(it.h, below.length ? Math.min(r2(Math.min(...below) - it.y), r2(need)) : r2(need));
+    if (it.y + it.h > tall + 0.5) { tall = r2(it.y + it.h); cx.warn(`${it.name}: its ${lines} lines do not fit in the ${where}, so the ${where} is made ${Math.round(tall)}pt tall.`); }
+    if (need > it.h + 1) cx.warn(`${it.name}: its ${lines} lines need about ${Math.round(need)}pt, but a ${where} does not grow in ReportLeaf, so the text is cut at ${Math.round(it.h)}pt; make the box and the band taller.`);
+  }
+  return tall;
+}
+
 /** A page header or footer. Its background becomes a shape behind its items. */
 function bandSection(sec, cx, band, width) {
   if (!sec || typeof sec !== 'object') return { height: 0, items: [] };
-  const height = toPt(sec.Height);
+  const designed = toPt(sec.Height);
   const items = convertItems(sec.ReportItems, cx, { band, top: true });
+  const height = growInBand(items, designed, cx, band === 'pageHeader' ? 'page header' : 'page footer');
   const bg = isExpr(sec.Style?.BackgroundColor) ? null : hexColor(sec.Style?.BackgroundColor);
   if (bg && height) items.unshift({ type: 'shape', name: uniq(cx, `${band}Background`, true), shape: 'rect', x: 0, y: 0, w: width, h: height, style: { fill: bg, stroke: 'none', strokeWidth: 0, radius: 0 } });
   /** @type {Record<string, any>} */

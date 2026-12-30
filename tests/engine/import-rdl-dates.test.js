@@ -41,3 +41,21 @@ describe('dates with no Format', () => {
     expect(v('System.DateTime', '=Year(First(Fields!d.Value, "DS"))')).toBeUndefined();
   });
 });
+
+describe('text boxes that can grow in a page header or footer', () => {
+  const band = (boxes) => rdl('').replace('<Page/>', `<Page><PageFooter><Height>36pt</Height><PrintOnFirstPage>true</PrintOnFirstPage><PrintOnLastPage>true</PrintOnLastPage><ReportItems>${boxes}</ReportItems></PageFooter></Page>`);
+  const lines = (k) => Array.from({ length: k }, (_, i) => `Line ${i + 1}`).join('\n');
+  it('are as tall as their text, and the band with them', async () => {
+    const { r, text } = await run(band(box(run1(lines(4)), '<Top>0pt</Top><Height>20pt</Height><Width>200pt</Width>')));
+    expect(text).toEqual(['Line 1', 'Line 2', 'Line 3', 'Line 4']);
+    expect(r.definition.sections.pageFooter.height).toBeGreaterThan(48);
+    expect(r.warnings.join()).toMatch(/its 4 lines do not fit in the page footer, so the page footer is made \d+pt tall/);
+  });
+  it('that are still cut are named, by the import or by the render', async () => {
+    const blocked = importRdl(band(box(run1(lines(4)), '<Top>0pt</Top><Height>14pt</Height><Width>200pt</Width>') + box(run1('Under'), '<Top>16pt</Top><Height>14pt</Height><Width>200pt</Width>')));
+    expect(blocked.warnings.join()).toMatch(/its 4 lines need about \d+pt, but a page footer does not grow in ReportLeaf, so the text is cut/);
+    const r = importRdl(band(box(run1('=First(Fields!s.Value, "DS")'), '<Top>0pt</Top><Height>14pt</Height><Width>200pt</Width>')));
+    const m = await render(r.definition, { fontStore, sources: { DB: [{ d: null, s: lines(3) }] } });
+    expect(m.warnings.join()).toMatch(/its text needs \d+pt, but a page header or footer does not grow, so it is cut at 14pt/);
+  });
+});
