@@ -1,10 +1,10 @@
-// ReportWright playground: the designer full-screen, plus start-from, data, export, share and autosave.
+// ReportLeaf playground: the designer full-screen, plus start-from, data, export, share and autosave.
 // No server: api/reports and api/sample are static files written by scripts/build-site.mjs.
 const SERVER = new URL('.', document.baseURI).href.replace(/\/$/, '');
 const MINE = '__mine', KEY = 'pw-play-autosave', HASH = '#r=', MAX_URL = 8000;
 const $ = (s) => document.querySelector(s);
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
-const BLANK = { $schema: 'reportwright/report@1', name: 'New report', page: { size: 'A4', margins: [36, 36, 36, 36] }, dataSources: [], dataSets: [], sections: { body: { items: [] } } };
+const BLANK = { $schema: 'reportleaf/report@1', name: 'New report', page: { size: 'A4', margins: [36, 36, 36, 36] }, dataSources: [], dataSets: [], sections: { body: { items: [] } } };
 const SAMPLES = [
   ['Sales 2024', 'sales/2024'], ['Sales 2025', 'sales/2025'], ['Sales 2026', 'sales/2026'],
   ['Loan statement LN-2025-001982', 'loans/LN-2025-001982'], ['Loan statement LN-2026-004417', 'loans/LN-2026-004417'],

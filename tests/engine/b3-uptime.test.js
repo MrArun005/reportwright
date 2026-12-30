@@ -11,7 +11,7 @@ const serve = (ready, ok2xx, bad5xx) => new Promise((ok) => {
     if (req.url === '/api/v1/readyz') { res.statusCode = ready; return res.end('{}'); }
     if (req.url === '/api/v1/metrics') {
       if (req.headers.authorization !== 'Bearer k') { res.statusCode = 401; return res.end(); }
-      return res.end(`reportwright_http_requests_total{method="GET",route="reports",status="2xx"} ${ok2xx}\nreportwright_http_requests_total{method="POST",route="v1",status="5xx"} ${bad5xx}\n`);
+      return res.end(`reportleaf_http_requests_total{method="GET",route="reports",status="2xx"} ${ok2xx}\nreportleaf_http_requests_total{method="POST",route="v1",status="5xx"} ${bad5xx}\n`);
     }
     res.statusCode = 404; res.end();
   }).listen(0, () => ok(s));

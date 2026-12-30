@@ -4,7 +4,7 @@ import { draftReport, systemPrompt } from '../../src/server/ai.js';
 import { fontStore } from '../helpers.js';
 
 const good = {
-  $schema: 'reportwright/report@1', name: 'Sales by city', page: { size: 'A4', margins: [36, 36, 36, 36] },
+  $schema: 'reportleaf/report@1', name: 'Sales by city', page: { size: 'A4', margins: [36, 36, 36, 36] },
   dataSources: [{ name: 'data', type: 'json', data: { rows: [] } }],
   dataSets: [{ name: 'Rows', source: 'data', path: '$.rows' }],
   sections: { body: { items: [{ type: 'table', name: 'T', x: 0, y: 0, w: 300, h: 40, dataSet: 'Rows', columns: [{ width: 150 }, { width: 150 }],
@@ -100,7 +100,7 @@ describe('AI route', () => {
     const old = { ...process.env };
     Object.assign(process.env, env);
     try {
-      const { POST } = await import('../../app/api/ai/report/route.js');
+      const { POST } = await import('../../src/app/api/ai/report/route.js');
       return await POST(new Request('http://x/api/ai/report', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }));
     } finally { for (const k of Object.keys(env)) { if (old[k] === undefined) delete process.env[k]; else process.env[k] = old[k]; } }
   };

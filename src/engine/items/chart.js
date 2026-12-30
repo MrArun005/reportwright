@@ -73,7 +73,9 @@ export function chartData(item, ctx, lc, pal = paletteOf(item.palette)) {
   if (defs.length > CAPS.series) { lc.warn(`${who}: ${defs.length} series; only the first ${CAPS.series} are drawn`); defs = defs.slice(0, CAPS.series); }
   const agg = (rs, expr) => {
     if (!rs.length || expr == null || expr === '') return null;
-    return numOrNull(safe(expr, { ...ctx, fields: rs[0], aggRows: rs, aggIndex: undefined }, lc, who));
+    const v = safe(expr, { ...ctx, fields: rs[0], aggRows: rs, aggIndex: undefined }, lc, who), n = numOrNull(v);
+    if (n === null && typeof v === 'string' && v.trim()) lc.warn(`${who}: the value "${v.slice(0, 40)}" is text, not a number, so it is not drawn`);
+    return n;
   };
   // date categories with no format: labelled by how far apart they are (days: d MMM; times within a day: HH:mm)
   const dateFmt = (() => {

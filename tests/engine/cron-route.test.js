@@ -11,7 +11,7 @@ vi.mock('@/server/jobs.js', async () => {
   return { ...real, drainQueue: vi.fn(async () => 2), sweepJobs: vi.fn(async () => 0) };
 });
 
-const { GET } = await import('../../app/api/v1/cron/route.js');
+const { GET } = await import('../../src/app/api/v1/cron/route.js');
 const { tickAs } = await import('@/server/schedules.js');
 const { drainQueue } = await import('@/server/jobs.js');
 

@@ -49,6 +49,6 @@ export function outputHeaders(type) {
 }
 
 /**
- * Our own x-reportwright-* answer headers (the old x-pagewright-* names were removed in 1.0). @param {Record<string, string>} h name → value
+ * Our own x-reportleaf-* answer headers (and, for clients from before the rename, the same as x-reportwright-*). @param {Record<string, string>} h name → value
  */
-export const rwHeaders = (h) => Object.fromEntries(Object.entries(h).map(([k, v]) => [`x-reportwright-${k}`, v]));
+export const rwHeaders = (h) => Object.fromEntries(Object.entries(h).map(([k, v]) => [`x-reportleaf-${k}`, v]).concat(Object.entries(h).map(([k, v]) => [`x-reportwright-${k}`, v])));

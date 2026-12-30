@@ -51,13 +51,13 @@ const res = await fetch('https://reports.example.com/api/v1/render', {
 const pdf = await res.arrayBuffer();
 ```
 
-Response headers: `x-reportwright-pages`, `x-reportwright-ms`, `x-reportwright-warnings`.
+Response headers: `x-reportleaf-pages`, `x-reportleaf-ms`, `x-reportleaf-warnings`.
 
 **Streaming CSV and Excel.** A data CSV (`format: 'csv'`, not `csv: 'layout'`) or an Excel export (`format: 'xlsx'`) of a
 report with one table and row-by-row expressions (group and table footers may total with Sum, Count, Avg, Min, Max or
 CountRows) streams: rows are read from the source a batch at a time (JSON arrays, CSV, SQLite, PostgreSQL and MySQL cursors),
 sorted and grouped through temporary files when needed, and written as they come, so memory stays flat however many rows
-(1M rows: well under 300 MB for the render). The answer then has no `content-length` and `x-reportwright-pages: 0`. An
+(1M rows: well under 300 MB for the render). The answer then has no `content-length` and `x-reportleaf-pages: 0`. An
 Excel table longer than 1,048,576 rows continues on a sheet "Name (2)" with its header rows again (a total whose rows span
 two sheets is then a value, not a SUBTOTAL formula). If the
 render fails after the first bytes, the CSV ends with a last line `#ERROR <reference>` and the connection is broken off
@@ -130,7 +130,7 @@ CLI: `pw render report.pw.json --password 'to open it' --owner-password 'boss' -
   // ... or a URL that gives the list
   itemsFrom: { url: '/api/sample/loans', path: '$[*]', map: { accountId: '$.id' }, headers: {} },
   output: { type: 'zip' },        // zip (default) | merged (one PDF) | folder ({ type, folder }) | none
-  webhook: 'https://your-app/hooks/reportwright',
+  webhook: 'https://your-app/hooks/reportleaf',
 }
 ```
 
@@ -158,7 +158,7 @@ When `PW_WEBHOOK_SECRET` is set, check the signature before you trust the body:
 ```js
 import crypto from 'node:crypto';
 const expected = 'sha256=' + crypto.createHmac('sha256', process.env.PW_WEBHOOK_SECRET).update(rawBody).digest('hex');
-const ok = crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(req.headers['x-reportwright-signature'] || ''));
+const ok = crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(req.headers['x-reportleaf-signature'] || ''));
 ```
 
 ## Schedules
@@ -175,7 +175,7 @@ A schedule runs a batch on a cron expression in a time zone.
   itemsFrom: { url: '/api/sample/loans', path: '$[*]', map: { accountId: '$.id' } },
   output: { type: 'folder', folder: 'monthly' },
   fileName: '{Parameters.accountId}',
-  webhook: 'https://your-app/hooks/reportwright',
+  webhook: 'https://your-app/hooks/reportleaf',
   enabled: true,
 }
 ```
@@ -211,11 +211,11 @@ Cron supports `*`, lists `1,15`, ranges `1-5` and steps `*/15`. Names such as `M
 | `POST /api/reports/assess` | Assess reports before importing (nothing is saved). Multipart `files` (report, resource and image files, or a `.zip` of them; at most 500 files, 8 MB each, 256 MB in all), an optional `usage` file (CSV or JSON, see docs/migration-assessment.md), and the query `retireDays`, `hours=simple=…,medium=…,complex=…`. `200` the assessment (the same JSON as `pw assess` writes); `400 { error }` no report files; `413` too large |
 | `POST /api/audit/export` | `{ report, format }`: the viewer reports an export it made in the browser (logged as `client: true`) |
 
-These routes use the app's sign-in (`PW_AUTH=users`, the shared `PW_BASIC_AUTH`, or `PW_AUTH=proxy` with `PW_PROXY_SECRET` behind a reverse proxy that signs people in), not API keys. In production with none of them they answer **401** with how to set one up, or, with `PW_PUBLIC_READONLY=1`, allow only what a viewer does (read and render saved reports, run their saved queries). Every write must come from a ReportWright page in every mode: an `Origin` (or `Referer`) naming this server, else **403**.
+These routes use the app's sign-in (`PW_AUTH=users`, the shared `PW_BASIC_AUTH`, or `PW_AUTH=proxy` with `PW_PROXY_SECRET` behind a reverse proxy that signs people in), not API keys. In production with none of them they answer **401** with how to set one up, or, with `PW_PUBLIC_READONLY=1`, allow only what a viewer does (read and render saved reports, run their saved queries). Every write must come from a ReportLeaf page in every mode: an `Origin` (or `Referer`) naming this server, else **403**.
 
 Server-side fetches: relative data URLs resolve against `PW_BASE_URL` (required in production; the server never takes its own address from a request header). A data source may only GET from this server, and only this server receives its credentials. With a user's key, batches and schedules reach public hosts only (`itemsFrom`, `putUrl`, `webhook`; `baseUrl` is ignored) unless the user is a designer. In production a data source's host must be written out: parameters and expressions may fill only the path and query (`PW_FIXED_FETCH_HOSTS`, 403 otherwise). Redirects from public hosts cannot reach this server or `PW_INTERNAL_HOSTS`.
 
-Saving, creating, importing or restoring a report whose data sources include SQL, or a fetch that may reach a host in `PW_INTERNAL_HOSTS`, needs a designer (or admin) in every mode; others get **403**. The server records a fingerprint of those sources with each such save. When a report runs on the server (`/api/data/sql` with `{ report, source }`, `/pdf`, `/thumb`, `/api/v1/render`, batches, schedules, subreports), its SQL and internal fetches run only if their fingerprint was recorded: a definition changed outside ReportWright answers **403** (`… no designer saved on this server. A designer must open it and save it again.`) until a designer saves it.
+Saving, creating, importing or restoring a report whose data sources include SQL, or a fetch that may reach a host in `PW_INTERNAL_HOSTS`, needs a designer (or admin) in every mode; others get **403**. The server records a fingerprint of those sources with each such save. When a report runs on the server (`/api/data/sql` with `{ report, source }`, `/pdf`, `/thumb`, `/api/v1/render`, batches, schedules, subreports), its SQL and internal fetches run only if their fingerprint was recorded: a definition changed outside ReportLeaf answers **403** (`… no designer saved on this server. A designer must open it and save it again.`) until a designer saves it.
 
 | Route | Who may call it with accounts off |
 |---|---|
@@ -228,20 +228,20 @@ With accounts on, each report has a level for each user: `view` (open, run, expo
 
 ### SSRS import
 
-`POST /api/reports/import` with `content-type: application/xml` (the home page's **Import file** does this for `.rdl` and `.rdlc`) converts a Microsoft SQL Server Reporting Services or Report Builder report, RDL 2008, 2010 or 2016, into a ReportWright report. In code: `importRdl(xmlText, { name })` from `src/importers/rdl.js` returns `{ definition, warnings, stats, error? }` and never throws. RDLX-JSON (ActiveReportsJS) is RDL written as JSON, so the SSRS importer rewrites the XML into that shape and reuses the ActiveReports mapping and expression translator.
+`POST /api/reports/import` with `content-type: application/xml` (the home page's **Import file** does this for `.rdl` and `.rdlc`) converts a Microsoft SQL Server Reporting Services or Report Builder report, RDL 2008, 2010 or 2016, into a ReportLeaf report. In code (in the repository only: no npm package exports the importers, so from npm use `pw import` of `@reportleaf/cli`): `importRdl(xmlText, { name })` from `src/importers/rdl.js` returns `{ definition, warnings, stats, error? }` and never throws. RDLX-JSON (ActiveReportsJS) is RDL written as JSON, so the SSRS importer rewrites the XML into that shape and reuses the ActiveReports mapping and expression translator.
 
 **The file is untrusted.** The XML reader (`src/importers/xml.js`) refuses `<!DOCTYPE` and `<!ENTITY` (no XXE, no entity expansion), knows only the five XML entities and character references, caps the size (16 M characters; the route allows 5 MB), nesting (128), elements (250,000) and attributes per element (64), and runs in linear time. Expressions longer than 20,000 characters are left out; the expression translator and every pattern applied to the file are linear. Custom code (`<Code>`) is never run. The output is budgeted too, so a small file cannot become a huge report: `Variables!` and `ReportItems!` expansions are worked out once and capped (20,000 characters each, 16 M in all), tables are capped at 250,000 cells each and 1,000,000 in all (checked before cells are converted), data regions nest at most 8 deep, embedded images are stored once (`images`, referenced as `embedded:name`), and the finished definition is capped at 16 M characters. Going over a total refuses the import with `400 { error }`.
 
 `stats` counts report items: **mapped** (behaves the same), **approximated** (in the report, something changed: a warning says what), **dropped** (left out: a warning says why). Each warning starts with the item's name.
 
-| SSRS | In ReportWright |
+| SSRS | In ReportLeaf |
 |---|---|
 | Data sources and data sets | SQL Server (and other SQL providers): a `sql` source; the connection string is not imported, set `PW_DB_<NAME>` on the server. A shared data source (`DataSourceReference`) is treated as SQL Server, with a note. "Enter Data" data sets become rows embedded in the report. Query parameters bind to the report parameter they name (`@Region` = `Parameters!Region.Value`). Fields keep their type (`rd:TypeName`); calculated fields and data set filters are mapped. Shared data sets, XML, SharePoint and cube (MDX) sources: no rows, with a note. |
 | Report parameters | Types, prompts, defaults (literal; from an "Enter Data" data set), valid values (a list, or a data set: cascading parameters re-query it), multi-value, nullable / allow blank, hidden. A default from a SQL data set: a note. |
 | Page, header, footer | Page size and margins, page header and footer (with backgrounds, first/last page), several report sections. A body wider than its page widens the page (SSRS prints the overflow on extra pages). |
 | Text boxes | One text run: a text box with its style. Several runs with the same style: one value (`"Page " & Globals!PageNumber & …` becomes a template). Runs formatted differently: rich text (bold, italic, colours, sizes, fonts, underline, bullets and numbering; expression runs become fields). In a table cell, runs keep the first run's style (a note). |
 | Tablix | No column groups: a table (row groups with headers and footers, nested groups, several detail rows per record, static rows, spans, sorting, filters, drill-down from `Visibility/ToggleItem`, `RepeatOnNewPage`, `KeepTogether`, page breaks, document map labels, user sort). Column groups: a matrix (row and column groups, totals). One cell holding a rectangle: a list. One column of rectangles (letters, invoices): a banded list. Images, charts, sub-tables and indicators in cells are laid out inside the cell. |
-| Charts | Column, bar, line (smooth, stepped), area, pie, doughnut, funnel, pyramid, scatter, bubble, range, stock and candlestick, polar, radar; stacked and 100 % stacked; combinations of series types and a secondary axis; category and series groups; titles, legend, axis titles, formats, min/max, log scale, gridlines, label angle; data labels (`#PERCENT`, `#VALY`… keywords); palettes and custom palettes; drill-through on points. Data bars and sparklines (Report Builder's charts in cells) become ReportWright's data bar and sparkline. |
+| Charts | Column, bar, line (smooth, stepped), area, pie, doughnut, funnel, pyramid, scatter, bubble, range, stock and candlestick, polar, radar; stacked and 100 % stacked; combinations of series types and a secondary axis; category and series groups; titles, legend, axis titles, formats, min/max, log scale, gridlines, label angle; data labels (`#PERCENT`, `#VALY`… keywords); palettes and custom palettes; drill-through on points. Data bars and sparklines (Report Builder's charts in cells) become ReportLeaf's data bar and sparkline. |
 | Gauges | **Approximated**: a radial or linear gauge becomes a half-circle gauge with the first pointer's value and the scale's minimum and maximum (ranges, ticks and frame are left out). A state indicator becomes an icon set (arrows, flags, symbols, ratings, traffic lights) with its state thresholds. |
 | Other items | Line, rectangle (container), image (embedded, external URL, database field as base64), subreport (and its parameters; import the target report too, it is found by its file name). **Maps**: a map item. Embedded shapes (the map gallery's, SQL Server geography in `VectorData`) become GeoJSON; the first polygon layer's colour range rule gives the value, the start and end colours, classes (bucket count) and the legend format; its binding field pair joins the data set to the shapes; embedded line layers are added (line colour, width); a drill-through on the polygons becomes the region click. **Shapefile layers** (`MapShapefile`): SSRS references the `.shp` by path only, so the importer reads it when the caller has it: `pw import <folder>` finds the `.shp` by that path or its file name in the imported folder, with the `.dbf` of the same name beside it (its attributes join the data); polygons (holes kept), polylines, with or without Z/M; point records are noted. The reader (`src/engine/geo.js`) checks the header (file code 9994, version 1000), each record's length and counts against the bytes left, and that parts rise (no point emitted twice); the running caps over every map (20,000 shapes, 200,000 coordinates emitted), 16 MB per file, 128 dBASE fields and 2 M attribute characters apply, and a hit is noted. A projected shapefile (not longitude/latitude) or one not in the import keeps the map with its data bindings and colours, empty shapes, and a note. **SQL spatial layers** (`MapSpatialDataSet`) keep their data set as the shapes' data set and the spatial field as `geometry`; at render time the map decodes the field (`src/engine/geo.js`): the geography binary as the driver returns it (bytes, a JSON `{type:'Buffer'}`, `0x…` hex or base64), WKT (`POINT`, `LINESTRING`, `POLYGON`, `MULTILINESTRING`, `MULTIPOLYGON`, optional `SRID=n;`, Z/M dropped) or GeoJSON. Write the query to return `Geo.STAsText()` or the column itself. Decoding is bounded like the import: emitted coordinates count against the map's 200,000 cap (the shape that passes it and those after are not drawn, with a warning), WKT nests at most 3 deep and is at most 4 MB, and an unreadable value is named in a warning. Point layers keep their data set (set latitude and longitude, noted); tile layers, middle colours and size/marker rules are noted. **Not supported**: custom report items, RDL 2005 Table/Matrix/List (upgrade the file in Report Builder first). |
 | Actions | Hyperlinks, drill-through (to the imported report with that file name, with parameters), bookmark links, bookmarks and document map labels. |
@@ -252,27 +252,27 @@ Tested on 32 Microsoft sample reports (`tests/fixtures/rdl/corpus`, MIT): all im
 
 ### JasperReports import
 
-`POST /api/reports/import` with `content-type: application/xml` (the home page's **Import file** does this for `.jrxml`) converts a JasperReports design, JasperReports 3 to 6 (`<textField><reportElement …/>`) or the 7.x format (`<element kind="…">`). XML imports are told apart by their root element (`src/importers/index.js`, `importXmlReport`). In code: `importJrxml(xmlText, { name })` from `src/importers/jrxml.js`, `{ definition, warnings, stats, error? }`, never throws. Like the SSRS importer it rewrites the design into the RDLX-JSON shape and reuses the ActiveReports mapping, notes and stats; the file is untrusted in the same way (the safe XML reader; the only DOCTYPE dropped is a bare reference to the JasperReports DTD, one with an internal subset is refused; expressions capped at 20,000 characters; variables inlined at most 16 deep; the output budget).
+`POST /api/reports/import` with `content-type: application/xml` (the home page's **Import file** does this for `.jrxml`) converts a JasperReports design, JasperReports 3 to 6 (`<textField><reportElement …/>`) or the 7.x format (`<element kind="…">`). XML imports are told apart by their root element (`src/importers/index.js`, `importXmlReport`). In code (repository only, see SSRS above): `importJrxml(xmlText, { name })` from `src/importers/jrxml.js`, `{ definition, warnings, stats, error? }`, never throws. Like the SSRS importer it rewrites the design into the RDLX-JSON shape and reuses the ActiveReports mapping, notes and stats; the file is untrusted in the same way (the safe XML reader; the only DOCTYPE dropped is a bare reference to the JasperReports DTD, one with an internal subset is refused; expressions capped at 20,000 characters; variables inlined at most 16 deep; the output budget).
 
-| JasperReports | In ReportWright |
+| JasperReports | In ReportLeaf |
 |---|---|
 | Bands | Title, then the page header and column header on page 1 (later pages: the page header band, column header included); the detail and the groups as a banded list (group header and footer bands, several bands per section stacked, a band's `printWhenExpression` kept); summary; column footer above the page footer. Several detail columns (`columnCount`): body columns. Background, no-data and last-page-footer bands: a note. Book reports (`sectionType="Part"`): each part a subreport on its own pages. |
-| Elements | Text fields (pattern → format, stretch → can grow, hyperlinks, anchors, tooltips), static text, images (a field: database image; a path: needs a URL), lines, rectangles (rounded), ellipses, frames, subreports (and their parameters; import the target too), page breaks. Lists (`jr:list`) become lists, barcodes (Barbecue, Barcode4J) barcodes. Charts become ReportWright charts: pie, bar/column (horizontal, stacked), line, area, XY and time series, scatter, bubble, meter and thermometer (gauge), candlestick, high-low, Gantt; 3D charts are drawn flat. Crosstabs become matrices: row and column groups (bucket expressions, ascending/descending), measures (Sum, Count, DistinctCount, Average, Lowest, Highest, First…) as values, `totalPosition` Start/End as group totals with their header text, the header cell as the corner, header, cell and total styles and patterns; several measures in a cell become several values. Shapes and extra elements in crosstab cells, percentage measures and crosstab parameters are noted. **Not converted** (noted): table components, generic elements, multi-axis charts. |
+| Elements | Text fields (pattern → format, stretch → can grow, hyperlinks, anchors, tooltips), static text, images (a field: database image; a path: needs a URL), lines, rectangles (rounded), ellipses, frames, subreports (and their parameters; import the target too), page breaks. Lists (`jr:list`) become lists, table components (`jr:table`) tables (column groups, headers, footers, groups, cell styles, column conditions, no-data cell), barcodes (Barbecue, Barcode4J) barcodes. Charts become ReportLeaf charts: pie, bar/column (horizontal, stacked), line, area, XY and time series, scatter, bubble, meter and thermometer (gauge), candlestick, high-low, Gantt; 3D charts are drawn flat. Crosstabs become matrices: row and column groups (bucket expressions, ascending/descending), measures (Sum, Count, DistinctCount, Average, Lowest, Highest, First…) as values, `totalPosition` Start/End as group totals with their header text, the header cell as the corner, header, cell and total styles and patterns; several measures in a cell become several values. Shapes and extra elements in crosstab cells, percentage measures and crosstab parameters are noted. **Not converted** (noted): generic elements, multi-axis charts. |
 | Styles | Named styles with parents, the default style, conditional styles (colours, bold, italic as `IIF`), boxes (pens per side, padding), fonts, alignment. Markup (`markup="html"`, `"styled"`, `"rtf"`, `isStyledText`) becomes a rich text item: `b`, `i`, `u`, `sup`, `sub`, `br`, `li`, `<font face size color>`, `<style isBold isItalic isUnderline isStrikeThrough forecolor backcolor size fontName>`, and RTF `\b \i \ul \strike \super \sub \par \line \'hh \uN`; other tags are dropped with their text kept (noted). Bounded: 100,000 characters in, 200,000 out, 32 levels, 20,000 tags (a cut is noted). A text field whose HTML comes from an expression is a rich text item with `htmlFromData` (noted); styled or RTF markup built by an expression shows as plain text (noted). `rotation="Left"`, `"Right"`, `"UpsideDown"` → `rotate` 270, 90, 180 (rotated rich text is drawn upright, noted). |
-| Data | The main query: SQL with `$P{x}` → `@x` (a `sql` source; set `PW_DB_<NAME>`); `$P!{…}` and `$X{…}` are noted. No query (a Java data source) or xPath/JSON/CSV queries: a JSON source to point at the data. Sub-datasets become data sets; fields keep their type; `filterExpression` and `sortField` map. Parameters keep their type, description, `isForPrompting`, literal and expression defaults; parameters holding Java objects (images, connections, maps) are left out. |
+| Data | The main query: SQL with `$P{x}` → `@x` (a `sql` source; set `PW_DB_<NAME>`); `$P!{…}` and `$X{…}` are noted. No query (a Java data source) or xPath/JSON/CSV queries: a JSON source to point at the data. Sub-datasets become data sets, one per distinct set of parameter values passed to them; fields keep their type; `filterExpression` and `sortField` map. Parameters keep their type, description, `isForPrompting`, literal and expression defaults; parameters holding Java objects (images, connections, maps) are left out. |
 | Variables | Inlined where used as aggregates with their reset scope: `calculation="Sum"` with `resetType="Group"` is `Sum(…, "Group")`; report totals use the whole data set; in the detail band the running value Jasper prints there (a report-wide running total restarts per group, noted). Count, DistinctCount, Average, Lowest, Highest, StandardDeviation, Variance, First. `PAGE_NUMBER` (and with `evaluationTime="Report"` the page count), `REPORT_COUNT`, `<group>_COUNT`. Page and column totals add up over their band's rows (noted); `PAGE_COUNT`, `COLUMN_*` and scriptlet-set (`System`) variables show as text. |
-| Expressions | Java and Groovy (`src/importers/java.js`): `$F{}`, `$P{}`, `$V{}`, `+` as concatenation when a side is a String (by field class), arithmetic, `%`, comparisons, `==`/`!=` with `null`, `&&`, `||`, `!`, the ternary and Groovy's `?:`, casts and boxing (`new Double(…)`, `.intValue()`), `String`/`Math`/`Date` methods (`substring`, `toUpperCase`, `trim`, `length`, `startsWith`, `equals`…), `String.valueOf`, `Integer.parseInt`, `msg("…{0,number,0.00}…", …)`, and the JasperReports functions (`UPPER`, `IF`, `CONCATENATE`, `DATEFORMAT`, `ROUND`…). What is not translated (`instanceof`, `new SimpleDateFormat(…)`, Groovy `${}` strings, resource bundles `$R{}`, unknown methods) is shown as text with a note. |
+| Expressions | Java and Groovy (`src/importers/java.js`): `$F{}`, `$P{}`, `$V{}`, `+` as concatenation when a side is a String (by field class), arithmetic, `%`, comparisons, `==`/`!=` with `null`, `&&`, `||`, `!`, the ternary and Groovy's `?:`, casts and boxing (`new Double(…)`, `.intValue()`), `String`/`Math`/`Date` methods (`substring`, `toUpperCase`, `trim`, `length`, `startsWith`, `equals`…), `String.valueOf`, `Integer.parseInt`, `msg("…{0,number,0.00}…", …)`, and the JasperReports functions (`UPPER`, `IF`, `CONCATENATE`, `DATEFORMAT`, `ROUND`…), `new SimpleDateFormat("…")` and `new DecimalFormat("…")` with `.format(…)`. What is not translated (`instanceof`, Groovy `${}` strings, resource bundles `$R{}`, unknown methods) is shown as text with a note. |
 
 Tested on 49 JasperReports demo samples (`tests/fixtures/jrxml/corpus`, LGPL-3.0; 39 in the 6.x format, 10 in the 7.x format): all import, validate and render; 1,492 elements: 1,368 mapped, 121 approximated, 3 dropped (99.8% kept). Most frequent notes: fonts not bundled (49), SQL connection to set (28), rows from Java code (25), style templates not in the file (25), two-column detail (14), column header in the page header (14), page/column totals (24), `PAGE_COUNT`/`COLUMN_COUNT` (24).
 
 ### BIRT import
 
-`.rptdesign` files go through the same route (the home page's **Import file**). In code: `importBirt(xmlText, { name })` from `src/importers/birt.js`. Same front-end design and the same untrusted-file rules (no DTDs, caps, bound columns resolved at most 12 deep, the output budget).
+`.rptdesign` files go through the same route (the home page's **Import file**). In code (repository only, see SSRS above): `importBirt(xmlText, { name })` from `src/importers/birt.js`. Same front-end design and the same untrusted-file rules (no DTDs, caps, bound columns resolved at most 12 deep, the output budget).
 
-| BIRT | In ReportWright |
+| BIRT | In ReportLeaf |
 |---|---|
 | Layout | BIRT flows items top to bottom: they are stacked with their height, or one estimated from the text. Master page: size (`us-letter`, `a4`, `a5`, `a3`, `us-legal`, custom), orientation, margins, page header and footer. Several master pages: the first. |
-| Items | Tables (column widths, header, groups with header and footer rows, detail, footer, spans, the `table-header`/`table-detail`… selectors, highlight rules as `IIF` colours, sorts, filters, group sort and page breaks), grids (each cell's items at its column and row), lists (banded list with groups), labels, data (bound columns, number and date formats), text (HTML reduced to text, `<value-of>` as expressions), dynamic text, auto text (page number, total pages), images (embedded, URL, data), drill-through, hyperlinks, bookmarks, visibility. Crosstabs become matrices: the cube's levels are row and column groups (a date level is its year, quarter, month or day), measures (sum, count, average, min, max…) values, grand totals and subtotals (`aggregationHeader`) group totals with their labels, the header cell the corner, cell styles and number formats; other items in cells and computed measures are noted. **Charts** become ReportWright charts: bar (column, or bar when transposed), line, area, pie, scatter, bubble, stock (candlestick), radar, meter (gauge); tube, cone and pyramid as columns; the base axis series is the category, each value series its value aggregated as its grouping says (Sum by default; a 'category grouping off' chart is noted), a series query groups the series, mixed series types keep their type, stacked subtypes stack, the title, legend (shown or not) and axis titles carry over. Other chart types (Gantt, difference…) are left out with a note. Bounded: 500 charts per report, 32 series per chart (noted). **Event scripts** (`onCreate`, `onRender`) that only set a style become style expressions: `this.getStyle().p = "v";` and `if (cond) this.getStyle().p = "v"; [else this.getStyle().p = "w";]` (braces allowed) for colour, background, font weight, style, size and alignment, with a condition the expression translator handles (2,000 characters per script; strings, nesting and statements read in one pass). **Not converted** (noted): items from libraries, other event scripts. |
+| Items | Tables (column widths, header, groups with header and footer rows, detail, footer, spans, the `table-header`/`table-detail`… selectors, highlight rules as `IIF` colours, sorts, filters, group sort and page breaks), grids (each cell's items at its column and row), lists (banded list with groups), labels, data (bound columns, number and date formats), text (HTML reduced to text, `<value-of>` as expressions), dynamic text, auto text (page number, total pages), images (embedded, URL, data), drill-through, hyperlinks, bookmarks, visibility. Crosstabs become matrices: the cube's levels are row and column groups (a date level is its year, quarter, month or day), measures (sum, count, average, min, max…) values, grand totals and subtotals (`aggregationHeader`) group totals with their labels, the header cell the corner, cell styles and number formats; other items in cells and computed measures are noted. **Charts** become ReportLeaf charts: bar (column, or bar when transposed), line, area, pie, scatter, bubble, stock (candlestick), radar, meter (gauge); tube, cone and pyramid as columns; the base axis series is the category, each value series its value aggregated as its grouping says (Sum by default; a 'category grouping off' chart is noted), a series query groups the series, mixed series types keep their type, stacked subtypes stack, the title, legend (shown or not) and axis titles carry over. Other chart types (Gantt, difference…) are left out with a note. Bounded: 500 charts per report, 32 series per chart (noted). **Event scripts** (`onCreate`, `onRender`) that only set a style become style expressions: `this.getStyle().p = "v";` and `if (cond) this.getStyle().p = "v"; [else this.getStyle().p = "w";]` (braces allowed) for colour, background, font weight, style, size and alignment, with a condition the expression translator handles (2,000 characters per script; strings, nesting and statements read in one pass). **Not converted** (noted): items from libraries, other event scripts. |
 | Data | JDBC data sources: `sql` sources (set `PW_DB_<NAME>`); flat-file, XML and scripted sources: a JSON source to point at the data. Data sets: the result set (typed fields), computed columns, filters, the query with each `?` bound to the report parameter its data set parameter links to. Joint and scripted data sets: a note. |
 | Parameters | Types, prompt text, defaults, required/null/blank, hidden, multi-value, static choices, choices from a data set (`row["X"]` value and label). |
 | Expressions | BIRT's JavaScript: `row["X"]` (bound columns, resolved; their aggregates `SUM`, `COUNT`, `COUNTDISTINCT`, `AVE`, `MIN`, `MAX`, `FIRST`, `LAST`, `RUNNINGSUM` with `aggregateOn` as the group scope), `dataSetRow["X"]`, `params["P"].value`, `row.__rownum`, `Total.sum(…)` and friends, `BirtStr`, `BirtMath`, `BirtDateTime`, `BirtComp`, `Formatter.format`, string methods, and the Java forms above. Statements (`;`, `var`), `reportContext`, `vars`, filtered aggregates and ranks show as text with a note. |
@@ -303,7 +303,7 @@ curl -F original=@sales-ssrs.pdf -F converted=@sales-rw.pdf -H "Authorization: B
 |---|---|
 | `PW_OIDC_ISSUER`, `PW_OIDC_CLIENT_ID`, `PW_OIDC_CLIENT_SECRET` | OpenID Connect (authorization code + PKCE). Register `https://<PW_BASE_URL>/api/auth/oidc/callback` as the redirect URI. `PW_OIDC_SCOPES` (default `openid email profile`), `PW_OIDC_GROUPS_CLAIM` (default `groups`), `PW_OIDC_NAME` (button label). The ID token must carry `email_verified: true` |
 | `PW_SAML_ENTRY_POINT`, `PW_SAML_IDP_CERT` (PEM or base64, or `PW_SAML_IDP_CERT_FILE`), `PW_SAML_IDP_ISSUER` (all three required) | SAML 2.0 (HTTP-Redirect request, HTTP-POST response, signed assertions required). SP metadata: `/api/auth/saml/metadata`; ACS: `/api/auth/saml/acs`. `PW_SAML_ISSUER` (SP entity id), `PW_SAML_EMAIL_ATTR`, `PW_SAML_GROUPS_ATTR` (default `groups`), `PW_SAML_NAME` |
-| `PW_SSO_ROLE_MAP` | `idp-admins=admin,idp-designers=designer`: an IdP group or role value → ReportWright role (the highest wins) |
+| `PW_SSO_ROLE_MAP` | `idp-admins=admin,idp-designers=designer`: an IdP group or role value → ReportLeaf role (the highest wins) |
 | `PW_SSO_DEFAULT_ROLE` | Role without a mapped value: `viewer` (default), `designer`, `admin`, or `none` to refuse the sign-in |
 | `PW_PASSWORD_LOGIN=off` | No password sign-in while SSO is set up |
 | `PW_SSO_ALLOWED_DOMAINS` | `acme.com,acme.co.uk`: only these email domains may sign in with SSO |
@@ -350,9 +350,9 @@ Details and settings: [GOVERNANCE.md](GOVERNANCE.md).
 The viewer is one component: the `/viewer/<id>` page, the designer's Preview tab, `mountViewer()` on other sites and the interactive HTML export all use it.
 
 ```html
-<script src="https://reports.example.com/embed/reportwright-viewer.js"></script>
+<script src="https://reports.example.com/embed/reportleaf-viewer.js"></script>
 <script>
-  ReportWright.mountViewer('#report', {
+  ReportLeaf.mountViewer('#report', {
     server: 'https://reports.example.com',
     report: 'loan-statement',
     params: { accountId: 'LN-2025-001982' },
@@ -425,12 +425,12 @@ A range with one bound filled takes the other from `min`/`max`. Filter with both
 The designer embeds like the viewer. It loads only on pages that ask for it (the viewer's script stays the same size), and it renders in a shadow root so the host page's styles do not leak in.
 
 ```html
-<script src="https://reports.example.com/embed/reportwright-viewer.js"></script>
+<script src="https://reports.example.com/embed/reportleaf-viewer.js"></script>
 <script>
-  const designer = await ReportWright.mountDesigner('#designer', {
+  const designer = await ReportLeaf.mountDesigner('#designer', {
     server: 'https://reports.example.com',
     definition,                              // or report: 'id' to load it from the server
-    onSave: (def) => saveToMyApp(def),       // without onSave, Save writes to the ReportWright server (PUT /api/reports/<report>)
+    onSave: (def) => saveToMyApp(def),       // without onSave, Save writes to the ReportLeaf server (PUT /api/reports/<report>)
     onOpen: () => pickAReport(),             // adds an Open… button; return a definition (or a promise of one)
     readOnly: false,                         // true: no Save, no toolbox, nothing can be changed
     toolbox: { hide: ['map', 'chart'] },     // tool ids: textbox, richtext, table, image, line, shape, list, container, chart,
@@ -444,28 +444,28 @@ The designer embeds like the viewer. It loads only on pages that ask for it (the
 </script>
 ```
 
-Keyboard shortcuts work only for keys typed in the designer, never in the host page; typing in the designer's own inputs is never a shortcut (Backspace in a field does not delete the selected item). One designer per page. As an ES module: `import { mountDesigner } from '@reportwright/viewer/designer'`.
+Keyboard shortcuts work only for keys typed in the designer, never in the host page; typing in the designer's own inputs is never a shortcut (Backspace in a field does not delete the selected item). One designer per page. As an ES module: `import { mountDesigner } from '@reportleaf/viewer/designer'`.
 
 ## Framework packages and types
 
 | Package | Use |
 |---|---|
-| `@reportwright/viewer` | `mountViewer`, and `mountDesigner` from `@reportwright/viewer/designer` |
-| `@reportwright/react` | `<ReportWrightViewer server report params style />`, `<ReportWrightDesigner server definition onSave />` |
-| `@reportwright/vue` | `<ReportWrightViewer :options="{ server, report }" />`, `<ReportWrightDesigner :options="…" @ready="…" />` |
-| `@reportwright/svelte` | `<div use:reportWrightViewer={{ server, report }}>`, `use:reportWrightDesigner` (actions: no compiler step) |
-| `@reportwright/angular` | `defineReportWrightElements()`, then `<reportwright-viewer [options]="…">` and `<reportwright-designer (pw-save)="…">` with `CUSTOM_ELEMENTS_SCHEMA` |
-| `@reportwright/engine` | `render`, the exporters, `defaultFontStore()` |
-| `@reportwright/fonts` | the fonts, shaper and subsetter the engine loads (install next to it) |
-| `@reportwright/cli` | the `pw` command line |
+| `@reportleaf/viewer` | `mountViewer`, and `mountDesigner` from `@reportleaf/viewer/designer` |
+| `@reportleaf/react` | `<ReportLeafViewer server report params style />`, `<ReportLeafDesigner server definition onSave />` |
+| `@reportleaf/vue` | `<ReportLeafViewer :options="{ server, report }" />`, `<ReportLeafDesigner :options="…" @ready="…" />` |
+| `@reportleaf/svelte` | `<div use:reportLeafViewer={{ server, report }}>`, `use:reportLeafDesigner` (actions: no compiler step) |
+| `@reportleaf/angular` | `defineReportLeafElements()`, then `<reportleaf-viewer [options]="…">` and `<reportleaf-designer (pw-save)="…">` with `CUSTOM_ELEMENTS_SCHEMA` |
+| `@reportleaf/engine` | `render`, the exporters, `defaultFontStore()` |
+| `@reportleaf/fonts` | the fonts, shaper and subsetter the engine loads (install next to it) |
+| `@reportleaf/cli` | the `pw` command line |
 
-The wrappers are thin: the framework and `@reportwright/viewer` are peer dependencies, nothing is bundled, and the viewer loads on mount, so server rendering (Next.js, Nuxt, SvelteKit, Angular SSR) never touches `window`. A viewer remounts when what it shows changes; a designer only for another `report` or a new `definition` object, so it keeps its edits. In React, a `style.height` on the component makes the viewer fill it.
+The wrappers are thin: the framework and `@reportleaf/viewer` are peer dependencies, nothing is bundled, and the viewer loads on mount, so server rendering (Next.js, Nuxt, SvelteKit, Angular SSR) never touches `window`. A viewer remounts when what it shows changes; a designer only for another `report` or a new `definition` object, so it keeps its edits. In React, a `style.height` on the component makes the viewer fill it.
 
 Types: every package ships `.d.ts`. The engine's API and the viewer's options are generated from their JSDoc; the report definition has hand-written types:
 
 ```ts
-import type { Report, Item } from '@reportwright/engine';
-const report: Report = { $schema: 'reportwright/report@1', sections: { body: { items: [{ type: 'textbox', x: 0, y: 0, w: 200, h: 20, value: '=Fields.name' }] } } };
+import type { Report, Item } from '@reportleaf/engine';
+const report: Report = { $schema: 'reportleaf/report@1', sections: { body: { items: [{ type: 'textbox', x: 0, y: 0, w: 200, h: 20, value: '=Fields.name' }] } } };
 ```
 
 Build them with `npm run build:packages`; `tests/fixtures/types/consumer.ts` is type-checked by the unit tests.

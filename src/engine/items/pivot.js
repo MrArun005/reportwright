@@ -283,10 +283,11 @@ export function buildPivot(item, rows, ctx, lc) {
 
   /* ---- values ---- */
   const scopeName = (g, l, axis) => g.name || `${axis === 'r' ? 'Row' : 'Column'}Group${l + 1}`;
-  const evalAgg = (expr, cellRows, scopes) => {
-    // an empty intersection: a count is 0 (SSRS); any other aggregate is blank
-    if (!cellRows.length) return /^=\s*(Count|CountDistinct|CountRows)\s*\(/i.test(String(expr)) ? 0 : null;
-    try { return evalValue(expr, { ...ctx, fields: cellRows[0], aggRows: cellRows, aggIndex: undefined, scopes }); } catch (e) { lc.warn(`${who}: ${e.message}`); return null; }
+  const evalAgg = (expr, cellRows, scopes, empty) => {
+    // an empty intersection: the value's `empty`, or a count is 0 (SSRS) and any other aggregate is blank
+    if (!cellRows.length && empty != null) expr = empty;
+    else if (!cellRows.length) return /^=\s*(Count|CountDistinct|CountRows)\s*\(/i.test(String(expr)) ? 0 : null;
+    try { return evalValue(expr, { ...ctx, fields: cellRows[0] || null, aggRows: cellRows, aggIndex: undefined, scopes }); } catch (e) { lc.warn(`${who}: ${e.message}`); return null; }
   };
   const baseScopes = { ...(ctx.scopes || {}), [who]: { rows, index: -1 } };
   const scopesFor = (re, ce) => {
@@ -350,8 +351,15 @@ export function buildPivot(item, rows, ctx, lc) {
       header[l].push(withClick({ c: c0, text: n.label, rowSpan: last ? C - l : 1, colSpan: cs.count.get(n) * V, role: 'group', level: l, toggle: n.toggle || undefined }, clickOf(cg[l]), n, e.chain.slice(0, l + 1), cg, 'c'));
     });
     if (e.kind === 'total') header[e.level].push(withClick({ c: c0, text: cg[e.level].totalLabel ?? 'Total', rowSpan: C - e.level, colSpan: V, role: 'total', level: e.level }, clickOf(cg[e.level], 'totalAction'), e.node, e.chain, cg, 'c'));
-    if (valueRow) vals.forEach((v, vi) => header[H - 1].push({ c: c0 + vi, text: v.label ?? v.name ?? (C === 0 ? 'Value' : ''), rowSpan: 1, colSpan: 1, role: 'value' }));
+    if (valueRow) vals.forEach((v, vi) => header[H - 1].push({ c: c0 + vi, text: v.label ?? v.name ?? (C === 0 ? 'Value' : ''), rowSpan: 1, colSpan: 1, role: 'value', v: vi }));
   });
+
+  // a column group without a header row of its own (its texts are over the values): cells that reach over the row lose a line
+  for (let l = C - 1; l >= 0 && valueRow; l--) {
+    if (cg[l].hideHeader !== true || (cg[l].total && cg[l].total !== 'none')) continue;
+    for (let k = 0; k <= l; k++) for (const c of header[k]) if (k + (c.rowSpan || 1) > l && c.rowSpan > 1) { c.rowSpan--; if (k === l) header[l + 1].push(c); }
+    header.splice(l, 1);
+  }
 
   /* ---- body rows ---- */
   const body = [];
@@ -385,7 +393,8 @@ export function buildPivot(item, rows, ctx, lc) {
       const v = vals[ce.v];
       const cr = cellRows(rn, ce.node);
       const scopes = scopesFor(re, ce.entry);
-      let val = evalAgg(v.value || '=Count(Fields)', cr, scopes);
+      const total = re.kind === 'total' || ce.kind === 'total';
+      let val = evalAgg((total && v.totalValue) || v.value || '=Count(Fields)', cr, scopes, v.empty);
       if (isPct(v) && val != null) {
         const d = v.show === 'percentOfTotal' ? den(ce.v, 't', rowRoot, scopes) : v.show === 'percentOfRow' ? den(ce.v, 'r', rn, scopes) : den(ce.v, 'c', ce.node, scopes);
         val = typeof val === 'number' && typeof d === 'number' && d !== 0 ? val / d : null;

@@ -15,7 +15,7 @@ const lazy = (mb, headers = {}) => {
 
 describe('GET /api/data/proxy: body cap', () => {
   beforeEach(() => { process.env.PW_PROXY_ALLOW = 'api.example.com'; });
-  const get = async () => (await import('../../app/api/data/proxy/route.js')).GET(new Request('http://localhost/api/data/proxy?url=' + encodeURIComponent('https://api.example.com/rows')));
+  const get = async () => (await import('../../src/app/api/data/proxy/route.js')).GET(new Request('http://localhost/api/data/proxy?url=' + encodeURIComponent('https://api.example.com/rows')));
 
   it('an answer with no content-length is cut off past 5 MB, not read whole', async () => {
     upstream.mockResolvedValueOnce(lazy(40));

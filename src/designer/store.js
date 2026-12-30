@@ -5,6 +5,7 @@ import { produce } from 'immer';
 import { ITEMS } from '@/engine/items/index.js';
 import { shapeErrors, itemListErrors, MAX_NESTING } from '@/engine/schema/shape.js';
 import { resolvePage } from '@/engine/units.js';
+import { rowCells as placeCells } from '@/engine/items/cells.js';
 import { t } from '@/i18n/index.js';
 
 export const SECTIONS = [
@@ -95,7 +96,7 @@ export function normalize(def) {
       it.id ||= stableId(`${path.get(it)}/${it.name}`, ids);
       if (NESTING.has(it.type)) it.items ||= [];
       // a table's height is its rows': kept in step, so items below it do not shift when it is first edited
-      if (it.type === 'table' && Array.isArray(it.columns)) tableSync(it);
+      if (it.type === 'table' && Array.isArray(it.columns)) { fillSpans(it); tableSync(it); }
     });
     // a body lower than its lowest item grows to it (no extra room added: opening a report never moves a band)
     for (const b of Array.isArray(d.sections.body) ? d.sections.body : [d.sections.body]) {
@@ -235,7 +236,7 @@ export const newDesignerStore = () => createStore((set, get) => ({
     if (readOnly) return;
     set({ saving: true, saveError: null });
     try {
-      // embedded: the host app saves (onSave gets a plain copy), or the ReportWright server it named
+      // embedded: the host app saves (onSave gets a plain copy), or the ReportLeaf server it named
       if (embed?.onSave) await embed.onSave(JSON.parse(JSON.stringify(def)));
       else {
         if (!id) throw new Error('This report has no id to save to');
@@ -540,7 +541,7 @@ export function selectAllItems() {
 
 export function cloneWithIds(it, used) {
   const c = JSON.parse(JSON.stringify(it));
-  const fix = (x) => { x.id = rid(); x.name = uniqueName(used, String(x.name || 'Item').replace(/\d+$/, '')); (x.items || []).forEach(fix); };
+  const fix = (x) => { if (x.type === 'table' && Array.isArray(x.columns)) fillSpans(x); x.id = rid(); x.name = uniqueName(used, String(x.name || 'Item').replace(/\d+$/, '')); (x.items || []).forEach(fix); };
   fix(c);
   return c;
 }
@@ -708,6 +709,20 @@ export function selectCells(id, list, anchor) {
   S().select({ kind: 'cell', id, part: f.part, row: f.row, col: f.col, ...(cells.length > 1 ? { cells } : {}), anchor: anchor || f });
 }
 
+/**
+ * A row may leave out the cells its colSpans cover ([{ Subtotal, colSpan: 3 }, { =Sum }]: the RDL and HTML way). The
+ * designer finds a cell by its column, so such a row gets a null under each colSpan, by the engine's own rule
+ * (engine/items/cells.js). A cell past the last column (never drawn) stays at the end: nothing in the file is dropped.
+ */
+export function fillSpans(t) {
+  const n = t.columns.length;
+  for (const row of allRows(t)) {
+    if (!Array.isArray(row?.cells)) continue;
+    const { at } = placeCells(row.cells, n);
+    const kept = new Set(at), given = row.cells.filter(Boolean);
+    if (row.cells.length < n && given.some(c => Number(c.colSpan) > 1)) row.cells = [...at, ...given.filter(c => !kept.has(c))];
+  }
+}
 export function tableSync(t) {
   t.w = round(t.columns.reduce((s, c) => s + c.width, 0));
   t.h = round(allRows(t).reduce((a, r) => a + (r.height || 18), 0));

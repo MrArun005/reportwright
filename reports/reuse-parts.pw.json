@@ -1,5 +1,5 @@
 {
-  "$schema": "reportwright/report@1",
+  "$schema": "reportleaf/report@1",
   "name": "Reuse parts",
   "locale": "en-IN",
   "currency": "INR",

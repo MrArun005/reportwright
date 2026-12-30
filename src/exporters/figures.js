@@ -3,6 +3,7 @@
 // visual drew (the engine tags them, layout.js `tag`), cut out of the page as one picture. The picture is an SVG of
 // those items with their text turned into glyph outlines (Word, PowerPoint and rasterisers do not have the report's
 // fonts), plus a PNG of it for readers without SVG support.
+import { loadSharp } from './sharp.js';
 import { pageToSvg } from './svg.js';
 import { dataUriBytesOf, imageInfoOf, IMAGE_LIMITS } from '../engine/image.js';
 
@@ -205,8 +206,7 @@ export async function rasterize(svg, w, h, opt = {}) {
       } finally { URL.revokeObjectURL(url); }
     }
     if (/** @type {any} */ (globalThis).process?.versions?.node) {
-      const name = 'sharp'; // not bundled for the browser: a runtime import in Node only
-      const sharp = (await import(/* @vite-ignore */ /* webpackIgnore: true */ /* turbopackIgnore: true */ name)).default;
+      const sharp = await loadSharp(); // a runtime import in Node only; a stub in the browser build
       return new Uint8Array(await sharp(Buffer.from(svg), { density: 72 * scale }).resize(W, H, { fit: 'fill' }).png().toBuffer());
     }
   } catch { /* no rasteriser: SVG only */ }

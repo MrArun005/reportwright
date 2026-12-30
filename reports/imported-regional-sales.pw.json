@@ -1,5 +1,5 @@
 {
-  "$schema": "reportwright/report@1",
+  "$schema": "reportleaf/report@1",
   "name": "Imported regional sales",
   "locale": "en-IN",
   "currency": "INR",
@@ -1238,7 +1238,10 @@
               "name": "PivotRegion",
               "sort": "asc",
               "total": "after",
-              "width": 113.39
+              "width": 113.39,
+              "style": {
+                "fontWeight": "normal"
+              }
             }
           ],
           "columnGroups": [
@@ -1246,17 +1249,26 @@
               "expr": "=Fields.quarter",
               "name": "QuarterGroup",
               "sort": "asc",
-              "total": "after"
+              "total": "after",
+              "style": {
+                "textAlign": "right"
+              }
             }
           ],
           "values": [
             {
               "value": "=Sum(Fields.amount)",
-              "format": "n0"
+              "format": "n0",
+              "columnTotalStyle": {
+                "fontWeight": "bold"
+              }
             }
           ],
           "columnWidth": 85.04,
           "corner": "Region",
+          "style": {
+            "padding": 0
+          },
           "headerStyle": {
             "fontWeight": "bold",
             "textAlign": "right",
@@ -1268,6 +1280,9 @@
               4
             ]
           },
+          "cornerStyle": {
+            "backgroundColor": "transparent"
+          },
           "cellStyle": {
             "padding": [
               2,
@@ -1278,14 +1293,6 @@
           },
           "totalStyle": {
             "fontWeight": "bold",
-            "padding": [
-              2,
-              4,
-              2,
-              4
-            ]
-          },
-          "style": {
             "padding": [
               2,
               4,

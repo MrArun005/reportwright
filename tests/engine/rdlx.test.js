@@ -134,7 +134,7 @@ describe('invoice (older layout: Body, PageHeader, PageFooter)', () => {
   const { definition: def, warnings, stats } = load('invoice.rdlx-json');
   it('is a valid report', () => {
     expect(validate(def).errors).toEqual([]);
-    expect(def.$schema).toBe('reportwright/report@1');
+    expect(def.$schema).toBe('reportleaf/report@1');
     expect(def.name).toBe('Invoice');
   });
   it('maps the page, locale and parameters', () => {
@@ -460,7 +460,7 @@ describe('text styling (phase 1)', () => {
     expect(t.shrinkToFit).toBe(true);
     expect(r.warnings.join(' ')).not.toMatch(/underline|background image|justify/i);
   });
-  it('turns ActiveReports angles (counter-clockwise) into ReportWright rotation (clockwise)', () => {
+  it('turns ActiveReports angles (counter-clockwise) into ReportLeaf rotation (clockwise)', () => {
     expect(one({ Angle: '90' }).definition.sections.body.items[0].rotate).toBe(270);
     expect(one({ Angle: '-90' }).definition.sections.body.items[0].rotate).toBe(90);
     expect(one({ Angle: '45' }).definition.sections.body.items[0].rotate).toBe(315);

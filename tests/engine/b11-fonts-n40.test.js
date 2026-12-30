@@ -1,6 +1,6 @@
 // N40: render() and exportPdf() need no FontStore, and need not share one: each defaults to the store over
-// @reportwright/fonts, and exportPdf loads the fonts the model uses into whatever store it gets. (The repo has no
-// installed @reportwright/fonts, so "none" for Inter is checked in packages.test.js against the packed packages.)
+// @reportleaf/fonts, and exportPdf loads the fonts the model uses into whatever store it gets. (The repo has no
+// installed @reportleaf/fonts, so "none" for Inter is checked in packages.test.js against the packed packages.)
 import { describe, it, expect } from 'vitest';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -34,8 +34,8 @@ describe('N40: fonts are optional on render and export', () => {
     const model = await render(report('Inter'), { fontStore: store(), exportData: true });
     for (const f of [exportDocx, exportPptx, exportXlsx]) expect((await f(model, { fonts: store() }))[0]).toBe(0x50);
   }, 30000);
-  it('without @reportwright/fonts an Inter render says what to do, not "this.loader is not a function"', async () => {
-    await expect(render(report('Inter'))).rejects.toThrow(/Install @reportwright\/fonts, or pass \{ fontStore \}/);
-    await expect(new FontStore(/** @type {any} */ (undefined)).load(['Inter-Regular'])).rejects.toThrow(/Install @reportwright\/fonts, or pass \{ fontStore \}/);
+  it('without @reportleaf/fonts an Inter render says what to do, not "this.loader is not a function"', async () => {
+    await expect(render(report('Inter'))).rejects.toThrow(/Install @reportleaf\/fonts, or pass \{ fontStore \}/);
+    await expect(new FontStore(/** @type {any} */ (undefined)).load(['Inter-Regular'])).rejects.toThrow(/Install @reportleaf\/fonts, or pass \{ fontStore \}/);
   });
 });

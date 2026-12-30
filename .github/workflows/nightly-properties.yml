@@ -1,6 +1,6 @@
 name: Nightly property tests
 # The designer store's property tests with a new random seed each night, and many more runs than CI's fixed seed.
-# A failure prints the seed and the shrunk counterexample: replay it with FC_SEED=<seed> npx vitest run
+# A failure prints the seed and the shrunk counterexample: replay it with FC_SEED=<seed> npm test --
 # tests/engine/store-properties.test.js, then keep it as a test (designer-paste-band.test.js has one).
 on:
   schedule:
@@ -32,5 +32,5 @@ jobs:
           RUNS_INPUT: ${{ github.event.inputs.runs }}
         run: |
           SEED="${SEED_INPUT:-$(od -An -N4 -tu4 /dev/urandom | tr -d ' ')}"
-          echo "FC_SEED=$SEED (replay: FC_SEED=$SEED npx vitest run tests/engine/store-properties.test.js)"
-          FC_SEED="$SEED" FC_RUNS="${RUNS_INPUT:-3000}" npx vitest run tests/engine/store-properties.test.js tests/engine/hostile-designer.test.js
+          echo "FC_SEED=$SEED (replay: FC_SEED=$SEED npm test -- tests/engine/store-properties.test.js)"
+          FC_SEED="$SEED" FC_RUNS="${RUNS_INPUT:-3000}" npm test -- tests/engine/store-properties.test.js tests/engine/hostile-designer.test.js

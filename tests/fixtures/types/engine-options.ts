@@ -1,7 +1,7 @@
 // Typed render() options and sort entries. Checked by tests/engine/b6g-types.test.js with skipLibCheck: false:
 // every @ts-expect-error line must be an error, and every other line must compile.
-import { render } from '@reportwright/engine';
-import type { RenderOptions } from '@reportwright/engine';
+import { render } from '@reportleaf/engine';
+import type { RenderOptions } from '@reportleaf/engine';
 import type { Report, SortSpec, TableCell } from '../../../packages/engine/report.js';
 
 const opts: RenderOptions = {

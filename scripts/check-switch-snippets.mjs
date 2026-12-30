@@ -1,7 +1,7 @@
-// Runs the ReportWright snippet shown on site/switch.html against the real engine and checks the result.
+// Runs the ReportLeaf snippet shown on site/switch.html against the real engine and checks the result.
 // The snippet is imported from site/switch/snippets.js, so what the page shows is what runs here.
 // Two substitutions, both for running inside this repo: the engine import points at packages/engine/entry.js,
-// and defaultFontStore() gets { fontsUrl } because @reportwright/fonts is not installed in the worktree.
+// and defaultFontStore() gets { fontsUrl } because @reportleaf/fonts is not installed in the worktree.
 // The pdfmake / react-pdf / Puppeteer / PDFKit snippets are NOT run (those libraries are not installed here).
 import fs from 'node:fs';
 import os from 'node:os';
@@ -13,7 +13,7 @@ import { RW_CODE, INVOICE_REPORT } from '../site/switch/snippets.js';
 const root = path.join(import.meta.dirname, '..');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'switch-check-'));
 const code = RW_CODE
-  .replace("'@reportwright/engine'", JSON.stringify(pathToFileURL(path.join(root, 'packages/engine/entry.js')).href))
+  .replace("'@reportleaf/engine'", JSON.stringify(pathToFileURL(path.join(root, 'packages/engine/entry.js')).href))
   .replace('defaultFontStore()', `defaultFontStore({ fontsUrl: ${JSON.stringify(path.join(root, 'public/fonts'))} })`)
   + '\nexport { model };\n';
 const file = path.join(dir, 'snippet.mjs');

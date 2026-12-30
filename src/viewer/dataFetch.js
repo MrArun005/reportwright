@@ -1,8 +1,8 @@
 // The browser's fetch for a report's data sources (viewer, render worker, designer previews, interactive HTML export).
 // A report is a stored definition someone else wrote, and the engine sends its URL, method, headers and body as written.
-// On the ReportWright server itself it may only read data: GET (or HEAD) sample data, the data proxy, or a path that is
-// not ReportWright's own (an API your reverse proxy serves on this host), and POST /api/data/sql (the engine's own SQL
-// call; the server checks who may run what). Never another ReportWright API with the viewer's cookie: an admin who opens
+// On the ReportLeaf server itself it may only read data: GET (or HEAD) sample data, the data proxy, or a path that is
+// not ReportLeaf's own (an API your reverse proxy serves on this host), and POST /api/data/sql (the engine's own SQL
+// call; the server checks who may run what). Never another ReportLeaf API with the viewer's cookie: an admin who opens
 // a report must not create a user, change permissions or read the audit log for it. Other sites get no cookies.
 
 /**
@@ -29,10 +29,16 @@ import { guardedFetch, redactUrl } from '../engine/data/guard.js';
  * multi-tenant app render on the server (its guard checks DNS), or pass a `fetch` that allows only the hosts you know.
  * `fetch` replaces the transport; the guard still runs before it (unsafeFetch turns it off).
  */
-let policy = { allowHosts: [], unsafeFetch: false, fetch: null };
-/** @param {{ allowHosts?: string[], unsafeFetch?: boolean, fetch?: typeof fetch|null }} [p] */
-export function setFetchPolicy({ allowHosts, unsafeFetch = false, fetch: f = null } = {}) {
-  policy = { allowHosts: (allowHosts || []).map(h => String(h).toLowerCase().replace(/^\[|\]$/g, '')), unsafeFetch: !!unsafeFetch, fetch: typeof f === 'function' ? f : null };
+let policy = { allowHosts: [], unsafeFetch: false, fetch: null, standalone: false };
+/**
+ * standalone: the npm viewer or designer with no ReportLeaf server (mountViewer and mountDesigner set it, never a
+ * definition): the page's own site is the developer's, not ReportLeaf's, so its /api is an API like any other. A source
+ * may read (GET, HEAD) any path of it, without cookies: what anyone could read there. Writing to it (POST) takes
+ * unsafeFetch, and cookies take the page's own `fetch`: both are the developer's code.
+ * @param {{ allowHosts?: string[], unsafeFetch?: boolean, fetch?: typeof fetch|null, standalone?: boolean }} [p]
+ */
+export function setFetchPolicy({ allowHosts, unsafeFetch = false, fetch: f = null, standalone = false } = {}) {
+  policy = { allowHosts: (allowHosts || []).map(h => String(h).toLowerCase().replace(/^\[|\]$/g, '')), unsafeFetch: !!unsafeFetch, fetch: typeof f === 'function' ? f : null, standalone: !!standalone };
 }
 const POLICY_KEYS = ['allowHosts', 'unsafeFetch', 'allowPrivate'];
 /**
@@ -81,13 +87,13 @@ export function withRetry(f, { onRetry, retries = 3, wait = (ms) => new Promise(
 }
 
 /**
- * @param {string} base the ReportWright server's origin (the page's, or the embed's server)
+ * @param {string} base the ReportLeaf server's origin (the page's, or the embed's server)
  * @param {typeof fetch} [f]
  * @returns {typeof fetch}
  */
 export function reportFetch(base, f0 = policy.fetch || ((...a) => fetch(...a)), { sqlPreview = false, onRetry, retries = 3, wait } = {}) {
   const self = new URL(base).origin;
-  const { allowHosts, unsafeFetch } = policy;
+  const { allowHosts, unsafeFetch, standalone } = policy;
   const send = (url, init) => f0(url, init).catch((e) => { throw failed(e, url); });
   const f = withRetry(send, { onRetry, retries, wait });
   // other sites: public hosts only, each redirect checked (the engine's guard); a refusal names the viewer's option
@@ -101,13 +107,19 @@ export function reportFetch(base, f0 = policy.fetch || ((...a) => fetch(...a)), 
     const u = new URL(String(input instanceof Request ? input.url : input), base);
     const method = String(init.method || 'GET').toUpperCase();
     if (u.origin !== self) return other(u.href, { ...init, credentials: 'omit' }); // another site (the host page too) gets no cookies
+    if (standalone) {
+      if (!['GET', 'HEAD'].includes(method) && !unsafeFetch) {
+        throw Object.assign(new Error(`A data source may only read (GET) from this site, not ${method} ${u.pathname}: pass the rows as data, or set unsafeFetch: true if you trust the report.`), { status: 403 });
+      }
+      return f(u.href, { ...init, credentials: 'omit', redirect: 'error' });
+    }
     // the path as the server's router sees it: decoded (Next also tries /%61pi as /api) and with repeated slashes
     // collapsed (Next redirects //api/users to /api/users); an encoded slash or broken encoding is refused
     let path;
     try { path = decodeURIComponent(u.pathname).replace(/\/{2,}/g, '/'); } catch { path = null; }
     const read = path !== null && ['GET', 'HEAD'].includes(method) && !/%2f|%5c/i.test(u.pathname) && (DATA.some(r => r.test(path)) || !OURS.test(path));
     if (!read && !(method === 'POST' && u.pathname === '/api/data/sql' && sqlCall(init.body, sqlPreview))) {
-      throw Object.assign(new Error(`A data source may only read data from this ReportWright server (sample data, the data proxy, saved SQL), not ${method} ${path}.`), { status: 403 });
+      throw Object.assign(new Error(`A data source may only read data from this ReportLeaf server (sample data, the data proxy, saved SQL), not ${method} ${path}.`), { status: 403 });
     }
     // cookies only for our own data routes; no redirect followed on this server (one could lead into /api/users)
     const ours = DATA.some(r => r.test(u.pathname)) || u.pathname === '/api/data/sql'; // as written, not decoded

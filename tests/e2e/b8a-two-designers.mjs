@@ -10,7 +10,7 @@ const root = path.join(import.meta.dirname, '..', '..');
 const ORIGIN = 'http://two-designers.test';
 const FILES = { '/pw/': path.join(root, 'public/embed/esm/'), '/pw-fonts/': path.join(root, 'packages/fonts/public/fonts/') };
 const TYPES = { '.js': 'text/javascript', '.ttf': 'font/ttf', '.wasm': 'application/wasm', '.map': 'application/json' };
-const def = (name) => ({ $schema: 'reportwright/report@1', name, page: { size: 'A4', margins: [36, 36, 36, 36] }, dataSources: [], dataSets: [], sections: { body: { items: [] } } });
+const def = (name) => ({ $schema: 'reportleaf/report@1', name, page: { size: 'A4', margins: [36, 36, 36, 36] }, dataSources: [], dataSets: [], sections: { body: { items: [] } } });
 const app = (delay) => `import { mountDesigner } from '/pw/designer.js';
 window.saves = { a: [], b: [] };
 const opts = (k, name) => ({ definition: ${JSON.stringify(def('X'))}, fontsUrl: '/pw-fonts/', height: '600px', onSave: (d) => { window.saves[k].push({ name: d.name, items: d.sections.body.items.length }); } });
@@ -81,36 +81,36 @@ console.log('b8a-two-designers: two designers, mounted together and one later: o
 {
   const { build } = await import('esbuild');
   const ng = `
-import { defineReportWrightElements } from '${path.join(root, 'packages/angular/src/index.js')}';
-import { mountDesigner } from '@reportwright/viewer/designer';
-defineReportWrightElements();
+import { defineReportLeafElements } from '${path.join(root, 'packages/angular/src/index.js')}';
+import { mountDesigner } from '@reportleaf/viewer/designer';
+defineReportLeafElements();
 window.saves = { ng: [], other: [] };
 mountDesigner('#other', { definition: ${JSON.stringify(def('Other'))}, fontsUrl: '/pw-fonts/', height: '500px', onSave: (d) => { window.saves.other.push(d.name); } });
-const el = document.querySelector('reportwright-designer');
+const el = document.querySelector('reportleaf-designer');
 el.addEventListener('pw-save', (e) => { window.saves.ng.push(e.detail.name); });
 el.options = { definition: ${JSON.stringify(def('Angular'))}, fontsUrl: '/pw-fonts/', height: 500 };
 `;
   const js = (await build({ stdin: { contents: ng, resolveDir: root }, bundle: true, format: 'esm', write: false, logLevel: 'silent',
-    alias: { '@reportwright/viewer': path.join(root, 'packages/viewer/dist/viewer.js'), '@reportwright/viewer/designer': path.join(root, 'packages/viewer/dist/designer.js') },
+    alias: { '@reportleaf/viewer': path.join(root, 'packages/viewer/dist/viewer.js'), '@reportleaf/viewer/designer': path.join(root, 'packages/viewer/dist/designer.js') },
     define: { 'process.env.NODE_ENV': '"production"' } })).outputFiles[0].text;
   const page = await (await browser.newContext({ viewport: { width: 1400, height: 1200 } })).newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.route(`${ORIGIN}/**`, (route) => {
     const u = new URL(route.request().url());
-    if (u.pathname === '/') return route.fulfill({ body: '<!doctype html><meta charset="utf-8"><div id="other"></div><reportwright-designer></reportwright-designer><script type="module" src="/app.js"></script>', contentType: 'text/html' });
+    if (u.pathname === '/') return route.fulfill({ body: '<!doctype html><meta charset="utf-8"><div id="other"></div><reportleaf-designer></reportleaf-designer><script type="module" src="/app.js"></script>', contentType: 'text/html' });
     if (u.pathname === '/app.js') return route.fulfill({ body: js, contentType: 'text/javascript' });
     const f = u.pathname.startsWith('/pw-fonts/') && path.join(FILES['/pw-fonts/'], u.pathname.slice(10));
     if (!f || !fs.existsSync(f)) return route.fulfill({ status: 404, body: 'not found' });
     return route.fulfill({ body: fs.readFileSync(f), contentType: 'font/ttf' });
   });
   await page.goto(`${ORIGIN}/`);
-  const ngName = page.locator('reportwright-designer input[aria-label="Report name"]'), otherName = page.locator('#other input[aria-label="Report name"]');
+  const ngName = page.locator('reportleaf-designer input[aria-label="Report name"]'), otherName = page.locator('#other input[aria-label="Report name"]');
   await ngName.waitFor({ timeout: 60000 }); await otherName.waitFor({ timeout: 60000 });
   await page.waitForTimeout(500);
   assert.deepEqual([await ngName.inputValue(), await otherName.inputValue()], ['Angular', 'Other']);
   await ngName.fill('Angular 2'); await ngName.press('Tab');
-  await page.locator('reportwright-designer [data-testid="save"]').click();
+  await page.locator('reportleaf-designer [data-testid="save"]').click();
   await page.waitForFunction(() => window.saves.ng.length === 1, null, { timeout: 5000 });
   assert.deepEqual(await page.evaluate(() => window.saves), { ng: ['Angular 2'], other: [] }, 'pw-save fires for the Angular designer only');
   assert.equal(await otherName.inputValue(), 'Other');

@@ -32,7 +32,7 @@ export function memReport(url, shape = 'plain', format = 'csv') {
     table.detail[0].cells[3].style = { format: '=IIf(Fields.qty > 5, "N0", "N1")' };
   }
   return {
-    $schema: 'reportwright/report@1', name: `mem-${shape}`, page: { size: 'A4', margins: [36, 36, 36, 36] },
+    $schema: 'reportleaf/report@1', name: `mem-${shape}`, page: { size: 'A4', margins: [36, 36, 36, 36] },
     dataSources: [{ name: 's', type: 'rest', url }],
     dataSets: [{ name: 'D', source: 's', path: '$.rows', fields: [{ name: 'id', type: 'number' }, { name: 'name', type: 'string' }, { name: 'city', type: 'string' }, { name: 'qty', type: 'number' }, { name: 'price', type: 'number' }, { name: 'day', type: 'date' }],
       ...(shape === 'sorted' ? { sort: [{ by: '=Fields.city' }, { by: '=Fields.id', dir: 'desc' }] } : {}) }],

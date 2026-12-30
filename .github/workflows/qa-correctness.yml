@@ -52,8 +52,8 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: sudo apt-get update && sudo apt-get install -y poppler-utils
       # the two vitest invocations of ci.yml (the shared-database suites one file at a time)
-      - run: node scripts/qa.mjs check correctness "unit tests (parallel)" "all vitest files pass" "npx vitest run --exclude tests/engine/storage.test.js --exclude tests/engine/perms.test.js --exclude tests/engine/audit.test.js"
-      - run: node scripts/qa.mjs check correctness "unit tests (shared DB, serial)" "storage, perms, audit pass on pg/mysql/mssql" "npx vitest run --no-file-parallelism tests/engine/storage.test.js tests/engine/perms.test.js tests/engine/audit.test.js"
+      - run: node scripts/qa.mjs check correctness "unit tests (parallel)" "all vitest files pass" "npm test -- --exclude tests/engine/storage.test.js --exclude tests/engine/perms.test.js --exclude tests/engine/audit.test.js"
+      - run: node scripts/qa.mjs check correctness "unit tests (shared DB, serial)" "storage, perms, audit pass on pg/mysql/mssql" "npm test -- --no-file-parallelism tests/engine/storage.test.js tests/engine/perms.test.js tests/engine/audit.test.js"
       - if: failure()
         run: node scripts/qa.mjs fail correctness "job ${{ github.job }} $QA_SHARD set-up" "a step outside the checks failed (see the job log)"
       - if: always()

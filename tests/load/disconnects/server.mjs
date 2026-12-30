@@ -12,7 +12,7 @@ const pool = new pg.Pool({ host: '127.0.0.1', port: 5433, user: 'postgres', data
 const stats = { acquired: 0, released: 0, exports: { ok: 0, failed: 0, aborted: 0, timedOut: 0 } };
 
 const def = {
-  $schema: 'reportwright/report@1', name: 'Ledger', page: { size: 'A4', margins: [36, 36, 36, 36] },
+  $schema: 'reportleaf/report@1', name: 'Ledger', page: { size: 'A4', margins: [36, 36, 36, 36] },
   dataSources: [{ name: 's', type: 'sql', connection: 'db', query: 'select id, g, amount from tx' }],
   dataSets: [{ name: 'D', source: 's', fields: [{ name: 'id', type: 'number' }, { name: 'g', type: 'string' }, { name: 'amount', type: 'number' }] }],
   sections: {

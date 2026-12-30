@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// pw: render, test and diff ReportWright reports from the command line. No server needed.
+// pw: render, test and diff ReportLeaf reports from the command line. No server needed.
 // The same engine and exporters as the app; fonts come from public/fonts.
 import { resolveHtmlExport, envHtmlExport, HTML_MODES, DRILL_LINKS } from '../src/engine/htmlExport.js';
 import fs from 'node:fs';
@@ -22,14 +22,14 @@ import { textRows } from '../src/exporters/regions.js';
 import enginePkg from '../package.json' with { type: 'json' }; // bundled into the npm CLI: the version of the engine it carries
 
 const ROOT = path.join(import.meta.dirname, '..');
-// fonts, harfbuzz-subset.wasm and the colour profile: the repo's public/, or the @reportwright/fonts package (the npm CLI)
+// fonts, harfbuzz-subset.wasm and the colour profile: the repo's public/, or the @reportleaf/fonts package (the npm CLI)
 const PUB = fs.existsSync(path.join(ROOT, 'public', 'fonts')) ? path.join(ROOT, 'public')
-  : path.join(path.dirname(createRequire(import.meta.url).resolve('@reportwright/fonts/package.json')), 'public');
+  : path.join(path.dirname(createRequire(import.meta.url).resolve('@reportleaf/fonts/package.json')), 'public');
 const HELP = `pw render <report.pw.json> [-p name=value]… [-d source=data.json]… [-f pdf|xlsx|docx|pptx|html|csv|json|txt] [-o file|-] [--base URL [--allow-internal]] [--pdfa] [--ua]
           [--values] [--html interactive|tables|static] [--drill-links inline|new-tab|off] [--static] [--layout]
           [--password PW] [--owner-password PW] [--deny print|modify|copy|annotate|fillForms|accessibility|assemble|printHighQuality]…
 pw import <report.jrxml|.rdl|.rptdesign> [-o out.pw.json]
-                                   convert a JasperReports, SSRS or BIRT report to a ReportWright definition
+                                   convert a JasperReports, SSRS or BIRT report to a ReportLeaf definition
 pw import <folder> -o <outDir> [--recursive] [--force] [--verify] [--report path] [--max-files N] [--max-bytes N]
                                    bulk import (.rdl, .rdlc, .rds, .jrxml, .jrtx, .rptdesign, .rdlx-json and images) into
                                    outDir with import-report.json and .html; never overwrites an output edited since the
@@ -39,6 +39,7 @@ pw assess <folder> [-o dir] [--recursive] [--usage runs.csv|.json] [--retire-day
                                    migration assessment: what converts, what needs work, what blocks it; writes nothing
                                    but assessment.html and assessment.json (see docs/migration-assessment.md)
 pw --version, pw -v                the CLI and engine versions
+pw --help, pw -h                   this text
 pw test [folder] [--update] [--layout]
                                    render every <folder>/__tests__/*.test.json case and compare it with its snapshot
                                    (the words; --layout: the layout, see the CLI README)
@@ -83,7 +84,7 @@ const UNPAGED = new Set(['csv', 'xlsx', 'json']);
 /** pw: wrote out (the parts that are set) */
 const wroteLine = (out, parts) => { const p = parts.filter(Boolean); return `pw: wrote ${out}${p.length ? ` (${p.join(', ')})` : ''}`; };
 const subset = createSubsetter(() => fs.promises.readFile(path.join(PUB, 'harfbuzz-subset.wasm')));
-const readJson = (f) => JSON.parse(fs.readFileSync(f, 'utf8').replace(/^﻿/, ''));
+const readJson = (f) => { const s = fs.readFileSync(f, 'utf8').replace(/^﻿/, ''); try { return JSON.parse(s); } catch (e) { throw new Error(`${f} is not JSON: ${e.message}`); } };
 const pairs = (list = []) => Object.fromEntries(list.map((s) => { const i = s.indexOf('='); if (i < 1) usage(`"${s}" should be name=value`); return [s.slice(0, i), s.slice(i + 1)]; }));
 function usage(msg) { if (msg) console.error(`pw: ${msg}\n`); console.error(HELP); process.exit(2); }
 const fail = (msg) => { console.error(`pw: ${msg}`); process.exit(1); };
@@ -111,6 +112,13 @@ async function renderModel(def, { parameters = {}, data, base, internal = false,
     // one line per warning: validate() and the render can name the same problem with different labels ("textbox:", "TextBox:")
     return { ...m, warnings: uniq(m.warnings) };
   } catch (e) { renderFailed(e, base); }
+}
+/** What a render warned about, on stderr: each text once, at most 20. @param {string[]} warnings */
+function sayWarnings(warnings) {
+  const all = uniq(warnings);
+  // the texts can quote the data: control characters must not reach the terminal
+  for (const w of all.slice(0, 20)) console.error(`pw: warning: ${w.replace(/[\x00-\x1f\x7f-\x9f]+/g, ' ')}`);
+  if (all.length > 20) console.error(`pw: and ${all.length - 20} more`);
 }
 const uniq = (warnings) => { const seen = new Set(); return warnings.filter(w => !seen.has(w.toLowerCase()) && seen.add(w.toLowerCase())); };
 /** A render's error as the CLI says it. @param {any} e @param {string} [base] */
@@ -210,13 +218,14 @@ async function cmdRender(args) {
   if (fmt === 'pdf' && out !== '-') {
     const r = await writePdf(def, ro, pdfOpts(), out);
     console.error(wroteLine(out, [plural(r.pages, 'page'), r.streamed && 'streamed', r.warnings.length && plural(r.warnings.length, 'warning')]));
+    sayWarnings(r.warnings);
     return;
   }
   // the data CSV skips the page layout; a report without a table falls back to its page text
   let model = fmt === 'csv' && !values.layout ? await renderModel(def, { ...ro, dataOnly: true }) : null;
   if (!model?.regions?.length) model = await renderModel(def, ro);
   let bytes;
-  if (fmt === 'pdf') bytes = await exportPdf(model, fontStore, pdfOpts()); // -o -: the whole model, nothing half-written to stdout
+  if (fmt === 'pdf') bytes = await exportPdf(model, fontStore, { ...pdfOpts(), onWarning: (w) => model.warnings.push(w) }); // -o -: the whole model, nothing half-written to stdout
   else if (fmt === 'html') {
     const hx = resolveHtmlExport({ html: values.static ? 'static' : values.html, drillLinks: values['drill-links'] }, def.export, envHtmlExport());
     // an interactive default (report or env) is made as tables here, and said so (never silently)
@@ -232,6 +241,7 @@ async function cmdRender(args) {
   else usage(`unknown format "${fmt}"`);
   if (out === '-') process.stdout.write(typeof bytes === 'string' ? bytes : Buffer.from(bytes));
   else { fs.writeFileSync(out, typeof bytes === 'string' ? bytes : Buffer.from(bytes)); console.error(wroteLine(out, [!UNPAGED.has(fmt) && plural(model.pages.length, 'page'), model.warnings.length && plural(model.warnings.length, 'warning')])); }
+  sayWarnings(model.warnings);
 }
 
 /** The layout of every page, one line per item: its box (points, rounded to 0.5), size and colour; then each table's column widths. What pw test --layout compares. */
@@ -348,11 +358,13 @@ async function cmdImport(args) {
   const file = positionals[0];
   if (fs.statSync(file, { throwIfNoEntry: false })?.isDirectory()) return importFolderCmd(file, values);
   if (values.recursive || values.force || values.verify || values.report) usage('--recursive, --force, --verify and --report are for a folder');
-  const { importXmlReport, decodeXml } = await import('../src/importers/index.js');
-  const r = importXmlReport(decodeXml(fs.readFileSync(file)), { name: path.basename(file).replace(/\.[^.]+$/, '') });
+  const { importXmlReport, decodeXml, importFailure } = await import('../src/importers/index.js');
+  const text = decodeXml(fs.readFileSync(file));
+  const r = importXmlReport(text, { name: path.basename(file).replace(/\.[^.]+$/, '') });
   // the error is one of the warnings too (with what it means for the report): print it once
-  for (const w of r.warnings) console.error(`pw: ${w}`);
-  if (r.error) { if (r.warnings.some(w => w.startsWith(r.error))) process.exit(1); fail(r.error); }
+  const failure = importFailure(r, text);
+  for (const w of r.warnings) if (!failure || !w.startsWith(failure)) console.error(`pw: ${w}`);
+  if (failure) fail(`FAILED: ${file} was not imported and nothing was written. ${failure[0].toUpperCase()}${failure.slice(1)}${/[.!?]$/.test(failure) ? '' : '.'}`);
   const out = values.o || file.replace(/\.[^.]+$/, '.pw.json');
   const json = JSON.stringify(r.definition, null, 2) + '\n';
   if (out === '-') process.stdout.write(json); else fs.writeFileSync(out, json);
@@ -452,10 +464,11 @@ async function cmdCompare(args) {
 
 const commands = { assess: cmdAssess, compare: cmdCompare, render: cmdRender, import: cmdImport, test: cmdTest, diff: cmdDiff, audit: cmdAudit, 'migrate-storage': cmdMigrateStorage };
 if (cmd === '--version' || cmd === '-v') {
-  // the CLI's package.json (the repository's, or @reportwright/cli's next to dist/), and the engine bundled with it
+  // the CLI's package.json (the repository's, or @reportleaf/cli's next to dist/), and the engine bundled with it
   const cli = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   console.log(`pw ${cli.version} (${cli.name}), engine ${enginePkg.version}`);
   process.exit(0);
 }
-if (!commands[cmd]) usage(cmd && cmd !== 'help' && cmd !== '--help' ? `unknown command "${cmd}"` : '');
-try { await commands[cmd](rest); } catch (e) { fail(e.message); }
+if (['help', '--help', '-h'].includes(cmd) || (Object.hasOwn(commands, cmd) && (rest.includes('--help') || rest[0] === '-h'))) { console.log(HELP); process.exit(0); }
+if (!Object.hasOwn(commands, cmd ?? '')) usage(cmd ? `unknown command "${cmd}"` : '');
+try { await commands[cmd](rest); } catch (e) { if (/^ERR_PARSE_ARGS/.test(e.code || '')) { console.error(`pw: ${e.message}`); process.exit(2); } fail(e.message); }

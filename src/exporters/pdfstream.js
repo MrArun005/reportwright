@@ -632,7 +632,7 @@ function toUnicode(glyphs, tagged = false) {
 }
 
 /** The Info dictionary (both writers). @param {{ title?: string, author?: string, subject?: string, creationDate?: Date }} [I] */
-const infoDict = (I = {}) => `<< /Producer ${pdfText('ReportWright')} /Creator ${pdfText('ReportWright')} /Title ${pdfText(I.title || 'Report')}${I.author ? ` /Author ${pdfText(I.author)}` : ''}${I.subject ? ` /Subject ${pdfText(I.subject)}` : ''} /CreationDate ${pdfDate(I.creationDate || new Date())} /ModDate ${pdfDate(I.creationDate || new Date())} >>`;
+const infoDict = (I = {}) => `<< /Producer ${pdfText('ReportLeaf')} /Creator ${pdfText('ReportLeaf')} /Title ${pdfText(I.title || 'Report')}${I.author ? ` /Author ${pdfText(I.author)}` : ''}${I.subject ? ` /Subject ${pdfText(I.subject)}` : ''} /CreationDate ${pdfDate(I.creationDate || new Date())} /ModDate ${pdfDate(I.creationDate || new Date())} >>`;
 
 /**
  * The entries of a dictionary's body as [key, value] (" /StructTreeRoot 5 0 R /Lang (en)"): values may nest << >>, [ ]
@@ -737,10 +737,12 @@ async function streamed(def, opts, sink) {
     const base = opts.tagged && !opts.exportData ? { ...opts, exportData: true } : opts;
     const rOpts = opts.sqlRows && !opts.sql ? { ...base, sql: async (/** @type {any} */ src, /** @type {any} */ p) => { const all = []; for await (const b of sqlBatches(opts.sqlRows, src, p, signal)) for (const r of b) all.push(r); return all; } } : base;
     const model = await raced(render(def, rOpts), signal);
-    const bytes = await raced(exportPdf(model, opts.fontStore, { ...opts, timeoutMs: opts.deadline ? Math.max(1, opts.deadline - Date.now()) : undefined }), signal);
+    /** @type {string[]} */ const left = []; // what the export left out (a damaged image)
+    const onWarning = (/** @type {string} */ w) => { if (!left.includes(w)) left.push(w); opts.onWarning?.(w); };
+    const bytes = await raced(exportPdf(model, opts.fontStore, { ...opts, onWarning, timeoutMs: opts.deadline ? Math.max(1, opts.deadline - Date.now()) : undefined }), signal);
     await raced(written(sink, sink.write(bytes)), signal);
     // said, not silent: a report that was meant to stream holds every page in memory instead
-    const warnings = [`The PDF was not streamed (${plan.why}): the report was rendered whole, so its memory grows with its pages.`, ...model.warnings];
+    const warnings = [`The PDF was not streamed (${plan.why}): the report was rendered whole, so its memory grows with its pages.`, ...model.warnings, ...left.filter(w => !model.warnings.includes(w) && !/subset could not be used/.test(w))];
     return { streamed: false, pages: model.pages.length, warnings, why: plan.why };
   }
   const r = await writePagedPdf(plan, opts, sink);
@@ -903,7 +905,7 @@ async function loadImage(src, w, opts) {
   try {
     const local = /^data:/i.test(src);
     if (local && dataUriBytes(src) > IMAGE_LIMITS.bytes) return { why: 'it is larger than the image size limit' };
-    if (!local && !opts.fetchImage) return { why: 'it is a URL, and no fetchImage was given to load it' };
+    if (!local && !opts.fetchImage) return { why: 'it is a URL: pass fetchImage: async (url) => bytes to the export to load it' };
     const bytes = local ? dataUriBytesOf(src) : await opts.fetchImage(src);
     if (!bytes?.length) return { why: 'it could not be loaded' };
     if (bytes.length > IMAGE_LIMITS.bytes) return { why: 'it is larger than the image size limit' };

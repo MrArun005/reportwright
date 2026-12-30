@@ -12,11 +12,11 @@ beforeAll(async () => {
   process.chdir(dir);
   for (const k of ['PW_AUTH', 'PW_STORAGE', 'PW_BASIC_AUTH']) delete process.env[k];
   process.env.NODE_ENV = 'development';
-  ({ PUT } = await import('../../app/api/reports/[id]/route.js'));
+  ({ PUT } = await import('../../src/app/api/reports/[id]/route.js'));
 });
 afterAll(() => { process.chdir(cwd); for (const k of Object.keys(process.env)) if (!(k in keep)) delete process.env[k]; Object.assign(process.env, keep); fs.rmSync(dir, { recursive: true, force: true }); });
 
-const def = (name) => ({ $schema: 'reportwright/report@1', name, sections: { body: { items: [] } } });
+const def = (name) => ({ $schema: 'reportleaf/report@1', name, sections: { body: { items: [] } } });
 const save = (id, name) => PUT(new Request(`http://127.0.0.1/api/reports/${id}`, { method: 'PUT', headers: { 'content-type': 'application/json', 'if-match': '*' }, body: JSON.stringify(def(name)) }), { params: Promise.resolve({ id }) });
 
 it('50 concurrent saves of different reports and 20 of one report: all 200, on file storage', async () => {

@@ -101,7 +101,7 @@ describe('the anonymous sample cost is capped (REVIEW-SECURITY-2 L8, PoC p5)', (
   it('a reader who is not signed in gets at most 5,000 stress rows; a signed-in user the full cap', async () => {
     const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
     Object.assign(process.env, { PW_AUTH: 'users', PW_SESSION_SECRET: 'r3b-sample-'.padEnd(48, 'x'), PW_STORAGE: `sqlite:${path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'pw-r3b-sample-')), 's.db')}` });
-    const { GET } = await import('../../app/api/sample/stress/[rows]/route.js');
+    const { GET } = await import('../../src/app/api/sample/stress/[rows]/route.js');
     const at = (rows, cookie = '') => GET(new Request(`http://pw.test/api/sample/stress/${rows}`, { headers: { cookie } }), { params: Promise.resolve({ rows: String(rows) }) });
     expect((await at(200000)).status).toBe(400);
     expect((await at(5000)).status).toBe(200);
@@ -181,7 +181,7 @@ describe('a batch past PW_BATCH_MAX_OUTPUT_MB builds no zip (it would be built i
     process.env.PW_STORAGE = `sqlite:${path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'pw-r3b-cap-')), 's.db')}`;
     process.env.PW_BATCH_MAX_OUTPUT_MB = '0.000001'; process.env.PW_RENDER_WORKERS = '0';
     const jobs = await import('../../src/server/jobs.js');
-    const def = { $schema: 'reportwright/report@1', name: 'Cap', parameters: [{ name: 'n' }], sections: { body: { height: 40, items: [{ type: 'textbox', name: 'T', x: 0, y: 0, w: 100, h: 20, value: '=Parameters.n' }] } } };
+    const def = { $schema: 'reportleaf/report@1', name: 'Cap', parameters: [{ name: 'n' }], sections: { body: { height: 40, items: [{ type: 'textbox', name: 'T', x: 0, y: 0, w: 100, h: 20, value: '=Parameters.n' }] } } };
     const job = await jobs.createBatch({ template: def, items: [{ parameters: { n: '1' } }, { parameters: { n: '2' } }], format: 'json', output: { type: 'zip' } }, null);
     for (let i = 0; i < 5 && (await jobs.workOnce('T')) !== null; i++) { /* run it */ }
     const done = await jobs.getJob(job.id);

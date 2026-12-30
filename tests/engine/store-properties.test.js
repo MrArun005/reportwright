@@ -73,7 +73,7 @@ const reportArb = fc
     footer: fc.array(itemArb(leafTypes(PAGE_TYPES), 1), { maxLength: 2 }),
   })
   .map(({ header, body, footer }) => ({
-    $schema: 'reportwright/report@1',
+    $schema: 'reportleaf/report@1',
     name: 'Prop',
     page: { size: 'A4', margins: [36, 36, 36, 36] },
     dataSources: [{ name: 'src', type: 'json', data: { rows: [] } }],

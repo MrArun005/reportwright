@@ -29,14 +29,14 @@ import { Content, drawRun, glyphText, insideClip, col, BLACK, n2, n4, hex4, KAPP
  *   sign: sign the file (a detached PKCS#7 signature over all of it) with a @reportwright/pdf signer (cmsSigner,
  *   nodeSigner; the server's p12Signer); not with encrypt. prepare and save are deprecated (removed in 0.15).
  *   subset: a HarfBuzz subsetter (see subset.js). Without it, fonts embed in full.
- *   pdfa: a PDF/A-2b file (2a with tagged): true uses the sRGB profile of @reportwright/fonts, or pass { icc } (this
+ *   pdfa: a PDF/A-2b file (2a with tagged): true uses the sRGB profile of @reportleaf/fonts, or pass { icc } (this
  *   function itself needs icc; the engine package fills it in). prepare: last change to the pdf-lib PDFDocument before
  *   saving (the server adds a signature placeholder there). save: pdf-lib save options. These, encrypt and PDF/A without
  *   a profile take the whole-model path in exportPdfStream; a PDF/A file with a profile streams.
  *   encrypt: { userPassword, ownerPassword, permissions } — AES-256 (see encrypt.js); not with pdfa or prepare.
  *   tagged: an accessible PDF (PDF/UA-1, see pdfua.js): structure tree, marked content, artifacts, language, title
  *   shown; with pdfa it is PDF/A-2a. Off, the file is exactly what it was.
- *   drillBase: the ReportWright server whose viewer a drill-through opens (a URI link); without it a drill-through
+ *   drillBase: the ReportLeaf server whose viewer a drill-through opens (a URI link); without it a drill-through
  *   is not a link. onWarning: what was left out (a damaged image). timeoutMs: the export's time limit (504).
  *   creationDate: the file's dates (UTC); else SOURCE_DATE_EPOCH when set; with either, the same report exports to the
  *   same bytes (encryption keeps its random key, so it does not).
@@ -78,8 +78,8 @@ async function pdfOf(model, fontStore, opt) {
   const doc = await PDFDocument.create({ updateMetadata: false });
   doc.registerFontkit(fontkit);
   doc.setTitle(opt.title || 'Report');
-  doc.setProducer('ReportWright');
-  doc.setCreator('ReportWright');
+  doc.setProducer('ReportLeaf');
+  doc.setCreator('ReportLeaf');
   if (opt.author) doc.setAuthor(opt.author);
   setInfoDates(doc, when);
   if (fileId) doc.context.trailerInfo.ID = doc.context.obj([PDFHexString.of(fileId), PDFHexString.of(fileId)]);
@@ -167,7 +167,7 @@ async function pdfOf(model, fontStore, opt) {
   async function loadImage(src) {
     const local = /^data:/i.test(src);
     if (local && dataUriBytes(src) > IMAGE_LIMITS.bytes) return { img: null, why: 'it is larger than the image size limit' };
-    if (!local && !opt.fetchImage) return { img: null, why: 'it is a URL, and no fetchImage was given to load it' };
+    if (!local && !opt.fetchImage) return { img: null, why: 'it is a URL: pass fetchImage: async (url) => bytes to the export to load it' };
     const bytes = local ? dataUriBytesOf(src) : await opt.fetchImage(src);
     if (!bytes?.length) return { img: null, why: 'it could not be loaded' };
     if (bytes.length > IMAGE_LIMITS.bytes) return { img: null, why: 'it is larger than the image size limit' };
@@ -392,7 +392,7 @@ async function pdfOf(model, fontStore, opt) {
           const rect = [it.x, H - it.y - it.h, it.x + it.w, H - it.y];
           const text = tags ? coveredText(pg.items, it) : ''; // what a screen reader says for the link: its visible text first
           if (it.action?.type === 'url' && safeUrl(it.action.href)) links.push({ page: p, rect, href: it.action.href, pi, ii, tip: it.tip, text });
-          // drill-through: the target report in the ReportWright viewer, with its parameters (opt.drillBase: the server)
+          // drill-through: the target report in the ReportLeaf viewer, with its parameters (opt.drillBase: the server)
           else if (it.action?.type === 'drill') {
             const href = drillUrl(opt.drillBase, it.action);
             if (href) links.push({ page: p, rect, href, pi, ii, tip: it.tip || `Open the report "${it.action.report}"`, text });

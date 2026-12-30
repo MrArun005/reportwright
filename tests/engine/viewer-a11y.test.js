@@ -12,6 +12,6 @@ it('div.vpages is focusable, named, and has a visible focus style', () => {
   expect(tag).toMatch(/tabindex="0"/);
   expect(tag).toMatch(/role="region"/);
   expect(tag).toMatch(/aria-label="Sales"/);
-  const css = fs.readFileSync(path.join(import.meta.dirname, '../../app/globals.css'), 'utf8');
+  const css = fs.readFileSync(path.join(import.meta.dirname, '../../src/app/globals.css'), 'utf8');
   expect(css).toMatch(/\.vpages:focus-visible\s*\{[^}]*outline:/);
 });

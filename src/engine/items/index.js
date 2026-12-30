@@ -1,8 +1,8 @@
 // @ts-check
 import { evalValue, toText, isDynamic, truthy } from '../expr/evaluate.js';
 import { ExprError } from '../expr/parser.js';
-import { isoDate } from '../expr/format.js';
-import { resolveStyle, padding, borders } from '../style.js';
+import { isoDate, numberFromText } from '../expr/format.js';
+import { resolveStyle, padding, borders, cellLook } from '../style.js';
 import { layoutTextLines, paintBox, paintBoxAt, OWNED } from './paint.js';
 import { applyFilters, applySort, related } from '../data/index.js';
 import { paintChart, CHART_TYPES } from './chart.js';
@@ -80,6 +80,7 @@ function rotationOf(item) {
 function paintTextbox(item, lc, ctx, forcedH) {
   let st = resolveStyle([lc.base, lc.named?.[item.styleName], item.style], ctx);
   const r = evalSafe(item.value ?? '', ctx, lc, item.name || 'TextBox');
+  r.v = numberFromText(r.v, st.format, item.value);
   const text = textOf(r.v, st, ctx, lc);
   const rot = rotationOf(item);
   // a box turned on its side lays its text out along its height
@@ -154,6 +155,9 @@ register('textbox', {
     const ctx = lc.ctxFor(item);
     if (hidden(item, ctx, lc)) return { height: 0, units: [] };
     const { st, tl, h: h0, numeric, rot, text } = paintTextbox(item, lc, ctx, lc.fixed ? item.h : null);
+    if (lc.fixed && item.canGrow !== false && !rot && tl.lines.length > Math.max(1, Math.floor((h0 - tl.pad[0] - tl.pad[2] + 1.01) / tl.lh))) {
+      lc.warn(`${item.name || 'A text box'}: its text needs ${Math.ceil(tl.needed)}pt, but a page header or footer does not grow, so it is cut at ${Math.round(h0)}pt; make the box and the band taller`);
+    }
     // vertical text keeps the designed box (it does not grow or split), like a rotated box
     if (st.writingMode === 'tb-rl') {
       const items = paintVertical({ x: item.x, y: 0, w: item.w, h: item.h, st, text, m: lc.m });
@@ -216,6 +220,10 @@ register('richtext', {
     const { blocks } = parseRich(html, { baseSize: Number(st.fontSize) || 9, warn: (msg) => lc.warn(`${who}: ${msg}`) });
     const rl = layoutRich(blocks, st, item.w, lc.m, { listIndent: item.listIndent, paragraphSpacing: item.paragraphSpacing, maxLineHeight: lc.maxUnitHeight - padding(st)[0] - padding(st)[2], warn: (msg) => lc.warn(`${who}: ${msg}`) });
     let h = item.h;
+    if (lc.fixed && item.canGrow !== false) { // as a text box: say when text is lost
+      let y = rl.pad[0];
+      if (rl.lines.some((ln, i) => { y += ln.h; const lost = i > 0 && y > h - rl.pad[2] + 1.01 && ln.frags.some(f => f.text.trim()); y += ln.gap; return lost; })) lc.warn(`${who}: its text needs ${Math.ceil(rl.needed)}pt, but a page header or footer does not grow, so it is cut at ${Math.round(h)}pt; make the box and the band taller`);
+    }
     if (!lc.fixed) {
       if (item.canGrow !== false && rl.needed > h + GROW_TOLERANCE) h = rl.needed;
       if (item.canShrink && rl.needed < h) h = rl.needed;
@@ -394,6 +402,7 @@ register('table', {
     { key: 'repeatHeader', label: 'Repeat header on each page', type: 'bool', category: 'Layout' },
     { key: 'fitColumns', label: 'Column widths from the content', type: 'bool', category: 'Layout' },
     { key: 'printAtBottom', label: 'Footer at the bottom of the page', type: 'bool', category: 'Layout' },
+    { key: 'keepTogether', label: 'Keep on one page', type: 'bool', category: 'Layout' },
     { key: 'overflowTo', label: 'Fixed frame: continue rows in', labelKey: 'overflowTo', type: 'overflowTarget', category: 'Layout' },
     { key: 'overflow', label: 'Wider than the page', type: 'select', options: OVERFLOW_OPTIONS, category: 'Layout' },
     { key: 'repeatColumns', label: 'Columns repeated on each page set', type: 'number', category: 'Layout', showIf: (it) => (it.overflow || 'paginate') === 'paginate' },
@@ -464,6 +473,8 @@ register('table', {
     const regionCell = (c) => {
       const o = { col: Math.round((c.x - item.x) * 100), value: c.raw instanceof Date || typeof c.raw === 'boolean' ? c.raw : typeof c.raw === 'number' ? roundFor(c.raw, c.st.format) : c.plain, format: c.st.format || null, bold: c.st.fontWeight === 'bold' || Number(c.st.fontWeight) >= 600, span: c.span, colIndex: c.ci != null ? colIdx[c.ci] : colX.indexOf(c.x) };
       if (c.left > 1) o.rowSpan = c.left;
+      const look = cellLook(c.st, lc.base);
+      if (look) o.look = look;
       return o;
     };
     // merged cells across rows: spans still open, each { ci, cols, left, x, w, st, tl, numeric, cell, ctx, raw, plain, units }
@@ -471,6 +482,8 @@ register('table', {
     const cover = new Array(cols.length).fill(null); // the open span over each column: O(1) per cell
     const covered = (ci) => cover[ci] !== null;
     const cellsAt = new WeakMap(); // row → its cells by column
+    // subtotal, tax, total: a footer of a few rows stays on one page (the last row alone on a page of its own had no meaning)
+    const keepRows = (/** @type {any[]} */ us) => { if (us.length > 1 && !lc.fixed && us.reduce((s, u) => s + u.height, 0) <= (lc.maxUnitHeight ?? 0) / 3) for (let k = 1; k < us.length; k++) us[k].keepWithPrevious = true; };
     const layRow = (row, ctx, kind, extra) => {
       // a row hidden by its expression (per record for detail rows) takes no space; merged cells over it still count it
       if (row.hidden != null && row.hidden !== false && row.hidden !== '' && hidden({ hidden: row.hidden, name: `${item.name || item.type} row` }, ctx, lc)) {
@@ -501,6 +514,7 @@ register('table', {
         let v; // evalSafe without its result object: this runs for every cell
         if ('raw' in cell) v = cell.raw;
         else try { v = evalValue(cell.value ?? '', cctx); } catch (e) { lc.warn(`${item.name || item.type} cell: ${e.message}`); v = '#Error'; }
+        v = numberFromText(v, st.format, cell.value);
         let text = textOf(v, st, cctx, lc);
         const plain = text;
         const toggle = cell.toggle || (extra?.toggle && ci === 0 ? extra.toggle : null);
@@ -639,9 +653,13 @@ register('table', {
       const kind = s.kind;
       const H = s.units.reduce((t, u) => t + u.height, 0);
       const n = s.units.length;
+      // text that reaches below the first row would be covered by the next row's background: the first row paints it for all
+      const reaches = s.tl.needed > s.units[0].height + GROW_TOLERANCE || (s.st.verticalAlign && s.st.verticalAlign !== 'top');
+      const oneFill = n > 1 && reaches && s.st.backgroundColor && !s.st.backgroundImage && H <= (lc.maxUnitHeight ?? Infinity);
       s.units.forEach((u, k) => {
         const st = k === 0 && n === 1 ? s.st : { ...s.st, ...(k > 0 ? { borderTop: 'none' } : {}), ...(k < n - 1 ? { borderBottom: 'none' } : {}) };
-        const add = paintBox({ x: s.x, y: 0, w: s.w, h: u.height, st, tl: null, m: lc.m });
+        const add = paintBox({ x: s.x, y: 0, w: s.w, h: u.height, st: oneFill ? { ...st, backgroundColor: null } : st, tl: null, m: lc.m });
+        if (oneFill && k === 0) add.unshift(...paintBox({ x: s.x, y: 0, w: s.w, h: H, st: { ...s.st, ...NO_BOX, backgroundColor: s.st.backgroundColor }, tl: null, m: lc.m }));
         if (k === 0) {
           const tag = lc.regions ? { table: item.name, row: u.rowId, col: colX.indexOf(s.x), span: s.cols, rowSpan: n, kind, cols: colWidths, bg: s.st.backgroundColor || null } : null;
           const text = paintBox({ x: s.x, y: 0, w: s.w, h: H, st: { ...s.st, ...NO_BOX }, tl: s.tl, numeric: s.numeric, m: lc.m, cell: tag });
@@ -654,7 +672,7 @@ register('table', {
         u.items.splice(at < 0 ? u.items.length : at, 0, ...add);
       });
       // text that reaches below the first row (more lines, or centred): keep the rows on one page when they fit
-      if (s.tl.needed > s.units[0].height + GROW_TOLERANCE || (s.st.verticalAlign && s.st.verticalAlign !== 'top')) {
+      if (reaches) {
         const id = `${item.name || item.type}:span:${lc.nextId()}`;
         for (const u of s.units) u.block ||= id;
       } else {
@@ -820,6 +838,7 @@ register('table', {
           groupTables.push({ top: units[before].top, bottom: y, headerHeight: off, headerItems: its, x0: item.x, x1: item.x + width, owner: tableKey, depth: rep.length });
         }
         if (fu.length && open) fu[0].keepWithPrevious = true;
+        keepRows(fu);
         if (units.length > start) {
           if ((g.pageBreak === 'between' || g.newSection) && bi > 0) units[start].breakBefore = true;
           if (g.newSection) units[start].sectionStart = true;
@@ -856,6 +875,9 @@ register('table', {
     const footerUnits = lc.rowBudget?.cut ? [] : (item.footer || []).map(r => layRow(r, fl && rows.length ? { ...base, fields: rows[rows.length - 1] } : base, 'footer')).filter(Boolean);
     endBand();
     if (footerUnits.length) footerUnits[0].keepWithPrevious = true;
+    keepRows(footerUnits);
+    // the whole table on one page, when it fits one (a taller table breaks as usual)
+    if (item.keepTogether && !lc.fixed && units.length > 1 && units.reduce((s, u) => s + u.height, 0) <= (lc.maxUnitHeight ?? 0)) { const id = `t:${item.name || item.type}:${lc.nextId()}`; for (const u of units) /** @type {any} */ (u).block = id; }
     if (item.printAtBottom && footerUnits.length && !lc.fixed) {
       // the footer sits at the bottom of the page the table ends on; what follows starts on the next page
       for (let k = fStart; k < units.length; k++) { units[k].atBottom = true; if (k > fStart) units[k].keepWithPrevious = true; }
@@ -935,6 +957,32 @@ function splitNested(nested, room) {
     return { height: item.h, units: [{ top: 0, height: item.h, items: stack([...head, ...rows.slice(0, n)], 0) }] };
   };
 }
+
+/** A table without the columns their `hidden` hides (worked out once per table): they take no space, and a span over them covers one less. */
+function visibleColumns(item, lc) {
+  const cols = item.columns || [];
+  const set = (h) => h != null && h !== false && h !== '';
+  if (item.__body || !cols.some(c => set(c?.hidden))) return item;
+  const ctx = item.__ctx || lc.ctxFor(item), n = cols.length;
+  const keep = cols.map((c, i) => !set(c?.hidden) || !hidden({ hidden: c.hidden, name: `${item.name || item.type} column ${i + 1}` }, ctx, lc));
+  const rowsOf = (rows) => (Array.isArray(rows) ? rows : []).map(r => {
+    const at = rowCells(r?.cells, n).at, cells = [];
+    for (let i = 0; i < n;) {
+      const c = at[i], span = Math.max(1, Math.min(Number(c?.colSpan) || 1, n - i));
+      const left = keep.slice(i, i + span).filter(Boolean).length;
+      for (let k = 0; k < left; k++) cells.push(k || !c ? null : { ...c, colSpan: left });
+      i += span;
+    }
+    return { ...r, cells };
+  });
+  return { ...item, columns: cols.filter((_, i) => keep[i]), repeatColumns: item.repeatColumns ? keep.slice(0, item.repeatColumns).filter(Boolean).length : item.repeatColumns,
+    header: rowsOf(item.header), detail: rowsOf(item.detail), footer: rowsOf(item.footer),
+    groups: (item.groups || []).map(g => ({ ...g, header: rowsOf(g.header), footer: rowsOf(g.footer) })) };
+}
+{
+  const base = ITEMS.table.layout;
+  ITEMS.table.layout = (item, lc) => { const it = visibleColumns(item, lc); return it !== item && !it.columns.length ? { height: 0, units: [] } : base(it, lc); };
+}
 const MAX_TREE_DEPTH = 64;
 const CELL_ITEM_UNITS = 100000;
 
@@ -961,7 +1009,7 @@ register('container', {
   layout(item, lc) {
     const ctx = lc.ctxFor(item);
     if (hidden(item, ctx, lc)) return { height: 0, units: [] };
-    const res = lc.layoutItems(item.items, lc, { dx: item.x });
+    const res = lc.layoutItems(item.items, lc, { dx: item.x, layered: item.layered === true });
     return frame(item, lc, ctx, res, item.keepTogether !== false ? `c:${item.name || item.type}:${lc.nextId()}` : null);
   },
 });
@@ -1426,7 +1474,8 @@ register('matrix', {
     }
     const fmtOf = (v) => v.format ?? (['percentOfTotal', 'percentOfRow', 'percentOfColumn'].includes(v.show) ? 'P1' : null);
     const vstyles = spec.values.map(v => ({ format: fmtOf(v), textAlign: 'right', ...(v.style || {}) }));
-    const vbold = vstyles.map(s => ({ ...s, fontWeight: 'bold' }));
+    const vbold = vstyles.map((s, i) => ({ ...s, ...(spec.values[i].columnTotalStyle || { fontWeight: 'bold' }) }));
+    const vtotal = vstyles.map((s, i) => ({ ...s, ...spec.values[i].totalStyle }));
     const right = { textAlign: 'right' };
     const cellStyle = item.cellStyle || { borderBottom: '0.5 solid #e5e7eb' };
     const totalStyle = item.totalStyle || { fontWeight: 'bold', borderTop: '1 solid #94a3b8' };
@@ -1440,7 +1489,9 @@ register('matrix', {
       if (c.rowSpan > 1) o.rowSpan = c.rowSpan;
       if (c.colSpan > 1) o.colSpan = c.colSpan;
       if (c.toggle) o.toggle = c.toggle;
+      const g = spec.columnGroups[c.level], own = c.role === 'corner' ? item.cornerStyle : c.role === 'group' ? g?.style : c.role === 'total' ? g?.totalStyle : c.role === 'value' ? spec.values[c.v]?.headerStyle : null;
       if (c.role !== 'corner') o.style = spec.legacy || c.colSpan === 1 ? right : { textAlign: 'center' };
+      if (own) o.style = { ...o.style, ...own };
       return click(o, c);
     };
     const header = p.header.map(hr => {
@@ -1452,7 +1503,7 @@ register('matrix', {
       const cells = new Array(N).fill(null);
       for (const c of br.cells) {
         if (c.role === 'value') {
-          cells[c.c] = click({ raw: c.raw, style: c.colTotal && br.kind !== 'total' ? vbold[c.v] : vstyles[c.v] }, c);
+          cells[c.c] = click({ raw: c.raw, style: (br.kind === 'total' ? vtotal : c.colTotal ? vbold : vstyles)[c.v] }, c);
           continue;
         }
         const o = { raw: c.text };
@@ -1460,8 +1511,8 @@ register('matrix', {
         if (c.colSpan > 1) o.colSpan = c.colSpan;
         if (c.toggle) o.toggle = c.toggle;
         if (c.indent) o.indent = c.indent;
-        const gs = spec.rowGroups[c.level]?.style;
-        if (gs && c.role !== 'total') o.style = gs;
+        const g = spec.rowGroups[c.level], gs = c.role === 'total' ? g?.totalStyle : g?.style;
+        if (gs) o.style = gs;
         cells[c.c] = click(o, c);
       }
       const total = br.kind === 'total';

@@ -1,12 +1,12 @@
 # JavaScript vs Python for PDFs
 
-**The claim, precisely: at report scale (thousands of rows and up), ReportWright in JavaScript is faster than the Python PDF libraries we measured. It is not better everywhere.** ReportLab uses the least memory at every size it ran, is within a few per cent of us on one-page documents, and pikepdf (qpdf underneath) is faster at merge, split and encryption.
+**The claim, precisely: at report scale (thousands of rows and up), ReportLeaf in JavaScript is faster than the Python PDF libraries we measured. It is not better everywhere.** ReportLab uses the least memory at every size it ran, is within a few per cent of us on one-page documents, and pikepdf (qpdf underneath) is faster at merge, split and encryption.
 
 All numbers are medians from GitHub Actions run [38317309719](https://github.com/MrArun005/reportwright/actions/runs/38317309719) of this repository on the 1.0 code (ubuntu-latest, every contestant interleaved in the same job, 5 measured runs after a warm-up). Time is wall time from process start to exit, so every row includes the runtime's start-up (warm invoice: in-process median); memory is peak RSS. `@reportwright/pdf` is 0.1.0-beta.15 from npm (the same code as 1.0.0). Bold is the fastest of the libraries shown.
 
 ## Report engine vs WeasyPrint (HTML/CSS to PDF)
 
-| job | ReportWright | WeasyPrint 70 |
+| job | ReportLeaf | WeasyPrint 70 |
 |---|---|---|
 | Grouped report, 100 rows | **271 ms** · 94 MB | 1424 ms · **84 MB** |
 | Grouped report, 1,000 rows | **399 ms · 118 MB** | 7480 ms · 236 MB |
@@ -18,7 +18,7 @@ All numbers are medians from GitHub Actions run [38317309719](https://github.com
 | Unicode: Hindi, Arabic, CJK | **186 ms · 94 MB** | 1105 ms · 123 MB |
 | PDF/A-2b invoice | **187 ms** · 97 MB | 546 ms · **83 MB** |
 
-WeasyPrint uses less memory on small documents. From 1,000 rows on it is 18.7× to 63.7× slower. On WeasyPrint's own showcase (a CSS paged-media brochure) ReportWright took 450 ms against 1222 ms, but as single-column rich text: it has no CSS multi-column flow or `@page` margin boxes.
+WeasyPrint uses less memory on small documents. From 1,000 rows on it is 18.7× to 63.7× slower. On WeasyPrint's own showcase (a CSS paged-media brochure) ReportLeaf took 450 ms against 1222 ms, but as single-column rich text: it has no CSS multi-column flow or `@page` margin boxes.
 
 ## PDF writer: @reportwright/pdf vs ReportLab and PyMuPDF
 

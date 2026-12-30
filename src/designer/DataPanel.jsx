@@ -15,6 +15,7 @@ import { Dialog, Field, TextInput, Select, Check, useDirty } from './ui.jsx';
 import { t } from '@/i18n/index.js';
 import { origin } from '@/viewer/engineClient.js';
 import { reportFetch } from '@/viewer/dataFetch.js';
+import { designData } from '@/viewer/hostData.js';
 import { OPS } from './Inspector.jsx';
 import { nestedFields } from './fieldCheck.js';
 
@@ -23,20 +24,24 @@ const NAME = /^[A-Za-z_][\w]*$/;
 /** The i18n key saying why sample data cannot load (the report has no data source), else null. */
 export const noSourceKey = (def) => ((def?.dataSources || []).length ? null : 'r4_noDataSource');
 
+/** @type {WeakMap<object, number>} loads started per designer: an older one that ends later is dropped */
+const loads = new WeakMap();
 /** Load every source and build data sets with parameter defaults. Used for previews and field detection. */
 export async function loadSample(store) {
   // the designer's store (an onClick passes an event: the active designer's); the sample lands there after the await
   const api = store?.getState ? store : activeStore();
-  const { def } = api.getState();
+  const { def: own, embed } = api.getState();
+  const def = designData(own, embed?.data); // the rows the host page gave (mountDesigner's data), for this load only
+  const turn = loads.set(api, (loads.get(api) || 0) + 1).get(api);
   api.setState({ sample: { loading: true } });
   try {
     const params = resolveParameters(def, {});
-    const sources = await loadSources(def, { params, baseUrl: origin(), sqlPreview: true, fetch: reportFetch(origin(), undefined, { sqlPreview: true }) }); // the ReportWright server, also when embedded
+    const sources = await loadSources(def, { params, baseUrl: origin(), sqlPreview: true, fetch: reportFetch(origin(), undefined, { sqlPreview: true }) }); // the ReportLeaf server, also when embedded
     const ctx = { params, globals: { ExecutionTime: new Date() }, dataSets: {}, fields: null, locale: def.locale, currency: def.currency, functions: functionTable(def) };
     const dataSets = buildDataSets(def, sources, ctx);
-    api.setState({ sample: { dataSets, sources, at: Date.now() } });
+    if (loads.get(api) === turn) api.setState({ sample: { dataSets, sources, at: Date.now() } });
   } catch (e) {
-    api.setState({ sample: { error: e.message } });
+    if (loads.get(api) === turn) api.setState({ sample: { error: e.message } });
   }
 }
 
@@ -495,9 +500,10 @@ function DataSetDialog({ index, onClose, onSaved }) {
   const [explore, setExplore] = useState(null);
   const loadSourceRaw = async (name) => {
     const params = resolveParameters(useDesigner.getState().def, {});
-    const src = useDesigner.getState().def.dataSources.find(s => s.name === name);
+    const { def: own, embed } = useDesigner.getState();
+    const src = designData(own, embed?.data).dataSources.find(s => s.name === name);
     if (!src) throw new Error(T('dsNoSource', { name }));
-    return (await loadSources({ dataSources: [src] }, { params, baseUrl: origin(), sqlPreview: true, fetch: reportFetch(origin(), undefined, { sqlPreview: true }) }))[src.name]; // the ReportWright server, also when embedded
+    return (await loadSources({ dataSources: [src] }, { params, baseUrl: origin(), sqlPreview: true, fetch: reportFetch(origin(), undefined, { sqlPreview: true }) }))[src.name]; // the ReportLeaf server, also when embedded
   };
   /** The raw rows of a data set: its source at its path, or for a nested one each parent row's children. */
   const rawRowsOf = async (ds, seen = new Set()) => {

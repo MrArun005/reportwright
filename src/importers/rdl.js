@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * SSRS importer: a Microsoft SQL Server Reporting Services / Report Builder report (.rdl, .rdlc; RDL 2008, 2010
- * and 2016) becomes a ReportWright report definition.
+ * and 2016) becomes a ReportLeaf report definition.
  *
  * RDLX-JSON, the ActiveReportsJS format, is RDL written as JSON with the same element and property names. So this
  * file is only a front end: it reads the XML (safely, see xml.js), rewrites it into the RDLX-JSON shape and hands
@@ -13,7 +13,7 @@
  */
 import { parseXml, XmlError } from './xml.js';
 import { sqlGeography, readShapefile, OVER } from '../engine/geo.js';
-import { importRdlx, toPt, ImportBudgetError, OUTPUT_LIMITS, rewordItems, translateExpression } from './rdlx.js';
+import { isDateValue, safeName, importRdlx, guarded, stoppedEarly, toPt, ImportBudgetError, OUTPUT_LIMITS, rewordItems, translateExpression, hiddenBy } from './rdlx.js';
 import { checkFunctions } from '../engine/expr/evaluate.js';
 
 const RDL_NS = /^http:\/\/schemas\.microsoft\.com\/sqlserver\/reporting\/(\d{4})\/\d{2}\/reportdefinition$/i;
@@ -21,7 +21,7 @@ const MAX_EXPR = 20_000; // longer expressions are left out (the translation is 
 const MAX_REGION_DEPTH = 8; // tables, charts and gauges inside table cells, inside each other
 
 const isExpr = (v) => typeof v === 'string' && v.trimStart().startsWith('=');
-/** A ReportWright-bound value as a VB operand: "=x" → (x), "text" → "text". */
+/** A ReportLeaf-bound value as a VB operand: "=x" → (x), "text" → "text". */
 const vb = (v) => (isExpr(v) ? `(${v.trimStart().slice(1)})` : `"${String(v ?? '').replace(/"/g, '""')}"`);
 const isIdStart = (c) => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c === '_';
 const isId = (c) => isIdStart(c) || (c >= '0' && c <= '9');
@@ -33,7 +33,8 @@ const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
  * @param {{ name?: string, resolve?: (kind: 'datasource' | 'shapefile', ref: string) => any }} [opts] name: the report name (e.g. from the file name);
  *   resolve: the text of the shared data source (.rds) a DataSourceReference names, or for 'shapefile' { shp, dbf } (bytes) of
  *   the shapefile a map layer names, when the caller has it (pw import <folder>)
- * @returns {{ definition: any, warnings: string[], stats: { items: number, mapped: number, approximated: number, dropped: number }, items: import('./rdlx.js').ImportedItem[], error?: string }}
+ * @returns {{ definition: any, warnings: string[], stats: { items: number, mapped: number, approximated: number, dropped: number }, items: import('./rdlx.js').ImportedItem[], error?: string, unsupported?: string }}
+ *   unsupported: the file is a version whose main items are not converted (what is here is a part of it)
  */
 export function importRdl(input, opts = {}) {
   const name = opts.name || 'Imported SSRS report';
@@ -57,22 +58,22 @@ export function importRdl(input, opts = {}) {
       const error = `The report is too large to import: ${e.message}`;
       return { ...importRdlx({}, { name }), warnings: [`${error}.`], error };
     }
-    notes.push(`The import stopped early (${e instanceof Error ? e.message : e}), so parts of the report are missing.`);
-    ar = {};
+    const error = stoppedEarly(e);
+    return { ...importRdlx({}, { name }), warnings: [`${error}, so the report is empty.`, ...notes], error };
   }
   const code = ar.__code ? customCode(ar.__code) : null;
   if (code?.note) notes.push(code.note);
-  const r = importRdlx(ar, { name, codeFunctions: code ? new Set(code.functions.map(f => f.name.toLowerCase())) : undefined });
+  const r = importRdlx(ar, { name, dates: ar.__dates, codeFunctions: code ? new Set(code.functions.map(f => f.name.toLowerCase())) : undefined });
   if (r.error) return r;
   const def = r.definition;
   if (code?.functions.length) def.functions = code.functions;
   for (const p of def.parameters || []) if (ar.__hidden?.has(p.name)) p.hidden = true;
   if (ar.__code) def.customCode = ar.__code;
-  const hiddenNote = /is hidden in ActiveReports; ReportWright shows it/;
+  const hiddenNote = /is hidden in ActiveReports; ReportLeaf shows it/;
   const warnings = [...notes, ...r.warnings.filter(w => !hiddenNote.test(w))]
     .map(w => w.replace(/ActiveReports/g, 'SSRS'));
   const items = rewordItems(r.items.map(i => ({ ...i, notes: i.notes.filter(n => !hiddenNote.test(n.message)) })), w => w.replace(/ActiveReports/g, 'SSRS'));
-  return { definition: def, warnings: [...new Set(warnings)], stats: r.stats, items };
+  return { definition: def, warnings: [...new Set(warnings)], stats: r.stats, items, ...(m && Number(m[1]) < 2008 ? { unsupported: `This is an RDL ${m[1]} report, a version ReportLeaf does not convert: open and save it in Report Builder or Visual Studio to upgrade it to RDL 2008 or later, then import it again` } : {}) };
 }
 
 /** Custom code longer than this is not translated (it is kept as text, noted). */
@@ -155,6 +156,19 @@ function toRdlx(root, notes, year, resolve) {
   const val = (e, name) => fix(raw(e, name));
   const path = (e, ...names) => names.reduce((x, n) => kid(x, n), e);
   const list = (e, outer, inner) => kids(kid(e, outer), inner);
+
+  /** Names that are dates in every data set that has them, and the DateTime parameters (see isDateValue). */
+  const dates = { fields: new Set(), params: new Set() };
+  {
+    const not = new Set();
+    for (const d of list(root, 'DataSets', 'DataSet')) for (const f of list(d, 'Fields', 'Field')) {
+      const tn = f.children.find(c => c.name === 'TypeName' && c.ns !== NS)?.text || '';
+      const n = safeName(f.attrs.Name).toLowerCase();
+      if (/datetime(offset)?$/i.test(tn.trim())) dates.fields.add(n); else not.add(n);
+    }
+    for (const n of not) dates.fields.delete(n);
+    for (const p of list(root, 'ReportParameters', 'ReportParameter')) if (/^datetime$/i.test(raw(p, 'DataType') || '') && !/^true$/i.test(raw(p, 'MultiValue') || '')) dates.params.add(safeName(p.attrs.Name).toLowerCase());
+  }
 
   /* ---------------------------------------------------------------- expression substitutions */
 
@@ -290,10 +304,12 @@ function toRdlx(root, notes, year, resolve) {
 
   /** Items of a <ReportItems> element. */
   const items = (e) => kids(e).map(x => item(x, false)).filter(Boolean);
+  /** An item whose reading fails is left out by name; the rest of the report is not. */
+  const item = (e, inCell) => guarded(() => item0(e, inCell), (why) => ({ __pos: e.pos, Type: e.name, Name: e.attrs.Name, __drop: `it could not be converted (${why}), so it was left out.` }));
 
   /** One report item. inCell: it fills a tablix cell. */
   let regions = 0; // data regions open around the item being converted
-  function item(e, inCell) {
+  function item0(e, inCell) {
     const saved = itemNotes, savedInfo = itemInfo;
     const isRegion = e.name === 'Tablix' || e.name === 'Chart' || e.name === 'GaugePanel';
     if (isRegion && regions >= MAX_REGION_DEPTH) return { Type: e.name, Name: e.attrs.Name, __drop: `it is nested more than ${MAX_REGION_DEPTH} tables or charts deep, so it was left out.` };
@@ -317,9 +333,11 @@ function toRdlx(root, notes, year, resolve) {
   /* ---------------------------------------------------------------- text boxes */
 
   function paragraphs(e) {
+    if (year < 2008 && kid(e, 'Value')) return [{ style: {}, list: undefined, runs: [{ value: raw(e, 'Value') ?? '', style: obj(kid(e, 'Style')) || {}, html: false }] }]; // RDL 2005: one value, no paragraphs
     return list(e, 'Paragraphs', 'Paragraph').map(p => ({
       style: obj(kid(p, 'Style')) || {},
       list: raw(p, 'ListStyle'),
+      gap: raw(p, 'SpaceAfter') ?? raw(p, 'SpaceBefore'),
       runs: list(p, 'TextRuns', 'TextRun').map(r => ({ value: raw(r, 'Value') ?? '', style: obj(kid(r, 'Style')) || {}, html: /^html$/i.test(raw(r, 'MarkupType') || '') })),
     }));
   }
@@ -352,7 +370,7 @@ function toRdlx(root, notes, year, resolve) {
       if (isExpr(v)) { note(`a text run's ${k} is set by an expression, which rich text does not support; the default is used.`); continue; }
       v = String(v);
       if (k === 'FontWeight') v = /bold|black|heavy|[6-9]00/i.test(v) ? 'bold' : 'normal';
-      if (k === 'TextDecoration') v = /line/i.test(v) ? 'line-through' : /under/i.test(v) ? 'underline' : 'none';
+      if (k === 'TextDecoration') v = /under/i.test(v) ? 'underline' : /through/i.test(v) ? 'line-through' : 'none';
       if (k === 'FontStyle') v = /italic/i.test(v) ? 'italic' : 'normal';
       out.push(`${prop}:${v.replace(/[;"<>]/g, '')}`);
     }
@@ -372,7 +390,7 @@ function toRdlx(root, notes, year, resolve) {
         if (isExpr(r.value)) {
           const f = r.style.Format && !isExpr(r.style.Format) ? r.style.Format : null;
           const name = `F${merge.length + 1}`;
-          merge.push({ Name: name, Value: fix(f ? `=Format(${r.value.trimStart().slice(1)}, ${vb(f)})` : r.value) });
+          merge.push({ Name: name, Value: fix(f || isDateValue(r.value, dates) ? `=Format(${r.value.trimStart().slice(1)}, ${vb(f || 'G')})` : r.value) });
           if (r.html) note('a text run that holds HTML from an expression is shown as text here.');
           content = `<%${name}%>`;
         } else content = r.html ? r.value : esc(r.value).replace(/\r?\n/g, '<br/>');
@@ -401,6 +419,7 @@ function toRdlx(root, notes, year, resolve) {
       const uniform = runs.every(r => key(r.style) === key(runs[0].style)) && paras.every(p => key(p.style) === key(paras[0].style) && !p.list);
       const base = { ...it.Style, ...(paras[0]?.style || {}), ...(runs[0]?.style || {}) };
       if (runs.length > 1) delete base.Format; // each run carries its own format
+      else if (!base.Format && isDateValue(value, dates)) base.__general = true; // SSRS prints the culture's general date
       Object.assign(it, { CanGrow: raw(e, 'CanGrow'), CanShrink: raw(e, 'CanShrink'), Style: base });
       const us = kid(e, 'UserSort');
       if (us) it.UserSort = { SortExpression: val(us, 'SortExpression') };
@@ -413,7 +432,7 @@ function toRdlx(root, notes, year, resolve) {
         return { ...it, Value: fix(value) };
       }
       const merge = [];
-      return { ...it, Type: 'formattedtext', Html: richHtml(paras, merge), MailMergeFields: merge };
+      return { ...it, Type: 'formattedtext', Html: richHtml(paras, merge), MailMergeFields: merge, __gap: paras.reduce((m, p) => Math.max(m, toPt(p.gap) || 0), 0) };
     } finally { me = null; }
   }
 
@@ -452,11 +471,14 @@ function toRdlx(root, notes, year, resolve) {
    */
   function rowChain(ms) {
     let n = 0;
-    const statics = (m) => {
+    /** body row → the Visibility of its static members */
+    const vis = new Map();
+    const statics = (m, up = []) => {
       if (m.Group || m.Header) return null;
-      if (!m.Children.length) return [n++];
+      const v = [...up, m.Visibility];
+      if (!m.Children.length) { vis.set(n, v); return [n++]; }
       const out = [];
-      for (const k of m.Children) { const r = statics(k); if (!r) return null; out.push(...r); }
+      for (const k of m.Children) { const r = statics(k, v); if (!r) return null; for (const x of r) out.push(x); }
       return out;
     };
     const level = (list) => {
@@ -486,7 +508,8 @@ function toRdlx(root, notes, year, resolve) {
       }
       return out;
     };
-    return level(ms);
+    const out = level(ms);
+    return out && { ...out, vis };
   }
 
   function tablix(e) {
@@ -514,8 +537,9 @@ function toRdlx(root, notes, year, resolve) {
         const r = item(rect, false);
         const G = rm.Group?.GroupExpressions?.length ? rm.Group : { GroupExpressions: [], PageBreak: rm.Group?.PageBreak };
         if (!G.PageBreak && r.PageBreak) G.PageBreak = r.PageBreak;
-        if (rm.Visibility) notesOf.push('its rows are hidden or toggled in SSRS; here they are always shown.');
-        return { ...base, Type: 'list', Group: G, SortExpressions: rm.SortExpressions?.length ? rm.SortExpressions : base.SortExpressions,
+        // its row, the column and the rectangle it repeats: hidden with any of them
+        const rowHidden = hiddenBy([rm.Visibility, cm.Visibility, r.Visibility], (v) => notesOf.push(`its rows are hidden until a click on "${v.ToggleItem}" in SSRS; ReportLeaf cannot toggle them, so they are always shown.`));
+        return { ...base, __rowHidden: rowHidden, Type: 'list', Group: G, SortExpressions: rm.SortExpressions?.length ? rm.SortExpressions : base.SortExpressions,
           Filters: [...base.Filters, ...(rm.Group?.Filters || [])], ReportItems: r.ReportItems || [], Style: { ...base.Style, ...r.Style }, __notes: [...notesOf, ...(r.__notes || [])], __info: [...base.__info, ...(r.__info || [])] };
       }
       // a stack of rectangles: one column whose rows hold rectangles (letters, invoices) → the bands of a banded list
@@ -523,28 +547,40 @@ function toRdlx(root, notes, year, resolve) {
       if (cols.length === 1 && colH.Members.length === 1 && !cm.Group && !cm.Header && rowEls.some(r => cellItem(r)?.name === 'Rectangle')) {
         const chain = rowChain(rowH.Members);
         if (chain) {
-          const band = (idx) => {
+          const toggled = (v) => { const m = `something in it is hidden until a click on "${v.ToggleItem}" in SSRS; ReportLeaf cannot toggle it, so it is always shown.`; if (!notesOf.includes(m)) notesOf.push(m); };
+          /** outer: the Visibility of the groups (or details) the rows are in */
+          const band = (idx, ...outer) => {
             let y = 0;
             const its = [];
             for (const i of idx) {
               const r = rowEls[i], x = r && cellItem(r);
-              if (x) its.push({ ...item(x, false), Left: '0pt', Top: `${y}pt`, Width: cols[0], Height: raw(r, 'Height') });
+              const rowHidden = hiddenBy([...(chain.vis.get(i) || []), ...outer, cm.Visibility], toggled);
+              if (rowHidden === true) continue;
+              const it = x && item(x, false);
+              if (rowHidden) {
+                // SSRS closes the space of a hidden row: a box with next to no height in the design, which grows by the row when it shows
+                const H = raw(r, 'Height'), slot = (h, k, more) => ({ __own: true, Type: 'rectangle', Name: `${e.attrs.Name || 'Tablix'}_Row${i + 1}${k}`, Left: '0pt', Width: cols[0], Height: h, ...more });
+                its.push(slot('0.01pt', '', { Top: `${y}pt`, Visibility: { Hidden: rowHidden }, ReportItems: [slot(H, '_Box', { Top: '0pt', ReportItems: it ? [{ ...it, Left: '0pt', Top: '0pt', Width: cols[0], Height: H }] : [] })] }));
+                y += 0.01;
+                continue;
+              }
+              if (it) its.push({ ...it, Left: '0pt', Top: `${y}pt`, Width: cols[0], Height: raw(r, 'Height') });
               y += toPt(raw(r, 'Height'));
             }
             return { Height: `${y}pt`, ReportItems: its };
           };
           itemNotes = notesOf;
-          const Groups = [];
+          const Groups = [], outer = [];
           let c = chain;
           for (; c.group; c = c.inner) {
-            if (c.group.Visibility) notesOf.push(`the group "${c.group.Group.Name}" is hidden or toggled in SSRS; here it is always shown.`);
-            Groups.push({ Group: c.group.Group, SortExpressions: c.group.SortExpressions, KeepTogether: c.group.KeepTogether, Header: band(c.inner.before), Footer: band(c.inner.after) });
+            outer.push(c.group.Visibility);
+            Groups.push({ Group: c.group.Group, SortExpressions: c.group.SortExpressions, KeepTogether: c.group.KeepTogether, Header: band(c.inner.before, ...outer), Footer: band(c.inner.after, ...outer) });
           }
-          return { ...base, Type: 'bandedlist', Width: cols[0], Header: band(chain.before), Footer: band(chain.after), Groups, Details: band(c.details || []),
+          return { ...base, Type: 'bandedlist', Width: cols[0], Header: band(chain.before), Footer: band(chain.after), Groups, Details: band(c.details || [], c.detailsMember?.Visibility, ...outer),
             SortExpressions: c.detailsMember?.SortExpressions?.length ? c.detailsMember.SortExpressions : base.SortExpressions };
         }
       }
-      // SSRS sorts detail rows on the details member; ReportWright sorts the table's rows (groups keep their own order)
+      // SSRS sorts detail rows on the details member; ReportLeaf sorts the table's rows (groups keep their own order)
       const detailsOf = (ms) => { for (const m of ms) { if (m.Group && !m.Group.GroupExpressions.length) return m; const d = detailsOf(m.Children); if (d) return d; } return null; };
       const dsort = detailsOf(rowH.Members)?.SortExpressions || [];
       if (dsort.length) base.SortExpressions = [...base.SortExpressions, ...dsort];
@@ -613,7 +649,7 @@ function toRdlx(root, notes, year, resolve) {
       if (r.error) { notes.push(`the shapefile ${src} of the layer "${layer.attrs.Name}" could not be read (${r.error}): ${ask}`); return; }
       if (r.notLonLat) { notes.push(`the shapefile ${src} of the layer "${layer.attrs.Name}" is not in longitude and latitude (it is projected): reproject it to WGS 84 (e.g. ogr2ogr -t_srs EPSG:4326) and import it again.`); return; }
       if (!files.dbf) notes.push(`the shapefile ${src} has no .dbf next to it, so its shapes have no attributes to join the data on.`);
-      if (r.points) notes.push(`${r.points} point records of the shapefile ${src} are left out: ReportWright places points from a data set's latitude and longitude.`);
+      if (r.points) notes.push(`${r.points} point records of the shapefile ${src} are left out: ReportLeaf places points from a data set's latitude and longitude.`);
       bad += r.bad;
       if (r.over) over = true;
       mapShapes += r.features.length; mapPoints += r.n;
@@ -634,7 +670,7 @@ function toRdlx(root, notes, year, resolve) {
         const rule = kid(kid(layer, 'MapPolygonRules'), 'MapColorRule') || kids(kid(layer, 'MapPolygonRules'))[0];
         if (rule) {
           it.Value = val(rule, 'DataValue');
-          if (rule.name === 'MapColorRangeRule') { it.ColorLow = raw(rule, 'StartColor'); it.ColorHigh = raw(rule, 'EndColor'); if (raw(rule, 'MiddleColor')) notes.push('its middle colour is left out: ReportWright shades from the start colour to the end colour.'); }
+          if (rule.name === 'MapColorRangeRule') { it.ColorLow = raw(rule, 'StartColor'); it.ColorHigh = raw(rule, 'EndColor'); if (raw(rule, 'MiddleColor')) notes.push('its middle colour is left out: ReportLeaf shades from the start colour to the end colour.'); }
           else if (rule.name === 'MapColorPaletteRule' || rule.name === 'MapCustomColorRule') notes.push('its shapes are coloured from a palette in SSRS; here they shade from light to dark blue by value.');
           const dist = raw(rule, 'DistributionType'), n = Number(raw(rule, 'BucketCount'));
           if (dist && dist !== 'Custom' && n >= 2) { it.ColorScale = 'classes'; it.Classes = Math.min(9, n); }
@@ -653,7 +689,7 @@ function toRdlx(root, notes, year, resolve) {
         const w = raw(tpl, 'Width');
         if (w) it.LineWidth = w;
       } else if (geom === 'point') {
-        if (sd?.name === 'MapSpatialDataEmbedded') notes.push(`the embedded points of the layer "${layer.attrs.Name}" are left out: ReportWright places points from a data set's latitude and longitude.`);
+        if (sd?.name === 'MapSpatialDataEmbedded') notes.push(`the embedded points of the layer "${layer.attrs.Name}" are left out: ReportLeaf places points from a data set's latitude and longitude.`);
         else { it.PointDataSet = raw(layer, 'DataSetName') || it.ShapeDataSet; notes.push(`the point layer "${layer.attrs.Name}" needs latitude and longitude: set the map's Points latitude and longitude to the data set's fields.`); }
         const c = raw(kid(kid(layer, 'MapPointTemplate'), 'Style'), 'Color') || raw(kid(layer, 'MapPointTemplate'), 'Color');
         if (c) it.PointColor = c;
@@ -700,11 +736,11 @@ function toRdlx(root, notes, year, resolve) {
     return null;
   };
   const leaves = (ms) => ms.flatMap(m => { const k = list(m, 'ChartMembers', 'ChartMember'); return k.length ? leaves(k) : [m]; });
-  /** SSRS label keywords → ReportWright label placeholders. */
+  /** SSRS label keywords → ReportLeaf label placeholders. */
   const keywords = (s) => String(s).replace(/#(PERCENT|VALY|VALX|AXISLABEL|SERIESNAME|LABEL|TOTAL|INDEX)(\{[^{}]{0,20}\})?/gi, (_, k) =>
     ({ percent: '{percent}', valy: '{value}', valx: '{category}', axislabel: '{category}', seriesname: '{series}', label: '{category}' }[k.toLowerCase()] ?? `#${k}`));
 
-  /** An SSRS data bar or sparkline (a chart that Report Builder made for a cell): ReportWright's own visual. */
+  /** An SSRS data bar or sparkline (a chart that Report Builder made for a cell): ReportLeaf's own visual. */
   function cellVisual(e, mode) {
     const it = common(e, 'visual');
     const cat = firstDyn(list(kid(e, 'ChartCategoryHierarchy'), 'ChartMembers', 'ChartMember'));
@@ -717,7 +753,7 @@ function toRdlx(root, notes, year, resolve) {
       out.Category = cat ? exprs(kid(cat, 'Group'), 'GroupExpressions', 'GroupExpression')[0] : undefined;
       out.VisualStyle = type === 'line' ? 'line' : type === 'area' ? 'area' : 'column';
     } else {
-      // SSRS scales the bars to the largest one in the region; ReportWright needs a maximum: the region's total keeps their proportions
+      // SSRS scales the bars to the largest one in the region; ReportLeaf needs a maximum: the region's total keeps their proportions
       const m = isExpr(y) ? /^\s*=\s*(Sum|Count)\(([^"]*)\)\s*$/i.exec(y) : null;
       if (m && region) { out.Max = `=${m[1]}(${m[2]}, "${region}")`; note('its bars are scaled to the region\'s total, not to the largest bar, so they are shorter than in SSRS.'); }
       else note('its bars have no maximum; set one so they are scaled.');
@@ -748,6 +784,7 @@ function toRdlx(root, notes, year, resolve) {
       const plots = new Map();
       list(kid(e, 'ChartData'), 'ChartSeriesCollection', 'ChartSeries').forEach((s, i) => {
         if (/^true$/i.test(raw(s, 'Hidden') || '')) return;
+        if (raw(s, 'Hidden')?.trimStart().startsWith('=')) note(`its series "${s.attrs.Name || i + 1}" is hidden by an expression in SSRS; ReportLeaf always draws it.`);
         const pt = plotType(raw(s, 'Type'), raw(s, 'Subtype'));
         const axis = secondName && raw(s, 'ValueAxisName') === secondName ? 'secondary' : 'primary';
         const k = `${pt.type}|${pt.sub || ''}|${axis}`;
@@ -785,7 +822,7 @@ function toRdlx(root, notes, year, resolve) {
       if (!Plots.length) note('it has no series with a value.');
       const axis = (a, type) => {
         if (!a) return null;
-        if (/^false$/i.test(raw(a, 'Visible') || '')) { note(`its ${type === 'X' ? 'category' : 'value'} axis is hidden in SSRS; ReportWright draws it.`); return { AxisType: type }; }
+        if (/^false$/i.test(raw(a, 'Visible') || '')) { note(`its ${type === 'X' ? 'category' : 'value'} axis is hidden in SSRS; ReportLeaf draws it.`); return { AxisType: type }; }
         const grid = raw(kid(a, 'ChartMajorGridLines'), 'Enabled');
         const title = val(kid(a, 'ChartAxisTitle'), 'Caption');
         const st = obj(kid(a, 'Style')) || {};
@@ -807,7 +844,7 @@ function toRdlx(root, notes, year, resolve) {
     } finally { region = saved; }
   }
 
-  /** A gauge becomes ReportWright's half-circle gauge; a state indicator its icon set. */
+  /** A gauge becomes ReportLeaf's half-circle gauge; a state indicator its icon set. */
   function gauge(e) {
     const it = common(e, 'dvchart');
     const ind = list(e, 'StateIndicators', 'StateIndicator')[0];
@@ -818,7 +855,7 @@ function toRdlx(root, notes, year, resolve) {
       const states = list(ind, 'IndicatorStates', 'IndicatorState').map(s => num(raw(kid(s, 'StartValue'), 'Value'))).filter(v => v != null).sort((a, b) => a - b);
       const transform = raw(ind, 'TransformationType') ?? 'Percentage';
       if (!/^none$/i.test(transform)) note('its states are percentages of the value range in SSRS; here the thresholds compare the value itself.');
-      if (states.length !== 3) note(`it has ${states.length} states; ReportWright icon sets have 3 (low, middle, high).`);
+      if (states.length !== 3) note(`it has ${states.length} states; ReportLeaf icon sets have 3 (low, middle, high).`);
       return { ...it, Type: 'indicator', Value: value, Lower: states[1] != null ? `=${states[1]}` : undefined, Upper: states[2] != null ? `=${states[2]}` : undefined,
         IconSet: /arrow/i.test(style) ? 'arrows' : /flag/i.test(style) ? 'flags' : /sign|symbol/i.test(style) ? 'symbols' : /star|rating|box|pie|bar/i.test(style) ? 'ratings' : 'trafficLights' };
     }
@@ -858,7 +895,7 @@ function toRdlx(root, notes, year, resolve) {
     return { provider: (sub(props, 'Extension')?.text || 'SQL').trim(), connect: (sub(props, 'ConnectString')?.text ?? '').trim() };
   }
   const TYPE_OF = (t) => (/datetime|date$/i.test(t) ? 'date' : /int|decimal|double|single|byte|float/i.test(t) ? 'number' : /boolean/i.test(t) ? 'boolean' : null);
-  const DataSources = list(root, 'DataSources', 'DataSource').map(d => {
+  const DataSources = list(root, 'DataSources', 'DataSource').map(d => guarded(() => {
     const name = d.attrs.Name;
     const cp = kid(d, 'ConnectionProperties');
     let provider = raw(cp, 'DataProvider') || '';
@@ -874,11 +911,11 @@ function toRdlx(root, notes, year, resolve) {
     }
     if (/^(OLEDB-MD|ESSBASE|SAPBW|SQLAS|HYPERION)/i.test(provider)) provider = `${provider} (MDX)`; // a cube query, not SQL
     return { Name: name, ConnectionProperties: { DataProvider: provider, ConnectString: connect } };
-  });
+  }, (why) => { notes.push(`Data source "${d.attrs.Name}": it could not be read (${why}), so its data sets have no rows.`); return { Name: d.attrs.Name, ConnectionProperties: { DataProvider: 'JSON', ConnectString: 'jsondata=[]' } }; }));
   /** @type {Map<string, any[]>} rows of the data sets typed into the report */
   const entered = new Map();
   const providers = new Map(DataSources.map(d => [d.Name, String(d.ConnectionProperties.DataProvider).toUpperCase()]));
-  const DataSets = list(root, 'DataSets', 'DataSet').map(d => {
+  const DataSets = list(root, 'DataSets', 'DataSet').map(d => guarded(() => {
     const q = kid(d, 'Query');
     const shared = path(d, 'SharedDataSet', 'SharedDataSetReference');
     if (shared) notes.push(`Data set "${d.attrs.Name}" is the shared data set "${shared.text}", which is not in the file; set its source and query.`);
@@ -909,7 +946,7 @@ function toRdlx(root, notes, year, resolve) {
       Filters: filters(d),
       CaseSensitivity: raw(d, 'CaseSensitivity'),
     };
-  });
+  }, (why) => { notes.push(`Data set "${d.attrs.Name}": it could not be read (${why}); set its source and query.`); return { Name: d.attrs.Name, Fields: list(d, 'Fields', 'Field').map(f => ({ Name: f.attrs.Name, DataField: raw(f, 'DataField') })), Query: { DataSourceName: '' } }; }));
   for (const d of DataSources.filter(x => String(x.ConnectionProperties.DataProvider).toUpperCase() === 'ENTERDATA')) DataSources.splice(DataSources.indexOf(d), 1);
   /**
    * The SSRS XML data provider's query: an ElementPath ("Customers {}/Customer {Name, @ID(Integer)}/Orders/Order"), alone
@@ -977,7 +1014,7 @@ function toRdlx(root, notes, year, resolve) {
     })));
   }
   const hidden = new Set();
-  const ReportParameters = list(root, 'ReportParameters', 'ReportParameter').map(p => {
+  const ReportParameters = list(root, 'ReportParameters', 'ReportParameter').map(p => guarded(() => {
     const dv = kid(p, 'DefaultValue'), vv = kid(p, 'ValidValues');
     const ref = (r) => r && { DataSetName: raw(r, 'DataSetName'), ValueField: raw(r, 'ValueField'), LabelField: raw(r, 'LabelField') };
     if (/^true$/i.test(raw(p, 'Hidden') || '') || /^true$/i.test(raw(p, 'Internal') || '')) hidden.add(String(p.attrs.Name || '').replace(/[^A-Za-z0-9_]/g, '_'));
@@ -997,10 +1034,10 @@ function toRdlx(root, notes, year, resolve) {
       DefaultValue: dv && { Values: values, DataSetReference: rows ? undefined : dref },
       ValidValues: vv && { ParameterValues: list(vv, 'ParameterValues', 'ParameterValue').map(v => ({ Value: lit(raw(v, 'Value')), Label: raw(v, 'Label') })), DataSetReference: ref(kid(vv, 'DataSetReference')) },
     };
-  });
+  }, (why) => { notes.push(`Parameter "${p.attrs.Name}": its settings could not be read (${why}).`); return { Name: p.attrs.Name, DataType: raw(p, 'DataType') }; }));
   const EmbeddedImages = list(root, 'EmbeddedImages', 'EmbeddedImage').map(i => ({ Name: i.attrs.Name, MIMEType: raw(i, 'MIMEType'), ImageData: raw(i, 'ImageData') }));
   const code = raw(root, 'Code');
-  if (year < 2008) notes.push(`This is an RDL ${year} report: its Table, Matrix, List and Chart items use the old layout and are left out. Open and save it in Report Builder or Visual Studio to upgrade it to RDL 2008 or later, then import it again.`);
+  if (year < 2008) notes.push(`This is an RDL ${year} report, a version ReportLeaf does not convert: its Table, Matrix, List and Chart items use the old layout and are left out. Open and save it in Report Builder or Visual Studio to upgrade it to RDL 2008 or later, then import it again.`);
 
   const band = (b) => b && { Height: raw(b, 'Height'), PrintOnFirstPage: raw(b, 'PrintOnFirstPage'), PrintOnLastPage: raw(b, 'PrintOnLastPage'), Style: styleOf(b), ReportItems: items(kid(b, 'ReportItems')) };
   const PAGE_KEYS = ['PageWidth', 'PageHeight', 'TopMargin', 'BottomMargin', 'LeftMargin', 'RightMargin', 'Columns', 'ColumnSpacing'];
@@ -1023,6 +1060,6 @@ function toRdlx(root, notes, year, resolve) {
   const lang = raw(root, 'Language');
   return {
     Language: isExpr(lang) ? undefined : lang, DataSources, DataSets, ReportParameters, EmbeddedImages, ReportSections,
-    __hidden: hidden, __code: code && code.trim() ? code : undefined,
+    __dates: dates, __hidden: hidden, __code: code && code.trim() ? code : undefined,
   };
 }

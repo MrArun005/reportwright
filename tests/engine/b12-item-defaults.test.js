@@ -4,7 +4,7 @@ import { validate } from '../../src/engine/schema/validate.js';
 import { ITEMS } from '../../src/engine/items/index.js';
 
 const inBody = (item) => ({
-  $schema: 'reportwright/report@1',
+  $schema: 'reportleaf/report@1',
   name: 'T',
   page: { size: 'A4', margins: [36, 36, 36, 36] },
   sections: { body: { items: [{ name: 'Item1', x: 0, y: 0, ...item }] } },

@@ -1,5 +1,5 @@
 {
- "$schema": "reportwright/report@1",
+ "$schema": "reportleaf/report@1",
  "name": "Stress test (every feature)",
  "locale": "en-IN",
  "currency": "INR",
@@ -582,7 +582,7 @@
      "y": 2,
      "w": 350,
      "h": 12,
-     "value": "ReportWright · stress test · {Globals.ReportName}",
+     "value": "ReportLeaf · stress test · {Globals.ReportName}",
      "canGrow": false,
      "style": {
       "fontSize": 7.5,

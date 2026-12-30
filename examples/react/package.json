@@ -1,8 +1,8 @@
 {
-  "name": "reportwright-example-react",
+  "name": "reportleaf-example-react",
   "private": true,
   "type": "module",
-  "scripts": { "predev": "rm -rf public/pw && mkdir -p public && cp -r node_modules/@reportwright/fonts/public public/pw", "dev": "vite", "build": "npm run predev && vite build" },
-  "dependencies": { "@reportwright/fonts": "1.0.2", "@reportwright/react": "1.0.2", "@reportwright/viewer": "1.0.2", "react": "^19.0.0", "react-dom": "^19.0.0" },
+  "scripts": { "predev": "node copy-fonts.mjs", "dev": "vite", "prebuild": "node copy-fonts.mjs", "build": "vite build" },
+  "dependencies": { "@reportleaf/fonts": "1.1.0", "@reportleaf/react": "1.1.0", "@reportleaf/viewer": "1.1.0", "react": "^19.0.0", "react-dom": "^19.0.0" },
   "devDependencies": { "@vitejs/plugin-react": "^5.0.0", "vite": "^7.0.0" }
 }

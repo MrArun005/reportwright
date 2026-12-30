@@ -1,4 +1,4 @@
-# PDF benchmarks: ReportWright against pdfmake, @react-pdf/renderer, PDFKit and Puppeteer (bench/README.md).
+# PDF benchmarks: ReportWright against pdfmake, @react-pdf/renderer, PDFKit and Puppeteer (tests/bench/README.md).
 # Run by hand (Actions > bench > Run workflow). The artifact holds results.json and the runner's hardware; copy
 # results.json to site/bench/results.json to publish it on the demo site's benchmarks page.
 name: bench
@@ -22,7 +22,7 @@ jobs:
     timeout-minutes: 340
     defaults:
       run:
-        working-directory: bench
+        working-directory: tests/bench
     env:
       TMPDIR: /tmp # the veraPDF container sees /tmp only
     steps:
@@ -30,7 +30,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
-      - name: Install the contestants (pinned in bench/package-lock.json; Puppeteer downloads its Chrome)
+      - name: Install the contestants (pinned in tests/bench/package-lock.json; Puppeteer downloads its Chrome)
         run: npm ci --no-audit --no-fund
       - name: Runner hardware
         run: |
@@ -55,4 +55,4 @@ jobs:
         if: always()
         with:
           name: bench-results
-          path: bench/out/
+          path: tests/bench/out/

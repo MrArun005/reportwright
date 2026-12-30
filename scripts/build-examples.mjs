@@ -1,4 +1,4 @@
-// Builds site/examples/: the "Migration examples" page's data. Every example is produced by ReportWright's own batch
+// Builds site/examples/: the "Migration examples" page's data. Every example is produced by ReportLeaf's own batch
 // importer (src/cli/importBatch.js) on an official sample file from the repository's corpora; nothing is written by hand.
 //   site/examples/index.json                       the cards, coverage and sources (read by site/examples.js)
 //   site/examples/<tool>/<name>/definition.pw.json the converted report (the importer's output, unchanged)
@@ -20,7 +20,7 @@ import { exportPdf } from '../src/exporters/pdf.js';
 const root = path.join(import.meta.dirname, '..');
 const out = path.join(root, 'site', 'examples');
 const PUB = fs.existsSync(path.join(root, 'public', 'fonts')) ? path.join(root, 'public')
-  : path.join(path.dirname(createRequire(import.meta.url).resolve('@reportwright/fonts/package.json')), 'public');
+  : path.join(path.dirname(createRequire(import.meta.url).resolve('@reportleaf/fonts/package.json')), 'public');
 const fontStore = new FontStore((k) => fs.readFileSync(path.join(PUB, 'fonts', fontFile(k))));
 const REPO = 'https://github.com/MrArun005/reportwright/blob/main/';
 
@@ -43,7 +43,7 @@ const EXCLUDED = [
   { tool: 'ActiveReports', files: 'tests/fixtures/rdlx/*.rdlx-json, site/switch/samples/*.rdlx-json',
     reason: 'No official ActiveReports sample is in the repository. These are the project\'s own importer fixtures, so there is no third-party sample to redistribute.' },
   { tool: 'SSRS (project fixture)', files: 'tests/fixtures/rdl/kitchen-sink.rdl, tests/fixtures/rdl/truncated.rdl',
-    reason: 'Written for ReportWright\'s own importer tests (kitchen-sink) or a cut-off copy kept to test refusal (truncated). Not official samples.' },
+    reason: 'Written for ReportLeaf\'s own importer tests (kitchen-sink) or a cut-off copy kept to test refusal (truncated). Not official samples.' },
   { tool: 'Switch samples', files: 'site/switch/samples/*', reason: 'Copies of corpus files and project fixtures; the corpus copies are already listed under their own tool.' },
 ];
 

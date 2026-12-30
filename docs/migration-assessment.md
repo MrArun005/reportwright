@@ -15,7 +15,7 @@ In the designer, **Assess first** (next to **Import file**) uploads the files, s
 
 1. **The lead line**: "X reports can be retired, Y migrate automatically, Z need work."
 2. **Status** per report: *convert fully*, *small fixes* (an approximated item, a note, or a missing style or image),
-   *manual work* (a dropped item or an expression ReportWright cannot translate), or *failed* (the file does not parse).
+   *manual work* (a dropped item or an expression ReportLeaf cannot translate), or *failed* (the file does not parse).
    Readiness is the share that converts fully or needs small fixes.
 3. **Top blockers**: notes grouped by what they are (custom code, fonts, column layout, missing styles, ...), with the
    number of reports each affects and the exact note text. Sorted by reports affected, so the first row is the work to

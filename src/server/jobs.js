@@ -275,7 +275,7 @@ export async function workOnce(owner, { stopAfter } = {}) {
     const beat = setInterval(() => { store().lease(name, owner, leaseMs()).then(ok => { if (!ok) fence.lost = true; }, logWarn(`job lease ${cand.id}`)); }, Math.max(50, leaseMs() / 3));
     try { stopped = await run(job, owner, stopAfter, fence); }
     catch (e) {
-      if (e === LEASE_LOST || fence.lost) { console.warn(`[reportwright] batch ${job.id}: this server lost its lease; another server goes on with it`); stopped = true; }
+      if (e === LEASE_LOST || fence.lost) { console.warn(`[reportleaf] batch ${job.id}: this server lost its lease; another server goes on with it`); stopped = true; }
       else { job.status = 'failed'; job.errors.push(e.message); delete job._work; await fence.hold().then(() => save(job), () => {}); await markOpen(job.id, false); }
     }
     finally { clearInterval(beat); }
@@ -290,7 +290,7 @@ function poke() {
   if (!Q.started && process.env.VERCEL) return void drainAfterResponse();
   if (!Q.started || Q.busy) return;
   Q.busy = true;
-  (async () => { try { while (await workOnce(ME)); } catch (e) { console.error(`[reportwright] batch queue: ${e.message}`); } finally { Q.busy = false; } })();
+  (async () => { try { while (await workOnce(ME)); } catch (e) { console.error(`[reportleaf] batch queue: ${e.message}`); } finally { Q.busy = false; } })();
 }
 /**
  * Run queued jobs here one after another until none is left or the deadline passes. One drain per process: every
@@ -313,7 +313,7 @@ async function drainAfterResponse() {
   try { (await import('next/server')).after(() => drainQueue().catch(logWarn('batch queue'))); }
   catch { /* not inside a request: the cron route drains the queue */ }
 }
-/** Vercel Cron's "Authorization: Bearer $CRON_SECRET" (app/api/v1/cron; called inside limits.checkCredential). */
+/** Vercel Cron's "Authorization: Bearer $CRON_SECRET" (src/app/api/v1/cron; called inside limits.checkCredential). */
 export function cronSecretOk(req) {
   const want = Buffer.from(`Bearer ${process.env.CRON_SECRET || ''}`), got = Buffer.from(req.headers.get('authorization') || '');
   return (process.env.CRON_SECRET || '').length >= 16 && got.length === want.length && crypto.timingSafeEqual(got, want);
@@ -595,8 +595,8 @@ export async function claimOnce(name, owner) {
  */
 async function notify(job) {
   const body = JSON.stringify({ event: 'batch.finished', job: publicJob(job), downloadUrl: job.download ? `${job.base}/api/v1/batches/${job.id}/download` : null });
-  const headers = { 'content-type': 'application/json', 'user-agent': 'ReportWright', 'idempotency-key': `${job.id}:batch.finished` };
-  if (process.env.PW_WEBHOOK_SECRET) headers['x-reportwright-signature'] = 'sha256=' + crypto.createHmac('sha256', process.env.PW_WEBHOOK_SECRET).update(body).digest('hex'); // the old name too (deprecated 0.13.2)
+  const headers = { 'content-type': 'application/json', 'user-agent': 'ReportLeaf', 'idempotency-key': `${job.id}:batch.finished` };
+  if (process.env.PW_WEBHOOK_SECRET) headers['x-reportleaf-signature'] = headers['x-reportwright-signature'] = 'sha256=' + crypto.createHmac('sha256', process.env.PW_WEBHOOK_SECRET).update(body).digest('hex'); // the old name too (deprecated 0.13.2)
   try {
     const owner = job.owner ? await principalFromId(job.owner, job.ownerKey, { session: !!job.ownerSession, since: job.ownerSince || null, madeAt: job.createdAt }) : defaultPrincipal(); // as the owner is now
     const res = await serverFetch(job.self, { internal: canDesign(owner) })(job.webhook, { method: 'POST', headers, body });

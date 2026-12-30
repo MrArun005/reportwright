@@ -7,24 +7,24 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import http from 'node:http';
-import { proxy } from '../../proxy.js';
-import { POST as createReport } from '../../app/api/reports/route.js';
-import { PUT as saveReport } from '../../app/api/reports/[id]/route.js';
-import { POST as restoreVersion } from '../../app/api/reports/[id]/versions/route.js';
-import { POST as importReport } from '../../app/api/reports/import/route.js';
-import { POST as runSqlRoute } from '../../app/api/data/sql/route.js';
-import { GET as pdfRoute } from '../../app/api/reports/[id]/pdf/route.js';
-import { POST as v1Render } from '../../app/api/v1/render/route.js';
-import { POST as v1Schedules } from '../../app/api/v1/schedules/route.js';
+import { proxy } from '../../src/proxy.js';
+import { POST as createReport } from '../../src/app/api/reports/route.js';
+import { PUT as saveReport } from '../../src/app/api/reports/[id]/route.js';
+import { POST as restoreVersion } from '../../src/app/api/reports/[id]/versions/route.js';
+import { POST as importReport } from '../../src/app/api/reports/import/route.js';
+import { POST as runSqlRoute } from '../../src/app/api/data/sql/route.js';
+import { GET as pdfRoute } from '../../src/app/api/reports/[id]/pdf/route.js';
+import { POST as v1Render } from '../../src/app/api/v1/render/route.js';
+import { POST as v1Schedules } from '../../src/app/api/v1/schedules/route.js';
 import { writeReport, readReport, listVersions } from '../../src/server/reports.js';
 import { principalOf, principalFromId, serverSources, stampDefinition, readRunnable, canDesign, OPEN, PUBLIC, NOBODY } from '../../src/server/perms.js';
 import { apiPrincipal } from '../../src/server/auth.js';
 import { baseUrl, renderTo, assertFixedHosts } from '../../src/server/renderer.js';
 import { serverFetch, safeFetch, strictUrl, isPrivate, proxiedType } from '../../src/server/safeFetch.js';
-import { GET as dataProxy } from '../../app/api/data/proxy/route.js';
+import { GET as dataProxy } from '../../src/app/api/data/proxy/route.js';
 import { checkDelivery } from '../../src/server/jobs.js';
 import { reportFetch } from '../../src/viewer/dataFetch.js';
-import { POST as auditExport } from '../../app/api/audit/export/route.js';
+import { POST as auditExport } from '../../src/app/api/audit/export/route.js';
 
 const ORIGIN = 'http://pw.test';
 const EVIL = 'http://evil.example';
@@ -42,7 +42,7 @@ const rq = (p, { method = 'GET', origin = ORIGIN, body, headers = {} } = {}) => 
 const P = (id) => ({ params: Promise.resolve({ id }) });
 const SQL_DEF = { name: 'Payroll', dataSources: [{ name: 'db', type: 'sql', connection: 'main', query: 'select name, salary from salaries' }], dataSets: [], sections: { body: { items: [] } } };
 const SECRET = 'a-long-secret-the-reverse-proxy-sends';
-const VIA_PROXY = { 'x-reportwright-proxy-secret': SECRET };
+const VIA_PROXY = { 'x-reportleaf-proxy-secret': SECRET };
 const runSaved = (id, o = {}) => runSqlRoute(rq('/api/data/sql', { method: 'POST', body: { report: id, source: 'db' }, ...o }));
 
 let tmp, dbn = 0;
@@ -85,7 +85,7 @@ describe('production with no sign-in fails closed', () => {
       const r = await proxy(rq(p));
       expect(r?.status, p).toBe(401);
     }
-    for (const p of ['/_next/static/x.js', '/fonts/x.woff2', '/embed/reportwright-viewer.js', '/api/v1/templates']) expect(await proxy(rq(p)), p).toBe(undefined);
+    for (const p of ['/_next/static/x.js', '/fonts/x.woff2', '/embed/reportleaf-viewer.js', '/api/v1/templates']) expect(await proxy(rq(p)), p).toBe(undefined);
     expect(await principalOf(rq('/'))).toEqual(NOBODY);
   }));
 
@@ -300,9 +300,10 @@ describe('this server\'s own origin and credentials', () => {
 
   it('PW_AUTH=proxy: the server\'s calls to itself carry PW_PROXY_SECRET (and only those)', () => withEnv({ NODE_ENV: 'production', PW_AUTH: 'proxy', PW_PROXY_SECRET: SECRET, PW_INTERNAL_HOSTS: '127.0.0.1', PW_BASE_URL: at(self, '') }, async () => {
     const f = serverFetch(at(self, ''));
-    await f(at(self), { headers: { 'x-reportwright-proxy-secret': 'forged' } });
-    await f(at(other), { headers: { 'x-reportwright-proxy-secret': 'forged' } });
-    expect(seen[0].h['x-reportwright-proxy-secret']).toBe(SECRET);
+    await f(at(self), { headers: { 'x-reportleaf-proxy-secret': 'forged' } });
+    await f(at(other), { headers: { 'x-reportleaf-proxy-secret': 'forged', 'x-reportwright-proxy-secret': 'forged' } });
+    expect(seen[0].h['x-reportleaf-proxy-secret']).toBe(SECRET);
+    expect(seen[1].h['x-reportleaf-proxy-secret']).toBeUndefined();
     expect(seen[1].h['x-reportwright-proxy-secret']).toBeUndefined();
   }));
 
@@ -320,14 +321,14 @@ describe('this server\'s own origin and credentials', () => {
 describe('a report\'s data sources in the browser (reportFetch)', () => {
   const calls = [];
   const f = reportFetch('https://pw.example.com', async (u, init) => { calls.push([init.method || 'GET', u, init.credentials]); return new Response('[]'); });
-  it('may read data on this server: sample data, the data proxy, saved SQL, and paths that are not ReportWright\'s', async () => {
+  it('may read data on this server: sample data, the data proxy, saved SQL, and paths that are not ReportLeaf\'s', async () => {
     await f('/api/sample/sales/2024');
     await f('https://pw.example.com/api/data/proxy?url=x');
     await f('/api/data/sql', { method: 'POST', body: JSON.stringify({ report: 'r', source: 'db', params: {} }) });
     await f('/my-api/rows.json');
     expect(calls.map(c => c[2])).toEqual(['same-origin', 'same-origin', 'same-origin', 'omit']); // not ours: no cookie
   });
-  it('may not call ReportWright\'s other APIs or pages with the viewer\'s cookie (an admin opening it would create users)', async () => {
+  it('may not call ReportLeaf\'s other APIs or pages with the viewer\'s cookie (an admin opening it would create users)', async () => {
     calls.length = 0;
     for (const [url, method] of [['/api/users', 'POST'], ['/api/users', 'GET'], ['https://pw.example.com//api/users', 'GET'], ['/.//api/users', 'GET'], ['/%61pi/users', 'GET'], ['https://pw.example.com//api/audit', 'GET'], ['/%zz', 'GET'], ['/api/folders/root', 'PATCH'], ['/api/reports/x', 'DELETE'], ['/api/audit', 'GET'],
       ['/admin/users', 'GET'], ['/api/sample/x', 'POST'], ['/api/sample/%2e%2e/%2e%2e/api/users', 'GET'], ['/api/sample%2f..%2f..%2fusers', 'GET'], ['/api/data/sql/test', 'POST'], ['/', 'GET']]) {
@@ -404,7 +405,7 @@ describe('records and modes', () => {
   }));
   it('PW_AUTH=proxy with PW_PROXY_SECRET: requests without the reverse proxy\'s header are refused', () => withEnv({ ...PROD_OPEN, PW_AUTH: 'proxy', PW_PROXY_SECRET: SECRET }, async () => {
     expect((await proxy(rq('/designer/x'))).status).toBe(401);
-    expect((await proxy(rq('/designer/x', { headers: { 'x-reportwright-proxy-secret': 'wrong' } }))).status).toBe(401);
+    expect((await proxy(rq('/designer/x', { headers: { 'x-reportleaf-proxy-secret': 'wrong' } }))).status).toBe(401);
     expect((await proxy(rq('/api/data/sql', { method: 'POST', body: {} }))).status).toBe(401); // reached around the proxy
     expect(await proxy(rq('/designer/x', { headers: VIA_PROXY }))).toBe(undefined);
     expect(await proxy(rq('/api/v1/templates'))).toBe(undefined); // its own keys
@@ -473,7 +474,7 @@ describe('round 3', () => {
     expect((await proxy(rq('/api/reports/x')))?.status).toBe(401);
     expect((await proxy(rq('/api/sample/sales')))?.status).toBe(401);
     expect(await proxy(rq('/api/reports/x', { headers: VIA_PROXY }))).toBe(undefined);
-    expect(await proxy(rq('/embed/reportwright-viewer.js'))).toBe(undefined);
+    expect(await proxy(rq('/embed/reportleaf-viewer.js'))).toBe(undefined);
   }));
 });
 

@@ -173,7 +173,7 @@ export function parseNumber(text, locale) {
   if (/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(s)) {
     // plain digits: a comma-decimal locale reads "1.234" as 1234 only with grouping in threes, never "12.5"
     const { dec, grp } = separators(locale);
-    if (dec === ',' && grp === '.' && /^[+-]?\d{1,3}(\.\d{3})+$/.test(s)) return Number(s.replace(/\./g, ''));
+    if (dec === ',' && grp === '.' && /^[+-]?[1-9]\d{0,2}(\.\d{3})+$/.test(s)) return Number(s.replace(/\./g, '')); // not "0.125"
     return Number(s);
   }
   let neg = false;
@@ -302,6 +302,17 @@ export function formatValue(value, fmt, opt = {}) {
   return String(value);
 }
 /**
+ * A field's number that came as text (what database drivers give for a decimal column), in a cell with a number format,
+ * is that number: "1234.50" with C2 prints 1.234,50 € and is a number in Excel. "007", digits past a double's precision
+ * and text typed into the report (a header "2024") stay text.
+ * @param {any} v @param {string|undefined|null} fmt @param {any} source the property's own value (an expression or not)
+ */
+export function numberFromText(v, fmt, source) {
+  if (typeof v !== 'string' || !fmt || !v || v.length > 17 || typeof source !== 'string' || !source.startsWith('=')) return v;
+  return PLAIN_NUMBER.test(v) && v.replace(/\D/g, '').length <= 15 && (/^[CNFPE]\d{0,2}$/i.test(fmt) || /^(?!\w+:).*[#0]/.test(fmt)) ? Number(v) : v;
+}
+const PLAIN_NUMBER = /^-?(0|[1-9]\d*)(\.\d+)?$/;
+/**
  * A value from data as text, without JavaScript's own spellings: a number in plain digits (1e21 →
  * 1000000000000000000000, 1e-7 → 0.0000001), an array as its items joined by ", ", an object as compact JSON
  * ({"nested":true}), never "[object Object]". Strings and booleans as String() gives them.
@@ -325,6 +336,20 @@ function memoFor(all, kind, fmt, locale) {
   else if (memo.size >= 5000) memo.clear();
   return memo;
 }
+/** A currency code Intl takes (EUR), or undefined. @param {any} c @returns {string|undefined} */
+export function goodCurrency(c) { try { new Intl.NumberFormat('en-US', { style: 'currency', currency: c }); return c; } catch { return undefined; } }
+const LOCALES = new Map();
+/** The locale as Intl takes it ("en_US" → "en-US"), or undefined when it is none. @param {string} l @returns {string|undefined} */
+export function goodLocale(l) {
+  if (LOCALES.has(l)) return LOCALES.get(l);
+  let good;
+  for (const x of [l, l.replace(/_/g, '-').replace(/[.@].*$/, '')]) try { new Intl.Locale(x); good = x; break; } catch { /* the next */ }
+  if (LOCALES.size > 500) LOCALES.clear();
+  LOCALES.set(l, good);
+  return good;
+}
+/** @param {string} l */
+export const validLocale = (l) => goodLocale(l) !== undefined;
 /** @type {Map<string, (v: number) => string>} a number format, compiled once per format, locale and currency */
 const numberFns = new Map();
 function numberFn(fmt, locale, currency, grouping) {

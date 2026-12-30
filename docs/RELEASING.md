@@ -5,7 +5,7 @@ merging: `npm i -E @reportwright/pdf@1.0.0`, commit `package.json` and `package-
 pin the installed version through `scripts/build-packages.mjs`), let CI pass, merge, and publish 1.0.0. The branch
 pins `0.1.0-beta.15` until then so `npm ci` works in CI.
 
-All `@reportwright/*` packages share one version (the root `package.json`). They are published by
+All `@reportleaf/*` packages share one version (the root `package.json`). They are published by
 `.github/workflows/publish.yml` with `npm publish --provenance --access public`, in dependency order:
 fonts, fonts-cjk, engine, cli, viewer, react, vue, svelte, angular.
 
@@ -22,48 +22,29 @@ workflow file that exists on the default branch. A copy that lives only on a fea
 publishes to `next` from the publish job, then stops at verify ("bad version"), so `latest` never moves for it.
 Publish release candidates by hand (below) or accept that verify stops.
 
-## The 0.9.0 rename (Pagewright → ReportWright): the owner's steps, in order
+## The 1.1.0 rename (ReportWright → ReportLeaf): the owner's steps, in order
 
-The packages moved from `@pagewrightjs/*` to `@reportwright/*`. None of the new packages exist yet, so trusted
-publishing (below) can only be added after this first publish.
-
-1. **Create the npm organization** `reportwright` (npmjs.com > your avatar > Add Organization, free plan for public
-   packages). The scope is the organization's name.
-2. **Rename the GitHub repository** `MrArun005/pagewright` to `MrArun005/reportwright` (Settings > General >
-   Repository name). GitHub redirects the old URL; then `git remote set-url origin
-   https://github.com/MrArun005/reportwright.git`.
-3. **Publish 0.9.0 by hand**, in dependency order (each asks for the web sign-in):
-
-   ```bash
-   npm run build:packages && npm run scan:packages
-   npm publish ./packages/fonts --access public --auth-type=web
-   npm publish ./packages/fonts-cjk --access public --auth-type=web
-   npm publish ./packages/engine --access public --auth-type=web
-   npm publish ./packages/cli --access public --auth-type=web
-   npm publish ./packages/viewer --access public --auth-type=web
-   npm publish ./packages/react --access public --auth-type=web
-   npm publish ./packages/vue --access public --auth-type=web
-   npm publish ./packages/svelte --access public --auth-type=web
-   npm publish ./packages/angular --access public --auth-type=web
-   ```
-
-4. **Deprecate the old packages** (the message shows on every install of an old package):
+1. **Create the npm organization** `reportleaf` (npmjs.com > your avatar > Add Organization, free plan). The scope is
+   the organization's name.
+2. **Rename the GitHub repository** to `reportleaf` (Settings > General > Repository name), then replace
+   `MrArun005/reportwright` in this repository. Do this before publishing: npm refuses provenance when a package's
+   `repository.url` is not the repository that publishes it.
+3. **Publish 1.1.0 by hand**, in dependency order ("By hand" below). Trusted publishing can only be added to a package
+   that exists.
+4. **Check it:** in an empty folder, `npm create reportleaf@latest my-app`.
+5. **Point the old packages at the new ones** (shown on every install; they keep working):
 
    ```bash
-   npm deprecate @pagewrightjs/engine "Renamed to @reportwright/engine" --auth-type=web
-   npm deprecate @pagewrightjs/viewer "Renamed to @reportwright/viewer" --auth-type=web
-   npm deprecate @pagewrightjs/fonts "Renamed to @reportwright/fonts" --auth-type=web
-   npm deprecate @pagewrightjs/fonts-cjk "Renamed to @reportwright/fonts-cjk" --auth-type=web
-   npm deprecate @pagewrightjs/cli "Renamed to @reportwright/cli" --auth-type=web
-   npm deprecate @pagewrightjs/react "Renamed to @reportwright/react" --auth-type=web
-   npm deprecate @pagewrightjs/vue "Renamed to @reportwright/vue" --auth-type=web
-   npm deprecate @pagewrightjs/svelte "Renamed to @reportwright/svelte" --auth-type=web
-   npm deprecate @pagewrightjs/angular "Renamed to @reportwright/angular" --auth-type=web
+   for p in fonts fonts-cjk engine cli viewer react vue svelte angular; do
+     npm deprecate "@reportwright/$p" "ReportWright is now ReportLeaf: npm i @reportleaf/$p" --auth-type=web
+   done
+   npm deprecate create-reportwright "ReportWright is now ReportLeaf: npm create reportleaf" --auth-type=web
    ```
 
-   (`@pagewrightjs/fonts-cjk` may never have been published: skip it if npm says it does not exist.)
-5. Add the trusted publisher (option A below) to each `@reportwright/*` package, so later releases come from CI
-   with provenance.
+   Never unpublish them: that breaks everyone who has them installed.
+6. Add the trusted publisher (option A below) to each `@reportleaf/*` package, for releases from CI with provenance.
+7. `@reportwright/pdf` has its own repository. The engine depends on it under that name until it is published as
+   `@reportleaf/pdf`.
 
 ## One-time setup (the owner)
 
@@ -73,17 +54,17 @@ Trusted publishing (A) is optional; the token (B) is required.
 package page > Settings > Trusted Publisher > GitHub Actions, then fill in:
 
 - Organization or user: `MrArun005`
-- Repository: `reportwright`
+- Repository: `reportleaf` (the name after step 2 above)
 - Workflow filename: `publish.yml`
 - Environment: leave empty
 
-A trusted publisher can only be added to a package that already exists: publish 0.9.0 by hand first (above).
+A trusted publisher can only be added to a package that already exists: publish 1.1.0 by hand first (above).
 
 **B. A token (required).** The workflow checks for the `NPM_TOKEN` secret first and stops with a clear message if
 it is missing; the `latest` job always needs it, because `npm dist-tag` has no trusted publishing.
 
 1. On npmjs.com: your avatar > Access Tokens > Generate New Token. Choose an **Automation** token if your account
-   still offers that type; otherwise a Granular token with read and write on the `@reportwright` scope and "Bypass
+   still offers that type; otherwise a Granular token with read and write on the `@reportleaf` scope and "Bypass
    two-factor authentication" ticked (CI cannot answer a 2FA prompt). npm has been retiring classic tokens, so the
    granular one is the safe choice.
 2. Copy the token (it is shown once).
@@ -94,7 +75,7 @@ it is missing; the `latest` job always needs it, because `npm dist-tag` has no t
 ## Each release
 
 1. Bump `version` in the root `package.json`, add the CHANGELOG entry, then run `npm run build:packages`,
-   `npx vitest run tests/engine/packages.test.js` and `npm run scan:packages` (all green). Commit and push.
+   `npm test -- tests/engine/packages.test.js` and `npm run scan:packages` (all green). Commit and push.
 2. On GitHub: Releases > Draft a new release > tag `v<version>` on `main` > Publish release. `publish.yml` runs only for a release whose tag starts with `v` (other releases, such as a docs zip, never publish). The workflow builds,
    tests, scans and publishes. Or start it from Actions > Publish to npm > Run workflow.
 3. Once the repository is public: check each package on npmjs.com shows "Provenance", then on socket.dev after it rescans
@@ -106,7 +87,7 @@ Only for a package's very first publish, or if CI is unavailable:
 
 ```bash
 npm run build:packages
-for p in fonts fonts-cjk engine cli viewer react vue svelte angular create-reportwright; do
+for p in fonts fonts-cjk engine cli viewer react vue svelte angular create-reportleaf; do
   npm publish ./packages/$p --access public --auth-type=web
 done
 ```

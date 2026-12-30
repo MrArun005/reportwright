@@ -48,7 +48,7 @@ const SVG = uri('image/svg+xml', `<svg xmlns="http://www.w3.org/2000/svg" width=
 <polyline points="10,75 40,65 70,72 110,62" fill="none" stroke="#111827" stroke-width="1.5"/></svg>`);
 
 const base = (name, body, extra = {}) => ({
-  $schema: 'reportwright/report@1', name, page: { size: 'A4', margins: [36, 36, 36, 36] },
+  $schema: 'reportleaf/report@1', name, page: { size: 'A4', margins: [36, 36, 36, 36] },
   dataSources: [{ name: 'src', type: 'json', data: extra.data || { rows: [] } }],
   dataSets: [{ name: 'Rows', source: 'src', path: '$.rows' }],
   sections: { pageHeader: { height: 0, items: [] }, body: { items: body }, pageFooter: extra.footer || { height: 0, items: [] } },

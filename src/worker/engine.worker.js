@@ -1,6 +1,6 @@
 // Runs the engine off the main thread: the viewer posts a definition, its data and parameters, and gets the page model
 // back (src/viewer/engineClient.js). Fonts come from the page (one download, shared with the page's FontFace), so the
-// worker needs no font URL. Shipped next to the viewer bundle in @reportwright/viewer (scripts/build-embed.mjs).
+// worker needs no font URL. Shipped next to the viewer bundle in @reportleaf/viewer (scripts/build-embed.mjs).
 import { render, FontStore } from '../engine/index.js';
 import { setCustomFonts } from '../engine/text/fonts.js';
 import { reportFetch, setFetchPolicy } from '../viewer/dataFetch.js';
@@ -39,7 +39,7 @@ self.onmessage = async (e) => {
     const origin = env.origin || self.location.origin;
     const loadReport = async (rid) => {
       if (env.reports && Object.hasOwn(env.reports, rid)) return structuredClone(env.reports[rid]);
-      if (env.standalone) throw new Error(`Report "${rid}" is not loaded: pass it in reports: { "${rid}": definition }, or set server (a self-hosted ReportWright server)`);
+      if (env.standalone) throw new Error(`Report "${rid}" is not loaded: pass it in reports: { "${rid}": definition }, or set server (a self-hosted ReportLeaf server)`);
       const r = await fetch(`${origin}/api/reports/${encodeURIComponent(rid)}`, { redirect: 'error' });
       if (!r.ok) throw new Error(`Report "${rid}" not found`);
       return r.json();

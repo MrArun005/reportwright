@@ -1,6 +1,6 @@
 {
-  "name": "reportwright",
-  "version": "1.0.2",
+  "name": "reportleaf",
+  "version": "1.1.0",
   "license": "MIT",
   "private": true,
   "engines": {
@@ -8,18 +8,26 @@
   },
   "type": "module",
   "bin": {
-    "reportwright": "bin/pw.mjs",
+    "reportleaf": "bin/pw.mjs",
     "pw": "bin/pw.mjs"
+  },
+  "prettier": {
+    "printWidth": 120,
+    "singleQuote": true,
+    "semi": true,
+    "trailingComma": "all",
+    "arrowParens": "always",
+    "endOfLine": "lf"
   },
   "scripts": {
     "predev": "node scripts/ensure-embed.mjs",
     "dev": "next dev -p 3000",
     "build": "node scripts/build-embed.mjs && node scripts/build-worker.mjs && next build",
     "start": "next start -p 3000",
-    "test": "vitest run",
+    "test": "vitest run --config tests/config/vitest.config.mjs",
     "pw": "node bin/pw.mjs",
     "test:reports": "node bin/pw.mjs test reports",
-    "test:diff": "vitest run tests/diff",
+    "test:diff": "vitest run --config tests/config/vitest.config.mjs tests/diff",
     "diff:engines": "node scripts/diff-engines.mjs",
     "fonts:cjk": "node scripts/fetch-fonts-cjk.mjs",
     "lint:engine": "node scripts/check-engine-boundary.mjs",
@@ -34,7 +42,8 @@
     "build:site": "node scripts/build-site.mjs",
     "format:check": "node scripts/format-check.mjs",
     "qa": "node scripts/qa.mjs",
-    "test:mutation": "stryker run"
+    "test:mutation": "stryker run tests/config/stryker.config.mjs",
+    "test:designer": "playwright test -c tests/config/playwright.config.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.131.0",

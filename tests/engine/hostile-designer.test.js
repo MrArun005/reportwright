@@ -9,11 +9,11 @@ import { shapeErrors, MAX_NESTING } from '../../src/engine/schema/shape.js';
 import { render, ReportError } from '../../src/engine/index.js';
 import { fontStore, texts } from '../helpers.js';
 
-const head = '{"$schema":"reportwright/report@1","name":"H","page":{"size":"A4"},"sections":{"body":{"items":[';
+const head = '{"$schema":"reportleaf/report@1","name":"H","page":{"size":"A4"},"sections":{"body":{"items":[';
 const tail = ']}}}';
 const tb = (extra = {}) => ({ type: 'textbox', name: 'T', x: 0, y: 0, w: 100, h: 20, value: 'x', ...extra });
 const def = (items, extra = {}) => ({
-  $schema: 'reportwright/report@1',
+  $schema: 'reportleaf/report@1',
   name: 'H',
   page: { size: 'A4' },
   sections: { body: { items } },
@@ -120,9 +120,9 @@ describe('wrong shapes are refused with a clear message', () => {
 
 describe('coordinates that are not numbers', () => {
   it('NaN, Infinity and strings: errors that name the item, the render stops with the first', async () => {
-    const d = def([tb({ x: NaN, y: Infinity, w: -Infinity, h: '20' })]);
+    const d = def([tb({ x: NaN, y: Infinity, w: -Infinity, h: 'tall' })]); // '20' is a size: 20 points
     const v = validate(d);
-    expect(v.errors).toEqual(expect.arrayContaining(['T: "x" must be a number', 'T: "h" must be a number']));
+    expect(v.errors).toEqual(expect.arrayContaining(['T: "x" must be a number', 'T: "h" must be a number of points (or a size such as "2cm" or "1in"), not "tall"']));
     expect(await renders(d)).toBe('T: "x" must be a number');
     st.getState().init('r', d); // the designer opens it, so the user can fix it
   }, 10000);
@@ -194,7 +194,7 @@ describe('large strings', () => {
 
 describe('prototype pollution', () => {
   const text =
-    '{"$schema":"reportwright/report@1","name":"H","page":{"size":"A4"},"__proto__":{"polluted":1},"constructor":{"prototype":{"polluted":2}},' +
+    '{"$schema":"reportleaf/report@1","name":"H","page":{"size":"A4"},"__proto__":{"polluted":1},"constructor":{"prototype":{"polluted":2}},' +
     '"sections":{"__proto__":{"polluted":3},"body":{"items":[{"type":"textbox","name":"T","x":0,"y":0,"w":10,"h":10,"value":"=Fields.__proto__","__proto__":{"polluted":4},' +
     '"style":{"__proto__":{"polluted":5},"constructor":{"prototype":{"polluted":6}}}}]}},' +
     '"dataSources":[{"name":"s","type":"json","data":{"rows":[{"__proto__":{"polluted":7},"constructor":{"prototype":{"polluted":8}}}]}}],' +

@@ -1,5 +1,5 @@
 {
-  "$schema": "reportwright/report@1",
+  "$schema": "reportleaf/report@1",
   "name": "Torture Test (Designer)",
   "locale": "en-IN",
   "currency": "INR",
@@ -520,7 +520,7 @@
             "type": "textbox",
             "w": 460,
             "h": 14,
-            "value": "REPORTWRIGHT · REPORT ENGINE STRESS TEST",
+            "value": "REPORTLEAF · REPORT ENGINE STRESS TEST",
             "canGrow": true,
             "canShrink": false,
             "style": {

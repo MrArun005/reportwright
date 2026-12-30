@@ -113,9 +113,10 @@ function layoutText(text, st, width, m, wrap, atom = false) {
   const lh = size === look.size ? look.lh : look.lh * (size / look.size);
   const lines = wraps
     ? (size !== look.size && ((atom && !/\n/.test(String(text))) || NUMBER.test(String(text).trim())) ? [{ text: String(text).trim(), width: m.width(String(text).trim(), key, size), end: true }] : m.wrap(text, key, size, inner))
-    : String(text).split(/\r?\n/).map((t) => {
+    : String(text).split(/\r?\n/).map((t, i) => {
+      const j = i ? { j: '\n' } : null;
       const dir = m.direction(t, key); // set for text that needs shaping or bidi
-      return dir ? { text: t, width: m.width(t, key, size, dir), dir } : { text: t, width: m.width(t, key, size) };
+      return dir ? { text: t, width: m.width(t, key, size, dir), dir, ...j } : { text: t, width: m.width(t, key, size), ...j };
     });
   return { key, size, lines, lh, pad, inner, needed: lines.length * lh + pad[0] + pad[2] };
 }
@@ -159,9 +160,12 @@ export function paintBoxAt(x, y, w, h, st, tl, numeric, m, ellipsis, items, cell
     const auto = st.textAlign === 'auto' || !st.textAlign;
     const cut = lines.length < tl.lines.length; // the last visible line ends in an ellipsis
     const out = [];
+    let brk = ''; // line breaks of the text since the last line drawn (an empty line is not drawn)
     for (let i = 0; i < lines.length; i++) {
       const ln = lines[i];
+      if (ln.j === '\n') brk += '\n';
       if (ln.text === '') continue;
+      const j = brk || ln.j; brk = '';
       if (!ascent) { const mt = m.metrics(key, size); ascent = mt.ascent; half = (lh - (ascent + mt.descent)) / 2; }
       // auto: numbers right, text by its paragraph direction (Arabic and Hebrew right)
       const align = auto ? (numeric || ln.dir === 'rtl' ? 'right' : 'left') : st.textAlign;
@@ -175,6 +179,7 @@ export function paintBoxAt(x, y, w, h, st, tl, numeric, m, ellipsis, items, cell
           const gap = (tl.inner - ws.reduce((s, v) => s + v, 0)) / (words.length - 1);
           let wx = x + pad[3];
           for (let k = 0; k < words.length; k++) { out.push({ x: wx, y: ly, text: words[k], w: ws[k] }); wx += ws[k] + gap; }
+          if (j != null && i) /** @type {any} */ (out[out.length - words.length]).j = j;
           continue;
         }
       }
@@ -183,6 +188,7 @@ export function paintBoxAt(x, y, w, h, st, tl, numeric, m, ellipsis, items, cell
       else if (align === 'center') lx = x + pad[3] + (tl.inner - ln.width) / 2;
       const o = { x: lx, y: ly, text: ln.text, w: ln.width };
       if (ln.dir) o.dir = ln.dir;
+      if (j != null && out.length) o.j = j; // the text exports: how this line joins the one before
       out.push(o);
     }
     if (out.length) {

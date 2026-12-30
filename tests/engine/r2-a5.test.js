@@ -23,18 +23,18 @@ it('a new SQL storage records its schema version and has the audit indexes', asy
 
 it('definitions go through the upgrade chain; a newer one is refused', async () => {
   const { upgrade } = await import('../../src/engine/schema/upgrade.js');
-  const d = { $schema: 'reportwright/report@1', name: 'A' };
+  const d = { $schema: 'reportleaf/report@1', name: 'A' };
   expect(upgrade(d)).toBe(d);
-  expect(() => upgrade({ $schema: 'reportwright/report@9' })).toThrow(/newer ReportWright/);
+  expect(() => upgrade({ $schema: 'reportleaf/report@9' })).toThrow(/newer ReportLeaf/);
 });
 
-it('the old $schema (pagewright/report@1, deprecated) is the same format: read and validated as reportwright/report@1', async () => {
+it('the old $schema (pagewright/report@1, deprecated) is the same format: read and validated as reportleaf/report@1', async () => {
   const { upgrade } = await import('../../src/engine/schema/upgrade.js');
   const { validate } = await import('../../src/engine/schema/validate.js');
   const def = { $schema: 'pagewright/report@1', name: 'A', sections: { body: { items: [] } } };
-  expect(upgrade(def).$schema).toBe('reportwright/report@1');
+  expect(upgrade(def).$schema).toBe('reportleaf/report@1');
   expect(validate(def).warnings.join(' ')).not.toMatch(/Unknown schema/);
-  expect(() => upgrade({ $schema: 'reportwright/report@9' })).toThrow(/newer ReportWright/);
+  expect(() => upgrade({ $schema: 'reportleaf/report@9' })).toThrow(/newer ReportLeaf/);
 });
 
 it('pw migrate-storage copies a file install into SQLite: reports, versions, users, blobs, the audit log', () => {

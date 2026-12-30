@@ -50,7 +50,7 @@ describe('a cluster process whose storage cannot open exits (the primary replace
   it('instrumentation register() exits with PW_CLUSTER=1; throws otherwise', async () => {
     const code = `
       process.env.NEXT_RUNTIME = 'nodejs';
-      const { register } = await import(${JSON.stringify(pathToFileURL(path.resolve('instrumentation.js')).href)});
+      const { register } = await import(${JSON.stringify(pathToFileURL(path.resolve('src/instrumentation.js')).href)});
       try { await register(); process.stdout.write('started'); } catch (e) { process.stdout.write('threw'); }`;
     const run = (env) => new Promise((resolve) => {
       const cp = spawn(process.execPath, ['--no-warnings', '--input-type=module', '-e', code], { env: { ...process.env, PW_STORAGE: 'sqlite:/nonexistent-dir/x/pw.db', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });

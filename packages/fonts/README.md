@@ -1,8 +1,8 @@
-# @reportwright/fonts
+# @reportleaf/fonts
 
-The fonts, text shaper, PDF font subsetter and PDF/A colour profile that `@reportwright/engine` and `@reportwright/viewer` render with.
+The fonts, text shaper, PDF font subsetter and PDF/A colour profile that `@reportleaf/engine` and `@reportleaf/viewer` render with.
 
-[![npm](https://img.shields.io/npm/v/%40reportwright%2Ffonts)](https://www.npmjs.com/package/@reportwright/fonts) [![license](https://img.shields.io/badge/license-OFL--1.1%20%2B%20MIT-blue)](https://github.com/MrArun005/reportwright/blob/main/LICENSE) [![Socket](https://socket.dev/api/badge/npm/package/@reportwright/fonts)](https://socket.dev/npm/package/@reportwright/fonts)
+[![npm](https://img.shields.io/npm/v/%40reportleaf%2Ffonts)](https://www.npmjs.com/package/@reportleaf/fonts) [![license](https://img.shields.io/badge/license-OFL--1.1%20%2B%20MIT-blue)](https://github.com/MrArun005/reportwright/blob/main/LICENSE) [![Socket](https://socket.dev/api/badge/npm/package/@reportleaf/fonts)](https://socket.dev/npm/package/@reportleaf/fonts)
 
 **Live demo:** [mrarun005.github.io/reportwright-demo](https://mrarun005.github.io/reportwright-demo): every report in the [live gallery](https://mrarun005.github.io/reportwright-demo/#gallery) is drawn with these fonts, loaded from a `fontsUrl` folder as described below.
 
@@ -11,12 +11,12 @@ Kept out of the engine so the engine stays small. It is a folder of files the en
 Its root import says where those files are, as URLs (no other code):
 
 ```js
-import { fontsUrl, subsetWasmUrl, iccUrl } from '@reportwright/fonts';
+import { fontsUrl, subsetWasmUrl, iccUrl } from '@reportleaf/fonts';
 import { fileURLToPath } from 'node:url';
-fileURLToPath(fontsUrl);   // …/node_modules/@reportwright/fonts/public/fonts/
+fileURLToPath(fontsUrl);   // …/node_modules/@reportleaf/fonts/public/fonts/
 ```
 
-The files themselves are the subpath `@reportwright/fonts/public/*` (e.g. `@reportwright/fonts/public/harfbuzz-subset.wasm`).
+The files themselves are the subpath `@reportleaf/fonts/public/*` (e.g. `@reportleaf/fonts/public/harfbuzz-subset.wasm`).
 
 
 <img src="https://raw.githubusercontent.com/MrArun005/reportwright/main/docs/screenshots/loan-statement-hindi.png" alt="A Hindi loan statement shaped with these fonts" width="40%">
@@ -24,7 +24,7 @@ The files themselves are the subpath `@reportwright/fonts/public/*` (e.g. `@repo
 ## Install
 
 ```bash
-npm i @reportwright/engine @reportwright/fonts
+npm i @reportleaf/engine @reportleaf/fonts
 ```
 
 ## Quick start (30 seconds)
@@ -32,9 +32,9 @@ npm i @reportwright/engine @reportwright/fonts
 **Node:** nothing to configure; `defaultFontStore()` finds the package.
 
 ```js
-import { render, defaultFontStore, exportPdf } from '@reportwright/engine';
-const fonts = defaultFontStore();   // reads node_modules/@reportwright/fonts/public/fonts
-const def = { $schema: 'reportwright/report@1', name: 'Hello', page: { size: 'A4', margins: [36, 36, 36, 36] },
+import { render, defaultFontStore, exportPdf } from '@reportleaf/engine';
+const fonts = defaultFontStore();   // reads node_modules/@reportleaf/fonts/public/fonts
+const def = { $schema: 'reportleaf/report@1', name: 'Hello', page: { size: 'A4', margins: [36, 36, 36, 36] },
   sections: { body: { items: [{ type: 'textbox', name: 'Hi', x: 0, y: 0, w: 400, h: 24, value: 'नमस्ते · مرحبا · שלום · สวัสดี' }] } } };
 const pdf = await exportPdf(await render(def, { fontStore: fonts }), { fonts });   // shaped, subset, no warnings
 ```
@@ -42,12 +42,12 @@ const pdf = await exportPdf(await render(def, { fontStore: fonts }), { fonts });
 **Browser (viewer, or the engine in a bundled app):** copy the folder to your static files and pass its URL.
 
 ```bash
-cp -r node_modules/@reportwright/fonts/public public/pw   # → public/pw/fonts/, public/pw/harfbuzz-subset.wasm, public/pw/icc/
+node -e "require('fs').cpSync('node_modules/@reportleaf/fonts/public','public/pw',{recursive:true})"   # → public/pw/fonts/, public/pw/harfbuzz-subset.wasm, public/pw/icc/
 ```
 
 ```js
-mountViewer('#report', { definition, data, fontsUrl: '/pw/fonts/' });   // @reportwright/viewer
-const fonts = defaultFontStore({ fontsUrl: '/pw/fonts/' });            // @reportwright/engine in a bundle
+mountViewer('#report', { definition, data, fontsUrl: '/pw/fonts/' });   // @reportleaf/viewer
+const fonts = defaultFontStore({ fontsUrl: '/pw/fonts/' });            // @reportleaf/engine in a bundle
 ```
 
 Both were verified against this version (Node 20; Vite 7 in Chromium).
@@ -78,11 +78,11 @@ engine), or upload them to the self-hosted server.
 | `public/icc/sRGB-v2-magic.icc` | the sRGB output intent `exportPdf(model, { pdfa: true })` embeds |
 
 5.3 MB unpacked. A face is loaded only when the layout first needs it. A font that cannot be loaded is an error
-(there is no fallback font). Chinese, Japanese, Korean and emoji are in [`@reportwright/fonts-cjk`](https://github.com/MrArun005/reportwright/tree/main/packages/fonts-cjk)
+(there is no fallback font). Chinese, Japanese, Korean and emoji are in [`@reportleaf/fonts-cjk`](https://github.com/MrArun005/reportwright/tree/main/packages/fonts-cjk)
 because they are large.
 
 ## Related packages
 
-[`@reportwright/engine`](https://github.com/MrArun005/reportwright/tree/main/packages/engine) (peer of this package), [`@reportwright/viewer`](https://github.com/MrArun005/reportwright/tree/main/packages/viewer), [`@reportwright/cli`](https://github.com/MrArun005/reportwright/tree/main/packages/cli), [`@reportwright/fonts-cjk`](https://github.com/MrArun005/reportwright/tree/main/packages/fonts-cjk).
+[`@reportleaf/engine`](https://github.com/MrArun005/reportwright/tree/main/packages/engine) (peer of this package), [`@reportleaf/viewer`](https://github.com/MrArun005/reportwright/tree/main/packages/viewer), [`@reportleaf/cli`](https://github.com/MrArun005/reportwright/tree/main/packages/cli), [`@reportleaf/fonts-cjk`](https://github.com/MrArun005/reportwright/tree/main/packages/fonts-cjk).
 
 Fonts: SIL Open Font License 1.1 (the `OFL-*.txt` files); the rest MIT.

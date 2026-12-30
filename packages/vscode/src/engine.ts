@@ -44,7 +44,7 @@ export async function renderFile(format: Format, def: any, data?: any, baseUrl?:
   return { bytes, warnings: [...(model.warnings || [])] };
 }
 
-/** An SSRS (.rdl/.rdlc/.rds), JasperReports (.jrxml), BIRT (.rptdesign) or ActiveReports (.rdlx-json) file as a ReportWright definition, with the import notes. Same routes as src/cli/importBatch.js. */
+/** An SSRS (.rdl/.rdlc/.rds), JasperReports (.jrxml), BIRT (.rptdesign) or ActiveReports (.rdlx-json) file as a ReportLeaf definition, with the import notes. Same routes as src/cli/importBatch.js. */
 export function importReport(bytes: Uint8Array, name: string, activeReports = false): { definition?: any; warnings: string[]; error?: string; stats?: any } {
   let r: any;
   if (activeReports) {

@@ -10,13 +10,13 @@ import { currentUser, signSession, sameOrigin, ROLE_RANK, COOKIE } from '../../s
 import { decide, guard } from '../../src/server/access.js';
 import { serverFetch } from '../../src/server/safeFetch.js';
 import { store } from '../../src/server/storage/index.js';
-import { proxy } from '../../proxy.js';
-import { POST as login } from '../../app/api/auth/login/route.js';
-import { POST as logout } from '../../app/api/auth/logout/route.js';
-import { GET as me } from '../../app/api/auth/me/route.js';
-import { GET as usersGet, POST as usersPost } from '../../app/api/users/route.js';
-import { PATCH as userPatch, DELETE as userDelete } from '../../app/api/users/[email]/route.js';
-import { POST as sqlPost } from '../../app/api/data/sql/route.js';
+import { proxy } from '../../src/proxy.js';
+import { POST as login } from '../../src/app/api/auth/login/route.js';
+import { POST as logout } from '../../src/app/api/auth/logout/route.js';
+import { GET as me } from '../../src/app/api/auth/me/route.js';
+import { GET as usersGet, POST as usersPost } from '../../src/app/api/users/route.js';
+import { PATCH as userPatch, DELETE as userDelete } from '../../src/app/api/users/[email]/route.js';
+import { POST as sqlPost } from '../../src/app/api/data/sql/route.js';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pw-users-'));
 const SECRET = 'test-secret-'.padEnd(48, 'x');
@@ -384,7 +384,7 @@ describe('who may do what (decide)', () => {
     ['GET', '/harfbuzz-subset.wasm', A, A, A, A],
     ['GET', '/icc/sRGB-v2-magic.icc', A, A, A, A],
     ['GET', '/favicon.ico', A, A, A, A],
-    ['GET', '/embed/reportwright-viewer.js', A, A, A, A],
+    ['GET', '/embed/reportleaf-viewer.js', A, A, A, A],
     ['POST', '/api/v1/render', A, A, A, A],
     // path tricks
     ['GET', '/api/users/', S, N, N, Y],

@@ -12,7 +12,7 @@ import { fontStore } from '../helpers.js';
 
 const now = new Date('2026-01-02T03:04:05Z');
 const def = (n = 300, extra = {}) => ({
-  $schema: 'reportwright/report@1', name: 'Ledger', page: { size: 'A4', margins: [36, 36, 36, 36] },
+  $schema: 'reportleaf/report@1', name: 'Ledger', page: { size: 'A4', margins: [36, 36, 36, 36] },
   dataSources: [{ name: 's', type: 'json', data: Array.from({ length: n }, (_, i) => ({ id: i + 1, name: `Name ${i + 1} & <co>`, amt: (i % 7) * 1.5 })) }],
   dataSets: [{ name: 'D', source: 's', fields: [{ name: 'id', type: 'number' }, { name: 'name', type: 'string' }, { name: 'amt', type: 'number' }] }],
   sections: {
@@ -93,7 +93,7 @@ describe('B10 A1.9 exportXlsxStream', () => {
 });
 
 describe('B10 A1.9 the engine package exports both', () => {
-  it('exportDocxStream / exportXlsxStream from @reportwright/engine take { fonts } and stream', async () => {
+  it('exportDocxStream / exportXlsxStream from @reportleaf/engine take { fonts } and stream', async () => {
     const pkg = await import('../../packages/engine/entry.js');
     for (const [fn, part] of [[pkg.exportDocxStream, 'word/document.xml'], [pkg.exportXlsxStream, 'xl/worksheets/sheet1.xml']]) {
       const sink = memSink();

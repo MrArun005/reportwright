@@ -16,10 +16,10 @@ import { makeLoader, resolveReuse, resolveTheme, flattenNamed } from './reuse.js
 import { layerFilter } from './layout.js';
 import { resolvePage } from './units.js';
 import { baseContext, resolveParameters, ReportError } from './index.js';
-import { validTimeZone, isoDate } from './expr/format.js';
-import { BASE_STYLE, resolveStyle } from './style.js';
+import { validTimeZone, isoDate, numberFromText } from './expr/format.js';
+import { BASE_STYLE, resolveStyle, cellLook } from './style.js';
 import { evalValue, evaluate, streamable, streamableAst, FOLDS, aggregator, compile, groupKeyText, isDynamic, functionTable } from './expr/evaluate.js';
-import { coerce, badValues, detectFields, jsonPath, jsonPathRows, rowFilter, SET_OPS, sortKeys, compareKeys, parseCsv, sourceResponse, csvChar } from './data/index.js';
+import { coerce, badValues, detectFields, mixedDates, jsonPath, jsonPathRows, rowFilter, SET_OPS, sortKeys, compareKeys, parseCsv, sourceResponse, csvChar } from './data/index.js';
 import { jsonRows, csvRows } from './data/stream.js';
 import { textOf, roundFor } from './items/index.js';
 import { rowCells } from './items/cells.js';
@@ -113,6 +113,7 @@ export async function planStream(def0, opts) {
   }
   const item = tables[0];
   if (item.__body || !item.dataSet || isHidden(item.hidden) || item.overflowTo) return no('table shape');
+  if ((item.columns || []).some(c => isHidden(c?.hidden))) return no('hidden columns');
   if (state.sort?.[item.name]) return no('interactive sort');
   const named = flattenNamed(def.styles?.named, warn);
   if (!okStyle(def.styles?.base) || !Object.values(named || {}).every(st => okStyle(st)) || !okStyle(item.style)) return no('style expressions');
@@ -159,6 +160,7 @@ export async function planStream(def0, opts) {
     if (clock && (clock.over || Date.now() > clock.until)) throw new ReportError(`The report ran longer than ${Math.round(Number(opts.timeoutMs || deadline - t0) / 100) / 10} s, the time limit on this server. Filter the data, or avoid aggregates over the whole data set in every row.`, { status: 504, timeout: true });
   };
   const baseCtx = /** @type {any} */ (baseContext(def, { params, now: opts.now || new Date(), timeZone, fnCount: { n: 0 }, clock }));
+  baseCtx.warn = warn;
   baseCtx.theme = await resolveTheme(def, baseCtx, getReport, warn);
   const base = { ...BASE_STYLE, ...(def.styles?.base || {}) };
 
@@ -193,8 +195,11 @@ export async function planStream(def0, opts) {
       const st = resolveStyle([rst, named?.[cell.styleName], cell.style], ctx);
       let v;
       try { const f = fold && fold(row, ci); v = f ? f.v : evalValue(cell.value ?? '', ctx); } catch (e) { warn(`${item.name || item.type} cell: ${e.message}`); v = '#Error'; }
+      v = numberFromText(v, st.format, cell.value);
       const plain = textOf(v, st, ctx, lc);
       cells.push({ col: Math.round((colX[ci] - item.x) * 100), value: v instanceof Date || typeof v === 'boolean' ? v : typeof v === 'number' ? roundFor(v, st.format) : plain, format: st.format || null, bold: st.fontWeight === 'bold' || Number(st.fontWeight) >= 600, span, colIndex: colIdx[ci] });
+      const look = cellLook(st, base);
+      if (look) /** @type {any} */ (cells[cells.length - 1]).look = look;
     }
     return { kind, level, cells };
   };
@@ -283,14 +288,14 @@ export async function planStream(def0, opts) {
       if (head) { // no declared fields: guessed from the first 50 rows, as buildDataSets does
         for (const r of batch) head.push(r);
         if (head.length < 50) continue;
-        ready(detectFields(head, { dates: ds.detectDates !== false }));
+        ready(detectFields(head, { dates: ds.detectDates !== false, onMixed: mixedDates(ds.name, warn) }));
         const h = head; head = null;
         yield build(h);
         continue;
       }
       yield build(batch);
     }
-    if (head) { ready(detectFields(head, { dates: ds.detectDates !== false })); yield build(head); }
+    if (head) { ready(detectFields(head, { dates: ds.detectDates !== false, onMixed: mixedDates(ds.name, warn) })); yield build(head); }
     watch.done();
   }
 

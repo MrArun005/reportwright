@@ -1,7 +1,7 @@
 # Report schema reference
 
 GENERATED from `src/engine/schema/report.schema.js` by `node scripts/gen-docs.mjs`; the same schema is published as
-`@reportwright/engine/schema.json` and is what `packages/engine/report.d.ts` and `validate()` are made from.
+`@reportleaf/engine/schema.json` and is what `packages/engine/report.d.ts` and `validate()` are made from.
 A value of type `Expr` may also be an expression: a string starting with `=` (`"=Sum(Fields.amount)"`).
 
 ## Style
@@ -178,7 +178,7 @@ Also has every property of [ItemBase](#itembase).
 | Property | Type | Required | Description |
 |---|---|---|---|
 | `type` | "table" | yes |  |
-| `columns` | { width }[] | yes |  |
+| `columns` | { width, hidden }[] | yes |  |
 | `header` | [TableRow](#tablerow)[] |  |  |
 | `groups` | [TableGroup](#tablegroup)[] |  |  |
 | `detail` | [TableRow](#tablerow)[] |  |  |
@@ -202,6 +202,7 @@ Also has every property of [ItemBase](#itembase).
 | Property | Type | Required | Description |
 |---|---|---|---|
 | `type` | "container" | yes |  |
+| `layered` | boolean |  | its items lie over each other: drawn in the order of the list, the last on top |
 | `items` | [Item](#item)[] | yes |  |
 
 ## List
@@ -312,6 +313,7 @@ Also has every property of [ItemBase](#itembase).
 | `waterfallTotals` | Expr |  | subtotal bar when (e.g. =Fields.isTotal) |
 | `showTotal` | boolean |  | total bar at the end |
 | `totalLabel` | string |  | total bar label |
+| `totalStyle` | [Style](#style) |  | the total's label |
 | `totalColor` | string |  | total colour |
 | `ganttStart` | Expr |  | bar start (date or number) |
 | `ganttEnd` | Expr |  | bar end (date or number) |
@@ -474,6 +476,7 @@ Also has every property of [ItemBase](#itembase).
 | `sortBy` | Expr |  |  |
 | `total` | "none" \\| "before" \\| "after" |  | a total of this group's instances inside the group above (the first group's total is the grand total) |
 | `totalLabel` | string |  |  |
+| `hideHeader` | boolean |  | a column group without a header row of its own: the value headers under it say it all (several values, no total) |
 | `collapsible` | boolean |  |  |
 | `initiallyCollapsed` | boolean |  |  |
 | `width` | number |  | row groups: the header column's width and title |
@@ -487,6 +490,11 @@ Also has every property of [ItemBase](#itembase).
 | `value` | Expr | yes |  |
 | `name` | string |  |  |
 | `label` | string |  |  |
+| `totalValue` | Expr |  | the formula of its total cells, when it is not value |
+| `empty` | Expr |  | shown where a row and a column have no data (blank when absent) |
+| `totalStyle` | [Style](#style) |  | the value's cells in the total rows |
+| `columnTotalStyle` | [Style](#style) |  | the value's cells in the total columns (bold when absent) |
+| `headerStyle` | [Style](#style) |  | the value's header, over the matrix's headerStyle |
 | `format` | string |  |  |
 | `show` | "value" \\| "percentOfTotal" \\| "percentOfRow" \\| "percentOfColumn" |  |  |
 | `width` | number |  |  |
@@ -518,6 +526,7 @@ Also has every property of [ItemBase](#itembase).
 | `repeatHeader` | boolean |  |  |
 | `headerStyle` | [Style](#style) |  |  |
 | `cellStyle` | [Style](#style) |  |  |
+| `cornerStyle` | [Style](#style) |  |  |
 | `totalStyle` | [Style](#style) |  |  |
 
 ## Subreport
@@ -554,6 +563,7 @@ One of: [TextBox](#textbox), [RichText](#richtext), [Image](#image), [Line](#lin
 | `items` | [Item](#item)[] | yes |  |
 | `printOnFirstPage` | boolean |  |  |
 | `printOnLastPage` | boolean |  |  |
+| `printInSubreport` | boolean |  | page header and footer: in a subreport, printed once, before and after its body (left out when absent) |
 | `columns` | { count, gap } |  |  |
 
 ## BodySection
@@ -609,11 +619,11 @@ One of: { name, type, data }, { name, type, data, url }, { name, type, url, meth
 
 ## Report
 
-A ReportWright report definition (reportwright/report@1).
+A ReportLeaf report definition (reportleaf/report@1).
 
 | Property | Type | Required | Description |
 |---|---|---|---|
-| `$schema` | "reportwright/report@1" \\| "pagewright/report@1" | yes | reportwright/report@1; pagewright/report@1 (deprecated, the name before the rename) is the same format. |
+| `$schema` | "reportleaf/report@1" \\| "reportwright/report@1" \\| "pagewright/report@1" | yes | reportleaf/report@1; reportwright/report@1 and pagewright/report@1 (deprecated, the names before the renames) are the same format. |
 | `name` | string |  |  |
 | `description` | string |  |  |
 | `locale` | string |  |  |

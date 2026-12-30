@@ -3,8 +3,8 @@
 // is written with flat memory. The rows are made as they are read (an async generator standing in for a database
 // cursor), so nothing holds them all.
 //
-//   npm i @reportwright/engine @reportwright/fonts
-//   node node_modules/@reportwright/engine/examples/stream-1m.mjs [rows=1000000] [out=ledger.pdf] [--plain] [--grouped] [--presorted] [--tagged] [--array[=text]] [--parallel=N]
+//   npm i @reportleaf/engine @reportleaf/fonts
+//   node node_modules/@reportleaf/engine/examples/stream-1m.mjs [rows=1000000] [out=ledger.pdf] [--plain] [--grouped] [--presorted] [--tagged] [--array[=text]] [--parallel=N]
 //
 // Prints one JSON line: { rows, pages, streamed, peakRssMB, ms, bytes, ... }. "Page N of M" is in the page footer
 // (the rows are read twice: once to count the pages); --plain leaves M out (one pass). --grouped adds two group levels
@@ -12,7 +12,7 @@
 // makes an accessible PDF/A (PDF/UA-1 + PDF/A-2a); --array: the rows as one array in the definition (--array=text: as
 // JSON text); --parallel=N lays out and paints with N worker threads (serial by default: each thread costs 150-300 MB).
 // RW_ENGINE: import the engine from another path (a checkout: packages/engine/entry.js); RW_PUBLIC: a folder with fonts/
-// and harfbuzz-subset.wasm instead of @reportwright/fonts.
+// and harfbuzz-subset.wasm instead of @reportleaf/fonts.
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -23,10 +23,10 @@ const opt = (f) => args.find(a => a.startsWith(`--${f}=`))?.split('=')[1];
 const pos = args.filter(a => !a.startsWith('--'));
 const N = Number(pos[0]) || 1_000_000;
 const file = pos[1] || 'ledger.pdf';
-const engine = await import(process.env.RW_ENGINE ? pathToFileURL(path.resolve(process.env.RW_ENGINE)).href : '@reportwright/engine');
+const engine = await import(process.env.RW_ENGINE ? pathToFileURL(path.resolve(process.env.RW_ENGINE)).href : '@reportleaf/engine');
 const { exportPdfStream, FontStore, fontFile, createSubsetter } = engine;
 
-// fonts: @reportwright/fonts (the engine finds it), or a folder of them
+// fonts: @reportleaf/fonts (the engine finds it), or a folder of them
 let fonts, subset, icc;
 if (process.env.RW_PUBLIC) {
   const dir = path.resolve(process.env.RW_PUBLIC);
@@ -54,7 +54,7 @@ async function* rows() {
 const grouped = flag('grouped');
 const total = (label) => [{ height: 15, style: { fontWeight: 'bold' }, cells: [{ value: label }, { value: '=CountRows()' }, null, null, null, { value: '=Sum(Fields.amount)', style: { format: 'N2', textAlign: 'right' } }, null] }];
 const def = {
-  $schema: 'reportwright/report@1', name: 'Ledger', locale: 'en-IN', page: { size: 'A4', margins: [36, 36, 36, 36] },
+  $schema: 'reportleaf/report@1', name: 'Ledger', locale: 'en-IN', page: { size: 'A4', margins: [36, 36, 36, 36] },
   // the rows come from opts.sqlRows below (a cursor); the query text is not run
   dataSources: [{ name: 'db', type: 'sql', connection: 'ledger', query: 'select * from transactions order by id' }],
   dataSets: [{ name: 'Tx', source: 'db', fields: [{ name: 'id', type: 'number' }, { name: 'account', type: 'string' }, { name: 'region', type: 'string' }, { name: 'type', type: 'string' },

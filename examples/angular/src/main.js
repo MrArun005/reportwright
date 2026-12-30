@@ -3,17 +3,17 @@ import 'zone.js';
 import '@angular/compiler';
 import { Component, CUSTOM_ELEMENTS_SCHEMA } from '@angular/core';
 import { bootstrapApplication } from '@angular/platform-browser';
-import { defineReportWrightElements } from '@reportwright/angular';
+import { defineReportLeafElements } from '@reportleaf/angular';
 import definition from '../../report.pw.json';
 import orders from '../../data.json';
 
-defineReportWrightElements();
+defineReportLeafElements();
 class App { options = { definition, data: { orders }, fontsUrl: '/pw/fonts/', height: '760px' }; }
 Component({
   selector: 'app-root',
   standalone: true,
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
-  template: '<reportwright-viewer [options]="options" (pw-error)="error($event.detail)"></reportwright-viewer>',
+  template: '<reportleaf-viewer [options]="options" (pw-error)="error($event.detail)"></reportleaf-viewer>',
 })(App);
 App.prototype.error = (e) => console.error(e);
 bootstrapApplication(App);

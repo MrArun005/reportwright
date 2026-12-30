@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * BIRT importer: an Eclipse BIRT report design (.rptdesign) becomes a ReportWright report definition.
+ * BIRT importer: an Eclipse BIRT report design (.rptdesign) becomes a ReportLeaf report definition.
  *
  * A front end like rdl.js and jrxml.js: the XML (read safely, see xml.js) is rewritten into the RDLX-JSON shape and
  * rdlx.js does the mapping, the expression translation, the notes and the stats. BIRT lays out in a flow (each item
@@ -8,20 +8,23 @@
  * tables (columns, header, groups, detail, footer, bound columns and their aggregates, sorts, filters, highlight
  * rules), grids, lists, labels, data, text (with <value-of>), dynamic text, auto text, images, the master page's
  * header and footer, parameters (static and data set lists), data sources and data sets (JDBC SQL with its ?
- * parameters, computed columns, filters). Charts become ReportWright charts, crosstabs matrices; scripts are noted. BIRT expressions are JavaScript:
+ * parameters, computed columns, filters). Charts become ReportLeaf charts, crosstabs matrices; scripts are noted. BIRT expressions are JavaScript:
  * row["X"], dataSetRow["X"], params["P"].value, Total.sum(…), BirtStr/BirtMath/BirtDateTime/BirtComp, and the usual
  * string methods become VB (java.js, with BIRT's hooks).
  *
  * Pure JavaScript, no Node APIs and no DOM. It never throws: whatever it cannot map becomes a warning.
  */
 import { parseXml, XmlError } from './xml.js';
-import { importRdlx, crosstabTablix, ImportBudgetError, OUTPUT_LIMITS, toPt, rewordItems, translateExpression } from './rdlx.js';
+import { decode } from '../engine/text/rich.js';
+import { importRdlx, guarded, stoppedEarly, crosstabTablix, ImportBudgetError, OUTPUT_LIMITS, toPt, rewordItems, translateExpression } from './rdlx.js';
 import { placeCharts } from './jrxml.js';
 import { javaToVb, javaPattern, Untranslatable } from './java.js';
 
 const BIRT_NS = /^http:\/\/www\.eclipse\.org\/birt\/2005\/design$/;
 const MAX_EXPR = 20_000;
 const MAX_DEPTH = 32;
+
+const JDBC = /jdbc|sampledb/i;
 
 /**
  * Convert a BIRT report design.
@@ -44,15 +47,15 @@ export function importBirt(input, opts = {}) {
   const notes = [];
   let ar;
   PAGE_BREAKS.clear();
-  /** @type {Map<string, any>} chart placeholders → ReportWright charts */
+  /** @type {Map<string, any>} chart placeholders → ReportLeaf charts */
   const charts = new Map();
   try { ar = toRdlx(root, notes, name, charts); } catch (e) {
     if (e instanceof ImportBudgetError) {
       const error = `The report is too large to import: ${e.message}`;
       return { ...importRdlx({}, { name }), warnings: [`${error}.`], error };
     }
-    notes.push(`The import stopped early (${e instanceof Error ? e.message : e}), so parts of the report are missing.`);
-    ar = {};
+    const error = stoppedEarly(e);
+    return { ...importRdlx({}, { name }), warnings: [`${error}, so the report is empty.`, ...notes], error };
   }
   const r = importRdlx(ar, { name });
   if (r.error) return r;
@@ -113,6 +116,9 @@ function toRdlx(root, notes, reportName, charts) {
   walkAll(root, (e) => { if (e.name === 'method' && e.text.trim()) scripts++; });
   let scriptsDone = 0; // event scripts translated to style expressions (scriptStyle); the rest are noted at the end
   if (kids(root, 'list-property').some(l => l.attrs.name === 'libraries') || kid(root, 'list-property')?.attrs.name === 'libraries') note('The report uses BIRT libraries; their items are not in this file, so items from them are missing.');
+  // styles in CSS files: the design names the files, and items name their styles
+  const cssFiles = [...new Set(listProp(root, 'cssStyleSheets').map(s => prop(s, 'fileName')).filter(Boolean))];
+  if (cssFiles.length) note(`The report takes styles from the CSS file${cssFiles.length > 1 ? 's' : ''} ${cssFiles.slice(0, 10).map(f => `"${String(f).slice(0, 80)}"`).join(', ')}, which ${cssFiles.length > 1 ? 'are' : 'is'} not read: items that use them have the default font, size and colours.`);
 
   /* ---------------------------------------------------------------- parameters */
   const paramNames = new Set();
@@ -122,12 +128,15 @@ function toRdlx(root, notes, reportName, charts) {
   /* ---------------------------------------------------------------- expressions: BIRT JavaScript → VB */
 
   /**
-   * @typedef {{ bindings?: Map<string, any>, outer?: any, group?: string, dataSet?: string, inSet?: boolean, region?: string }} Ctx
+   * @typedef {{ bindings?: Map<string, any>, outer?: any, group?: string, dataSet?: string, inSet?: boolean, region?: string, first?: { set: string, when: string }, inAgg?: boolean }} Ctx
+   *   first: the item runs its own data set and shows one row of it (a grid, a text, a data item): a field is its first
+   *   row's value (when: the item's filter, or ""); inAgg: the expression is an aggregate's argument, over all its rows
    *   bindings: the bound columns of the table or list the item is in (row["X"] reads them); inSet: a data set's own
    *   expression (computed columns, filters), where row["X"] is the field
    */
   const fieldRef = (n) => ({ s: /^[A-Za-z_]\w*$/.test(n) ? `Fields!${n}.Value` : `Fields("${n.replace(/"/g, '""')}").Value`, t: /** @type {'any'} */ ('any'), p: 9 });
   const paramRef = (n) => ({ s: /^[A-Za-z_]\w*$/.test(n) ? `Parameters!${n}.Value` : `Parameters("${n.replace(/"/g, '""')}").Value`, t: /** @type {'any'} */ ('any'), p: 9 });
+  const BOUND_TYPE = { string: 'str', integer: 'num', float: 'num', decimal: 'num' };
   const AGG = { sum: 'Sum', count: 'Count', countdistinct: 'CountDistinct', ave: 'Avg', avg: 'Avg', average: 'Avg', max: 'Max', min: 'Min', first: 'First', last: 'Last', stddev: 'StDev', variance: 'Var' };
   const RUNNING = { runningsum: 'Sum', runningcount: 'Count' };
   /**
@@ -139,21 +148,25 @@ function toRdlx(root, notes, reportName, charts) {
     if (!s) return '""';
     if (s.length > MAX_EXPR) throw new Untranslatable(`an expression of ${s.length} characters`);
     if (depth > 12) throw new Untranslatable('bound columns that use each other more than 12 deep');
+    let inAgg = !!c.inAgg;
+    const fld = (n) => { const f = fieldRef(n); return c.first && !inAgg && !c.inSet ? { ...f, s: over('First', f.s, c) } : f; };
+    const here = () => (inAgg === !!c.inAgg ? c : { ...c, inAgg });
     /** @type {any} */
     const env = {
       notes: [], js: true, // JavaScript: "a" + 5 is "a5", "a" + null "anull"
-      field: (n) => fieldRef(n), param: (n) => paramRef(n), variable: (n) => { throw new Untranslatable(`$V{${n}}`); },
+      field: (n) => fld(n), param: (n) => paramRef(n), variable: (n) => { throw new Untranslatable(`$V{${n}}`); },
       ident: (n) => (n === 'pageNumber' ? { s: 'Globals!PageNumber', t: 'num', p: 9 } : n === 'totalPage' ? { s: 'Globals!TotalPages', t: 'num', p: 9 } : undefined),
       index: (n, E) => {
         const o = n.obj;
-        if (o.k === 'id' && o.name === 'dataSetRow') return fieldRef(String(n.key));
+        if (o.k === 'id' && o.name === 'dataSetRow') return fld(String(n.key));
         if (o.k === 'id' && o.name === 'row') {
           const key = String(n.key);
-          if (key === '__rownum') return { s: 'RowNumber(Nothing) - 1', t: 'num', p: 6 };
-          if (c.inSet || !c.bindings) return fieldRef(key);
+          if (key === '__rownum') return c.first ? { s: '0', t: 'num', p: 9 } : { s: 'RowNumber(Nothing) - 1', t: 'num', p: 6 };
+          if (c.inSet || !c.bindings) return fld(key);
           const b = c.bindings.get(key);
-          if (!b) return fieldRef(key);
-          return { s: `(${binding(b, c, depth + 1)})`, t: 'any', p: 9 };
+          if (!b) return fld(key);
+          // the column's type decides what + means: a number + a text joins them
+          return { s: `(${binding(b, here(), depth + 1)})`, t: BOUND_TYPE[String(prop(b, 'dataType') || '').toLowerCase()] || 'any', p: 9 };
         }
         if (o.k === 'member' && o.name === '_outer' && o.obj.k === 'id' && o.obj.name === 'row') {
           const key = String(n.key);
@@ -164,18 +177,18 @@ function toRdlx(root, notes, reportName, charts) {
         if (o.k === 'id' && o.name === 'params') return paramRef(String(n.key));
         if (o.k === 'id' && o.name === 'measure' && c.cube) return c.cube.measure(String(n.key));
         if (o.k === 'index' && o.obj.k === 'id' && o.obj.name === 'dimension' && c.cube) return c.cube.level(String(o.key), String(n.key));
-        if (o.k === 'id' && (o.name === 'vars' || o.name === 'reportContext')) throw new Untranslatable(`${o.name}["${n.key}"]`);
+        if (o.k === 'id' && (o.name === 'vars' || o.name === 'reportContext')) throw new Untranslatable(o.name === 'vars' ? `vars["${n.key}"], a variable that JavaScript sets while BIRT runs` : `${o.name}["${n.key}"]`);
         return undefined;
       },
       memberOf: (n, E) => {
         if (n.obj.k === 'index' && n.obj.obj.k === 'id' && n.obj.obj.name === 'params') {
           if (n.name === 'value') return paramRef(String(n.obj.key));
-          if (n.name === 'displayText') { note('params["…"].displayText gives the value, not its label, in ReportWright.'); return paramRef(String(n.obj.key)); }
+          if (n.name === 'displayText') { note('params["…"].displayText gives the value, not its label, in ReportLeaf.'); return paramRef(String(n.obj.key)); }
         }
         if (n.obj.k === 'id' && n.obj.name === 'params' && paramNames.has(n.name)) return paramRef(n.name); // params.P (then .value)
         if (n.name === 'value' && n.obj.k === 'member' && n.obj.obj.k === 'id' && n.obj.obj.name === 'params') return paramRef(n.obj.name);
         if (n.obj.k === 'id' && n.obj.name === 'row' && /^\w+$/.test(n.name) && n.name !== '_outer') return env.index({ k: 'index', obj: n.obj, key: n.name }, E);
-        if (n.obj.k === 'id' && n.obj.name === 'dataSetRow') return fieldRef(n.name);
+        if (n.obj.k === 'id' && n.obj.name === 'dataSetRow') return fld(n.name);
         if (n.name === 'length') { const v = E(n.obj); return { s: `Len(${v.s})`, t: 'num', p: 9 }; }
         return undefined;
       },
@@ -186,12 +199,16 @@ function toRdlx(root, notes, reportName, charts) {
         if (cls === 'Total') {
           const m = n.name.toLowerCase();
           if (AGG[m]) {
+            const was = inAgg; inAgg = true;
             const args = a();
+            inAgg = was;
             if (args.length > 1 && !(n.args[1].k === 'null' || (n.args[1].k === 'bool' && n.args[1].v))) throw new Untranslatable(`Total.${n.name} with a filter`);
             // BIRT: no group (or "Overall") is the whole table or list wherever the cell is (N1); a named group is that group
             const grp = n.args[2]?.k === 'str' && n.args[2].v !== 'Overall' ? n.args[2].v : c.region;
+            if (c.first) return { s: over(AGG[m], args[0]?.s ?? '1', c), t: 'num', p: 9 };
             return { s: `${AGG[m]}(${args[0]?.s ?? '1'}${grp ? `, "${String(grp).replace(/"/g, '""')}"` : ''})`, t: 'num', p: 9 };
           }
+          if (RUNNING[m] && c.first) throw new Untranslatable(`Total.${n.name} outside a table`);
           if (RUNNING[m]) { const grp = n.args[2]?.k === 'str' && n.args[2].v !== 'Overall' ? n.args[2].v : c.region; return { s: `RunningValue(${a()[0]?.s ?? '1'}, ${RUNNING[m]}${grp ? `, "${String(grp).replace(/"/g, '""')}"` : ''})`, t: 'num', p: 9 }; }
           throw new Untranslatable(`Total.${n.name}()`);
         }
@@ -236,6 +253,13 @@ function toRdlx(root, notes, reportName, charts) {
         if (n.obj && n.name === 'toFixed') return { s: `JsStr(${E(n.obj).s}, ${n.args[0] ? E(n.args[0]).s : '0'})`, t: 'str', p: 9, nn: true };
         // String.replace with a text pattern changes the first match only
         if (n.obj && n.name === 'replace' && n.args.length === 2 && n.args[0].k === 'str') { const o = E(n.obj), x = a(); return { s: `Replace(${o.s}, ${x[0].s}, ${x[1].s}, 1, 1)`, t: 'str', p: 9 }; }
+        // …and with a pattern of plain characters: every match with the flag g, the first one without
+        if (n.obj && n.name === 'replace' && n.args.length === 2 && n.args[0].k === 're') {
+          const plain = { '\\n': '\n', '\\r': '\r', '\\t': '\t' }, re = n.args[0];
+          const lit = /^(?:[^\\^$.*+?()[\]{}|]|\\[nrt^$.*+?()[\]{}|\/\\])+$/.test(re.v) && /^g?$/.test(re.flags) && n.args[1].k === 'str' && !n.args[1].v.includes('$') ? re.v.replace(/\\./g, (x) => plain[x] ?? x[1]) : null;
+          if (lit == null) throw new Untranslatable(`the regular expression /${re.v}/${re.flags}`);
+          return { s: `Replace(${E(n.obj).s}, ${E({ k: 'str', v: lit }).s}, ${E(n.args[1]).s}${re.flags ? '' : ', 1, 1'})`, t: 'str', p: 9 };
+        }
         if (n.obj && /^(getFullYear|getMonth|getDate)$/.test(n.name)) { const v = E(n.obj); return n.name === 'getMonth' ? { s: `Month(${v.s}) - 1`, t: 'num', p: 6 } : f(n.name === 'getFullYear' ? 'Year' : 'Day', [v], 'num'); }
         return undefined;
       },
@@ -243,6 +267,82 @@ function toRdlx(root, notes, reportName, charts) {
     const v = javaToVb(s, env);
     if (v.s.length > MAX_EXPR) throw new Untranslatable('an expression that grows too long once its bound columns are filled in');
     return budget(v.s);
+  }
+  /** An aggregate over the item's own data set (see Ctx.first), with the item's filter. */
+  const over = (fn, x, c) => (c.first.when ? `AggregateIf(${c.first.when}, "${fn}", ${x}, "${c.first.set.replace(/"/g, '""')}")` : `${fn}(${x}, "${c.first.set.replace(/"/g, '""')}")`);
+  /**
+   * The context of an item that shows one row (a grid, a label, a text, a data item, an image) and names a data set of
+   * its own: BIRT runs the data set for the item and shows its first row, whatever the data set around it.
+   */
+  function ownSet(e, it, c) {
+    const own = bindingsOf(e), set = dataSetOf(e);
+    if (!set) return own.size ? { ...c, bindings: new Map([...(c.bindings || []), ...own]) } : c; // columns bound on the item itself
+    const cc = { bindings: own, outer: c.bindings || c.first ? c : undefined, dataSet: set, region: set, first: { set, when: '' } };
+    const when = [];
+    for (const f of filtersOf(e, it, { ...cc, inAgg: true })) {
+      const w = filterCondition(f);
+      if (w) when.push(w); else (it.__notes ||= []).push(`the filter ${f.FilterExpression.slice(1)} on its data set "${set}" is not converted, so it shows the first row of all of them.`);
+    }
+    cc.first.when = when.join(' AndAlso ');
+    if (listProp(e, 'sort').length) (it.__notes ||= []).push(`its data set "${set}" is sorted for it in BIRT; here it shows the first row in the data's order.`);
+    return cc;
+  }
+  const filterCondition = (f) => {
+    const x = f.FilterExpression.slice(1), v = f.FilterValues.map(y => y.slice(1));
+    const op = { Equal: '=', NotEqual: '<>', LessThan: '<', LessThanOrEqual: '<=', GreaterThan: '>', GreaterThanOrEqual: '>=' }[f.Operator];
+    if (op && v.length === 1) return `((${x}) ${op} (${v[0]}))`;
+    if (f.Operator === 'Between' && v.length === 2) return `((${x}) >= (${v[0]}) AndAlso (${x}) <= (${v[1]}))`;
+    if (f.Operator === 'In' && v.length) return `(${v.map(y => `(${x}) = (${y})`).join(' OrElse ')})`;
+    return null;
+  };
+  /**
+   * BIRT runs a data set for each item that uses it, with the item's own values for the data set's parameters (a label
+   * read from a translations table by its key). ReportLeaf runs a data set once, so each distinct set of values is a
+   * data set of its own: a constant is written in its query, a report parameter is read there as @name.
+   * @type {Map<string, { d: any, values: Map<string, any> }>}
+   */
+  const copies = new Map();
+  const copyOf = new Map(), copyKeys = new Map(); // element → its copy's name; data set and values → its copy's name
+  /** The name of the data set an item uses: its own copy, or the data set in the file. */
+  const dataSetOf = (e) => copyOf.get(e) ?? prop(e, 'dataSet');
+  const allSets = new Map((kid(root, 'data-sets')?.children || []).map(x => [x.attrs.name, x]));
+  const isJdbc = (d) => { const src = (kid(root, 'data-sources')?.children || []).find(x => x.attrs.name === prop(d, 'dataSource')); return !!src && d.name === 'oda-data-set' && JDBC.test(src.attrs.extensionID || src.name); };
+  /** Item-level values of a data set's parameters: a copy of the data set with them, or a note on what differs. */
+  function paramBindings(e, it) {
+    const set = prop(e, 'dataSet');
+    if (!set) return;
+    const d = allSets.get(set);
+    const linked = new Map(listProp(d, 'parameters').map(p => [prop(p, 'name'), prop(p, 'paramName')]));
+    const own = [], values = new Map(), types = new Map(listProp(d, 'parameters').map(p => [prop(p, 'name'), prop(p, 'dataType') || 'string']));
+    let fixed = true;
+    for (const b of listProp(e, 'paramBindings')) {
+      const n = prop(b, 'paramName'), v = prop(b, 'expression') ?? simpleList(b, 'expression')[0]?.text;
+      if (!n || v == null) continue;
+      const m = /^\s*params\["([^"]+)"\](?:\.value)?\s*$/.exec(v);
+      if (m && m[1] === linked.get(n)) continue;
+      own.push(`${n} = ${String(v).trim().slice(0, 80)}`);
+      const c = /^\s*(?:'([^'\\]*)'|"([^"\\]*)"|(-?\d+(?:\.\d+)?))\s*;?\s*$/.exec(v), text = c?.[1] ?? c?.[2] ?? c?.[3];
+      const num = c?.[3] != null && /^(integer|float|decimal)$/.test(types.get(n) || '');
+      if (m && params.some(p => p.attrs.name === m[1])) values.set(n, { param: m[1] });
+      else if (text != null && types.has(n) && !/[?:@$\x00-\x1f]/.test(text) && (num || types.get(n) === 'string')) values.set(n, { sql: num ? text : `'${text.replace(/'/g, "''")}'` });
+      else fixed = false;
+    }
+    if (own.length && fixed && d && isJdbc(d)) {
+      const key = JSON.stringify([set, [...values].sort((a, b) => (a[0] < b[0] ? -1 : 1))]);
+      let name = copyKeys.get(key);
+      if (!name && copies.size < 200) {
+        let k = 1;
+        do name = `${set}_${k++}`; while (copies.has(name) || allSets.has(name));
+        copies.set(name, { d, values });
+        copyKeys.set(key, name);
+      }
+      if (name) {
+        copyOf.set(e, name);
+        (it.__info ||= []).push(`BIRT runs its data set "${set}" for it with ${own.join(', ')}; here that is a data set of its own, "${name}".`);
+        return;
+      }
+    }
+    if (own.length) (it.__notes ||= []).push(`BIRT runs its data set "${set}" for it alone, with ${own.join(', ')}; ReportLeaf runs a data set once, for every item that uses "${set}", so ${ONE_ROW.has(e.name) ? 'the value it prints is wrong: always the first row of that data set, the same everywhere' : 'the rows and totals it prints are wrong: all rows of that data set, every time'}. Give it a data set of its own with that value in the query, or a filter.`);
   }
   /** a bound column as VB: its expression, or its aggregate (aggregateFunction + arguments, aggregateOn) */
   function binding(b, c, depth) {
@@ -255,10 +355,12 @@ function toRdlx(root, notes, reportName, charts) {
       // the argument is the listed one, or (the usual case for SUM, AVE, MIN…) the column's own expression
       const arg = listProp(b, 'arguments').map(x => prop(x, 'value')).find(x => x != null) ?? prop(b, 'expression');
       if (arg == null && fn !== 'count') throw new Untranslatable(`the aggregate ${fn.toUpperCase()} with no expression`);
-      const inner = arg != null ? vb(arg, { ...c, inSet: false }, depth) : '1';
+      const inner = arg != null ? vb(arg, { ...c, inSet: false, inAgg: true }, depth) : '1';
       if (prop(b, 'filterExpr')) throw new Untranslatable(`the bound column "${prop(b, 'name')}", an aggregate with a filter`);
       // aggregateOn "All" (or none, BIRT's default) is the whole table or list, wherever the cell is: a grand total
       const all = gc.group ?? c.region;
+      if (c.first && RUNNING[fn]) throw new Untranslatable(`the aggregate ${fn.toUpperCase()} outside a table`);
+      if (c.first) return fn === 'first' || fn === 'last' ? over(AGG[fn], inner, { ...c, first: { ...c.first, when: [c.first.when, `Not IsNothing(${inner})`].filter(Boolean).join(' AndAlso ') } }) : AGG[fn] ? over(AGG[fn], inner, c) : (() => { throw new Untranslatable(`the aggregate ${fn.toUpperCase()}`); })();
       const scope = all ? `, "${String(all).replace(/"/g, '""')}"` : '';
       // BIRT's FIRST and LAST skip nulls (the last value there is)
       if (fn === 'first' || fn === 'last') return `AggregateIf(Not IsNothing(${inner}), "${AGG[fn]}", ${inner}${scope})`;
@@ -276,7 +378,7 @@ function toRdlx(root, notes, reportName, charts) {
     try { return '=' + vb(s, c); } catch (e) {
       if (!(e instanceof Untranslatable)) throw e;
       (item.__exprs ||= []).push(s);
-      (item.__notes ||= []).push(`${e.message} has no ReportWright equivalent, so the expression ${s.length > 200 ? s.slice(0, 200) + '…' : s} is shown as text.`);
+      (item.__notes ||= []).push(`${e.message} has no ReportLeaf equivalent, so ${item.Type === 'image' ? 'its text is taken as the image\'s address' : 'its value is missing: the text of the expression prints in its place'} (${s.length > 200 ? s.slice(0, 200) + '…' : s}).`);
       return s.startsWith('=') ? `="${s.replace(/"/g, '""')}"` : s;
     }
   }
@@ -284,7 +386,7 @@ function toRdlx(root, notes, reportName, charts) {
     try { return '=' + vb(src, c); } catch (e) {
       if (!(e instanceof Untranslatable)) throw e;
       (item.__exprs ||= []).push(String(src));
-      (item.__notes ||= []).push(`${what} uses ${e.message}, which has no ReportWright equivalent, so it is left out.`);
+      (item.__notes ||= []).push(`${what} uses ${e.message}, which has no ReportLeaf equivalent, so it is left out.`);
       return undefined;
     }
   }
@@ -319,7 +421,7 @@ function toRdlx(root, notes, reportName, charts) {
     const s = String(f).split(',')[0].trim().replace(/^["']|["']$/g, '');
     return /^(sans-serif|serif|cursive|fantasy)$/i.test(s) ? 'Inter' : /^monospace$/i.test(s) ? 'JetBrains Mono' : s;
   };
-  /** A BIRT numberFormat / dateTimeFormat as a ReportWright format: "icu:<pattern>" or an ICU style; undefined: none. */
+  /** A BIRT numberFormat / dateTimeFormat as a ReportLeaf format: "icu:<pattern>" or an ICU style; undefined: none. */
   function icuFormat0(f, kind) {
     if (!f || (!f.category && !f.pattern)) return undefined;
     const cat = f.category || 'Custom', p = f.pattern || '';
@@ -363,7 +465,7 @@ function toRdlx(root, notes, reportName, charts) {
     // BIRT formats with ICU4J: the pattern goes to the engine as "icu:…" (expr/javafmt.js); named styles as ICU's
     const fmt = icuFormat(st.numFmt, 'num') ?? icuFormat(st.dateFmt, 'date');
     if (fmt != null) o.Format = fmt;
-    else if (opt.kind) o.Format = 'icu:'; // unformatted: BIRT prints 0.6666666666666666, true, "Mar 5, 2026 2:30 PM"
+    else if (opt.kind) o.Format = opt.kind === 'date' ? 'icu:@date=medium' : opt.kind === 'time' ? 'icu:@time=medium' : 'icu:'; // unformatted: BIRT prints 0.6666666666666666, true, "Mar 5, 2026 2:30 PM"
     if (!o.Format) delete o.Format;
     // highlight rules: colours and bold as IIF(test, …, …)
     for (const h of st.__hl || []) {
@@ -383,6 +485,13 @@ function toRdlx(root, notes, reportName, charts) {
       if (hc) iif('Color', hc, o.Color ?? '#000000');
       if (hb) iif('BackgroundColor', hb, o.BackgroundColor ?? 'Transparent');
       if (hw) iif('FontWeight', /bold|[6-9]00/.test(hw) ? 'Bold' : 'Normal', o.FontWeight ?? 'Normal');
+      const hs = prop(h, 'fontStyle'), hz = fontPt(prop(h, 'fontSize')), hu = prop(h, 'textUnderline'), hl = prop(h, 'textLineThrough'), ha = prop(h, 'textAlign');
+      if (hs) iif('FontStyle', hs === 'normal' ? 'Normal' : 'Italic', o.FontStyle ?? 'Normal');
+      if (hz) iif('FontSize', pt(hz), o.FontSize ?? '10pt');
+      if (hu || hl) iif('TextDecoration', hu === 'underline' ? 'Underline' : hl === 'line-through' ? 'LineThrough' : 'None', o.TextDecoration ?? 'None');
+      if (ha) iif('TextAlign', { left: 'Left', center: 'Center', right: 'Right', justify: 'Justify' }[ha] || 'General', o.TextAlign ?? 'General');
+      const rest = ['numberFormat', 'dateTimeFormat', 'stringFormat', 'style', 'fontFamily', 'textTransform', 'borderTopStyle', 'borderBottomStyle', 'borderLeftStyle', 'borderRightStyle'].filter(k => prop(h, k) != null || struct(h, k));
+      if (rest.length) (item.__notes ||= []).push(`a highlight rule also sets ${rest.join(', ')}, which is left out.`);
     }
     // event scripts that only set a style (scriptStyle): a literal, or IIF(condition, value, else / the style's own)
     for (const s of st.__script || []) {
@@ -488,17 +597,20 @@ function toRdlx(root, notes, reportName, charts) {
 
   let seq = 0;
   const NAME_OK = /^[A-Za-z_][\w]{0,60}$/;
+  let inBand = false; // while the page header and footer are read
+  let beside = 0; // …and then the page's right margin, which a wide grid runs into
   const nameFor = (e, kind) => (e.attrs.name && NAME_OK.test(e.attrs.name) ? e.attrs.name : `${kind}${++seq}`);
   const ITEM_KINDS = new Set(['label', 'data', 'text', 'text-data', 'auto-text', 'image', 'grid', 'table', 'list', 'extended-item', 'line', 'free-form', 'template-report-item', 'multi-line-data']);
+  const ONE_ROW = new Set(['label', 'data', 'text', 'text-data', 'auto-text', 'image', 'grid', 'free-form', 'multi-line-data']);
   /** the estimated height of a text in points: its lines at its font size */
   const textH = (text, st) => { const fs = fontPt(st.fontSize) || 10; return Math.max(1, String(text || '').split('\n').length) * fs * 1.25 + 2; }; // BIRT: an 8pt line fits a 12pt row
   /** strip HTML to text (BIRT text items are often HTML); <value-of> parts are expressions */
   function htmlParts(html) {
-    /** @type {{ t?: string, e?: string }[]} */
+    /** @type {{ t?: string, e?: string, html?: boolean, fmt?: string }[]} */
     const parts = [];
-    const re = /<value-of[^>]*>([\s\S]*?)<\/value-of>/gi;
+    const re = /<value-of([^>]*)>([\s\S]*?)<\/value-of>/gi;
     let at = 0, m;
-    while ((m = re.exec(html))) { parts.push({ t: html.slice(at, m.index) }, { e: m[1] }); at = re.lastIndex; }
+    while ((m = re.exec(html))) { const f = /\bformat\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(m[1]), fmt = decodeText(f?.[1] ?? f?.[2] ?? f?.[3] ?? '').trim(), isHtml = /^html$/i.test(fmt); parts.push({ t: html.slice(at, m.index) }, { e: m[2], html: isHtml, fmt: isHtml ? '' : fmt }); at = re.lastIndex; }
     parts.push({ t: html.slice(at) });
     const out = parts.map(p => (p.t == null ? p : { t: decodeHtml(p.t, false) }));
     if (out[0].t != null) out[0].t = out[0].t.trimStart();
@@ -506,9 +618,23 @@ function toRdlx(root, notes, reportName, charts) {
     if (last.t != null) last.t = last.t.trimEnd();
     return out;
   }
+  const decodeText = (s) => decode(s).replace(/\u00a0/g, ' ');
+  /**
+   * A value with the format of its <value-of>: a number, date or string pattern, or a name ("Short Date"). BIRT picks the
+   * kind by the value; here the pattern tells it.
+   */
+  function valueOfFormat(x, f, it) {
+    if (!f || f === '^') return x; // "^": keep the spaces, which are kept anyway
+    if (f === '>') return `UCase(${x})`;
+    if (f === '<') return `LCase(${x})`;
+    if (/^(Unformatted|General Number)$/i.test(f)) return x;
+    const bare = f.replace(/'[^']*'/g, '').replace(/\{[^}]*\}/g, '');
+    const kind = /^(Currency|Fixed|Percent|Scientific)$/.test(f) || /[#0]/.test(bare) ? 'num' : /Date$|Time$/.test(f) || /[yMdHhmsEak]/.test(bare) ? 'date' : null;
+    if (!kind || /[@&!]/.test(bare)) { (it.__notes ||= []).push(`a <value-of> has the format "${f.slice(0, 60)}", which ReportLeaf does not have; the value is not formatted.`); return x; }
+    return `Format(${x}, "${icuFormat0({ category: f, pattern: f }, kind).replace(/"/g, '""')}")`;
+  }
   function decodeHtml(s, trim = true) {
-    return s.replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|h\d|li|tr)>/gi, '\n').replace(/<[^>]*>/g, '')
-      .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Math.min(0x10ffff, Number(n)))).replace(/&amp;/g, '&')
+    return decodeText(s.replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|h\d|li|tr)>/gi, '\n').replace(/<[^>]*>/g, ''))
       .replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n')[trim ? 'trim' : 'toString']();
   }
 
@@ -532,20 +658,56 @@ function toRdlx(root, notes, reportName, charts) {
   }
 
   /**
+   * The hide rules of an item, a row or a column as a Visibility: each has an output format ("all", "pdf", "html"…).
+   * ReportLeaf has one output, laid out on pages: the rules for all formats and for PDF apply, the others are named.
+   * @param {any} e @param {any} it the item its notes go to @param {Ctx} c @param {string} what
+   */
+  function hiddenOf(e, it, c, what) {
+    const src = [];
+    for (const r of listProp(e, 'visibility')) {
+      const f = (prop(r, 'format') || 'all').toLowerCase(), ve = (prop(r, 'valueExpr') ?? '').trim();
+      if (!ve || ve === 'false') continue;
+      if (f !== 'all' && f !== 'pdf') { (it.__notes ||= []).push(`${what} is hidden in BIRT's ${f} output only; here it shows in every output.`); continue; }
+      if (f === 'pdf') (it.__notes ||= []).push(`${what} is hidden in BIRT's PDF output only; here that rule holds in every output.`);
+      if (ve === 'true') return { Hidden: true };
+      const v = setting(ve, it, `the condition that hides ${what}`, c);
+      if (v) src.push(v.slice(1));
+    }
+    return src.length ? { Hidden: '=' + (src.length > 1 ? src.map(s => `(${s})`).join(' OrElse ') : src[0]) } : undefined;
+  }
+  /** pageBreakBefore / pageBreakAfter, set on the item or in its style. */
+  function pageBreaks(e, it, depth) {
+    const at = (k) => String(prop(e, k) ?? (styles.has(prop(e, 'style')) ? prop(styles.get(prop(e, 'style')), k) : null) ?? '');
+    const before = at('pageBreakBefore'), after = at('pageBreakAfter');
+    if (!/^always/.test(before) && !/^always/.test(after)) return;
+    if (depth || inBand) { (it.__notes ||= []).push(`it starts a new page ${/^always/.test(before) ? 'before' : 'after'} it in BIRT; inside a ${inBand ? 'page header or footer' : 'grid, table or list'} ReportLeaf has no page break, so it is left out.`); return; }
+    if (/^always/.test(before)) it.PageBreakAtStart = true;
+    if (/^always/.test(after)) it.PageBreakAtEnd = true;
+  }
+
+  /**
    * One report item. @returns {{ it: any, h: number, dy?: number } | null}
    * @param {any} e @param {number} W the width of its container @param {Record<string, any>} base @param {Ctx} c @param {number} depth
    */
   function item(e, W, base, c, depth) {
+    return guarded(() => item0(e, W, base, c, depth), (why) => ({ it: { __pos: e.pos, Type: e.name, Name: nameFor(e, e.name), __drop: `it could not be converted (${why}), so it was left out.` }, h: 0 }));
+  }
+  function item0(e, W, base, c, depth) {
     const st = styleOf(e, base, e.name === 'text-data' ? 'text' : e.name);
     const w = Math.min(W, len(prop(e, 'width'), W, W)) || W;
     const given = len(prop(e, 'height'), 0, 0);
     const x = len(prop(e, 'x'), W, 0);
     /** @type {Record<string, any>} */
     const it = { __pos: e.pos, Name: nameFor(e, e.name.replace(/(^|-)(\w)/g, (_, __, ch) => ch.toUpperCase())), Left: pt(x), Width: pt(w) };
+    const sn = prop(e, 'style');
+    if (sn && !styles.has(sn) && !/^(table|list|crosstab|toc)-/.test(sn)) (it.__notes ||= []).push(`its style "${sn.slice(0, 80)}" is not in the file${cssFiles.length ? ' (a CSS file?)' : ''}, so its font, size and colours are the default ones.`);
+    paramBindings(e, it);
+    if (ONE_ROW.has(e.name)) c = ownSet(e, it, c);
     const sc = scriptStyle(e, c, it);
     if (sc) st.__script = sc;
-    const vis = listProp(e, 'visibility')[0];
-    if (vis) { const ve = prop(vis, 'valueExpr'); if (ve && ve.trim() === 'true') it.Visibility = { Hidden: true }; else if (ve) { const v = setting(ve, it, 'the condition that hides it', c); if (v) it.Visibility = { Hidden: v }; } }
+    const vis = hiddenOf(e, it, c, 'it');
+    if (vis) it.Visibility = vis;
+    pageBreaks(e, it, depth);
     const bm = prop(e, 'bookmark') ?? prop(struct(e, 'toc'), 'expressionValue');
     const link = () => {
       const act = struct(e, 'action');
@@ -581,7 +743,7 @@ function toRdlx(root, notes, reportName, charts) {
         if (col != null) {
           const b = c.bindings?.get(col);
           if (b) {
-            try { v = '=' + binding(b, c, 0); } catch (er) { if (!(er instanceof Untranslatable)) throw er; (it.__exprs ||= []).push(String(prop(b, 'expression') ?? col)); (it.__notes ||= []).push(`its column "${col}" uses ${er.message}, so it is shown as text.`); v = col; }
+            try { v = '=' + binding(b, c, 0); } catch (er) { if (!(er instanceof Untranslatable)) throw er; (it.__exprs ||= []).push(String(prop(b, 'expression') ?? col)); (it.__notes ||= []).push(`its column "${col}" uses ${er.message}, so its value is missing: the word "${col}" prints in its place.`); v = col; }
           } else v = `=${fieldRef(col).s}`;
         } else v = value(ve ?? '', it, c);
         return textItem(v, given || textH('', st));
@@ -589,10 +751,10 @@ function toRdlx(root, notes, reportName, charts) {
       case 'text': case 'text-data': {
         if (e.name === 'text-data') {
           const ve = prop(e, 'valueExpr') ?? '';
-          if ((prop(e, 'contentType') || 'html') === 'html') (it.__notes ||= []).push('its value is HTML in BIRT; ReportWright shows it as text.');
+          if ((prop(e, 'contentType') || 'html') === 'html') (it.__notes ||= []).push('its value is HTML in BIRT; ReportLeaf shows it as text.');
           return textItem(value(ve, it, c), given || textH('', st));
         }
-        const content = prop(e, 'content') ?? '';
+        const content = (prop(e, 'content') ?? '').replace(/&amp;/g, '&'); // BIRT writes & as &amp; inside the CDATA too ("a &amp;&amp; b", "&amp;nbsp;")
         const type = prop(e, 'contentType') || 'auto';
         const html = type === 'html' || (type === 'auto' && /<[a-z!/][^>]*>/i.test(content));
         const parts = html ? htmlParts(content) : [{ t: content }];
@@ -601,23 +763,29 @@ function toRdlx(root, notes, reportName, charts) {
           const pieces = [];
           for (const p of parts) {
             if (p.t) pieces.push(`"${p.t.replace(/"/g, '""').replace(/\r?\n/g, '" & vbCrLf & "')}"`);
-            else if (p.e != null) { try { pieces.push(`(${vb(decodeHtml(p.e), c)})`); } catch (er) { if (!(er instanceof Untranslatable)) throw er; (it.__exprs ||= []).push(decodeHtml(p.e)); (it.__notes ||= []).push(`a <value-of> uses ${er.message}, so it is left out.`); } }
+            else if (p.e != null) { const src = decodeText(p.e).trim(); /* an expression: its "<br>" is text of its own, not a tag of the page */ try { const x = vb(src, c); pieces.push(p.fmt ? valueOfFormat(x, p.fmt, it) : `(${x})`); } catch (er) { if (!(er instanceof Untranslatable)) throw er; (it.__exprs ||= []).push(src); (it.__notes ||= []).push(`a <value-of> uses ${er.message}, so it is left out.`); } }
           }
           v = `=${pieces.join(' & ') || '""'}`;
         } else v = parts.map(p => p.t).join('');
         if (typeof v === 'string' && !v.startsWith('=') && v.startsWith('=')) v = `="${v}"`;
-        if (html && /<(table|img|ul|ol)\b/i.test(content)) (it.__notes ||= []).push('its HTML has tables, images or lists; ReportWright keeps the text only.');
-        return textItem(v, given || textH(parts.map(p => p.t ?? 'x').join(''), st));
+        // format="HTML": the value is markup, which a rich text item reads when it is all the item holds
+        const marked = parts.some(p => p.html), alone = marked && parts.filter(p => p.e != null || p.t?.trim()).length === 1 && v !== '=""';
+        if (marked && !alone) (it.__notes ||= []).push('a value of it is HTML in BIRT; ReportLeaf shows it as text.');
+        if (html && /<(table|img|ul|ol)\b/i.test(content)) (it.__notes ||= []).push('its HTML has tables, images or lists; ReportLeaf keeps the text only.');
+        const out = textItem(v, given || textH(parts.map(p => p.t ?? 'x').join(''), st));
+        if (alone) { out.it.Type = 'formattedtext'; out.it.Html = out.it.Value; }
+        return out;
       }
       case 'auto-text': {
         const t = prop(e, 'type') || 'page-number';
         const v = t === 'total-page' || t === 'unfiltered-total-page' ? '=Globals!TotalPages' : t === 'page-number-of-total-page' ? '=Globals!PageNumber & " of " & Globals!TotalPages' : t === 'page-variable' ? '' : '=Globals!PageNumber';
-        if (t === 'page-variable') (it.__notes ||= []).push('it shows a page variable, which ReportWright does not have.');
+        if (t === 'page-variable') (it.__notes ||= []).push('it shows a page variable, which ReportLeaf does not have.');
         return textItem(v, given || textH('1', st));
       }
       case 'image': {
         it.Type = 'image';
-        const src = prop(e, 'source') || 'url';
+        // designs of the first versions name an embedded image and no source
+        const src = prop(e, 'source') || (prop(e, 'imageName') && !prop(e, 'uri') && !prop(e, 'valueExpr') ? 'embed' : 'url');
         const h = given || len('1in', 0);
         it.Height = pt(h);
         if (!prop(e, 'width')) it.Width = pt(Math.min(W, 72));
@@ -632,7 +800,7 @@ function toRdlx(root, notes, reportName, charts) {
       }
       case 'grid': {
         if (depth >= MAX_DEPTH) { it.Type = 'rectangle'; it.Height = '0pt'; it.__drop = `grids are nested more than ${MAX_DEPTH} deep, so this one was left out.`; return { it, h: 0 }; }
-        return { it: grid(e, it, w, st, c, depth), h: parseFloat(it.Height) };
+        return { it: (!inBand && [...kids(e, 'row'), ...kids(e, 'column')].some(r => listProp(r, 'visibility').length) ? table : grid)(e, it, w, st, c, depth), h: parseFloat(it.Height) };
       }
       case 'table': {
         if (depth >= MAX_DEPTH) { it.Type = 'table'; it.Height = '0pt'; it.__drop = `tables are nested more than ${MAX_DEPTH} deep, so this one was left out.`; return { it, h: 0 }; }
@@ -652,7 +820,7 @@ function toRdlx(root, notes, reportName, charts) {
         it.Height = pt(given || 144);
         if (ext === 'Crosstab') return crosstab(e, it, w, st, c, depth);
         if (ext === 'Chart') { chart(e, it, c); return { it, h: given || 144 }; }
-        it.__drop = `the BIRT item "${ext}" has no ReportWright equivalent, so it was left out.`;
+        it.__drop = `the BIRT item "${ext}" has no ReportLeaf equivalent, so it was left out.`;
         return { it, h: given || 144 };
       }
     }
@@ -671,7 +839,7 @@ function toRdlx(root, notes, reportName, charts) {
   const SERIES_TYPE = { BarSeries: 'column', LineSeries: 'line', AreaSeries: 'area', ScatterSeries: 'scatter' };
   const CHART_AGG = { sum: 'Sum', count: 'Count', distinctcount: 'CountDistinct', average: 'Avg', ave: 'Avg', mean: 'Avg', min: 'Min', max: 'Max', first: 'First', last: 'Last' };
   /**
-   * A BIRT chart (extended item "Chart": its chart model in xmlRepresentation) → a ReportWright chart, placed by
+   * A BIRT chart (extended item "Chart": its chart model in xmlRepresentation) → a ReportLeaf chart, placed by
    * placeCharts (jrxml.js) like a Jasper chart. Category: the base axis series; values: the orthogonal series, each
    * aggregated as its grouping says (Sum by default); a non-empty series query groups the series by it.
    */
@@ -684,14 +852,14 @@ function toRdlx(root, notes, reportName, charts) {
     try { m = parseXml(String(xmlText ?? '')); } catch (er) { it.__drop = `its chart model could not be read (${er instanceof Error ? er.message : er}), so it was left out.`; return; }
     const ctype = (kid(m, 'Type')?.text || '').trim(), sub = (kid(m, 'SubType')?.text || '').trim();
     const pwType = CHART_TYPE[ctype];
-    if (!pwType) { it.__drop = `a BIRT ${ctype || 'unknown'} chart has no ReportWright equivalent, so it was left out.`; return; }
+    if (!pwType) { it.__drop = `a BIRT ${ctype || 'unknown'} chart has no ReportLeaf equivalent, so it was left out.`; return; }
     const txt = (x) => (x?.text ?? '').trim();
     const shown = (x) => x && txt(kid(x, 'Visible')) !== 'false';
     const caption = (t) => (shown(t) ? txt(kid(kid(t, 'Caption'), 'Value')) : '');
     const blocks = kids(kid(m, 'Block'), 'Children');
     const titleBlock = blocks.find(b => b.attrs.type === 'layout:TitleBlock'), legend = blocks.find(b => b.attrs.type === 'layout:Legend');
     const own = bindingsOf(e);
-    const cc = { bindings: own.size ? own : c.bindings, dataSet: prop(e, 'dataSet') || c.dataSet };
+    const cc = { bindings: own.size ? own : c.bindings, dataSet: dataSetOf(e) || c.dataSet };
     const key = `pwchart§${charts.size + 1}`;
     const chartName = it.Name;
     it.Name = key;
@@ -709,7 +877,7 @@ function toRdlx(root, notes, reportName, charts) {
     if (/stacked/i.test(sub)) out.stacked = true;
     if (/percent/i.test(sub)) notes.push('it is a percent-stacked chart in BIRT; here the stacks show the values.');
     if (txt(kid(m, 'Transposed')) === 'true' && pwType === 'column') out.chartType = 'bar';
-    if (txt(kid(m, 'Dimension')) && txt(kid(m, 'Dimension')) !== 'Two_Dimensional') notes.push('it is a 3D chart in BIRT; ReportWright draws it flat.');
+    if (txt(kid(m, 'Dimension')) && txt(kid(m, 'Dimension')) !== 'Two_Dimensional') notes.push('it is a 3D chart in BIRT; ReportLeaf draws it flat.');
     if (/Tube|Cone|Pyramid/.test(ctype)) notes.push(`its ${ctype.toLowerCase()} risers are drawn as columns.`);
     // the base series definitions (category) and, inside them or on the value axes, the orthogonal ones (values)
     const baseAxis = kid(m, 'Axes');
@@ -729,6 +897,7 @@ function toRdlx(root, notes, reportName, charts) {
     }
     const types = new Set();
     let skipped = 0;
+    const hiddenSeries = [];
     for (const d of valueDefs) {
       const q = txt(kid(kid(d, 'Query'), 'Definition'));
       if (q && out.seriesGroup === undefined) out.seriesGroup = conv(q, 'series grouping');
@@ -737,6 +906,7 @@ function toRdlx(root, notes, reportName, charts) {
         if (out.series.length >= MAX_SERIES) { skipped++; continue; }
         const src = defOf(sr);
         if (!src) continue;
+        if (txt(kid(sr, 'Visible')) === 'false') { hiddenSeries.push(txt(kid(sr, 'SeriesIdentifier')) || src); continue; }
         const a = txt(kid(kid(kid(sr, 'DataDefinition'), 'Grouping'), 'AggregateExpression')).toLowerCase() || agg || 'sum';
         const fn = CHART_AGG[a];
         if (!fn) notes.push(`a series aggregates with ${a}, which is read as Sum.`);
@@ -750,6 +920,7 @@ function toRdlx(root, notes, reportName, charts) {
         out.series.push({ name, value: v, ...(st && st !== pwType ? { type: st } : {}) });
       }
     }
+    if (hiddenSeries.length) (it.__info ||= []).push(`${hiddenSeries.length === 1 ? 'a series' : `${hiddenSeries.length} series`} hidden in BIRT ${hiddenSeries.length === 1 ? 'is' : 'are'} left out: ${hiddenSeries.slice(0, 6).map(x => `"${x.slice(0, 40)}"`).join(', ')}.`);
     if (skipped) notes.push(`it has more than ${MAX_SERIES} series; ${skipped} are left out.`);
     if (types.size > 1) notes.push('it combines series types; each series keeps its own type.');
     if (out.seriesGroup !== undefined && out.series.length !== 1) { delete out.seriesGroup; notes.push('its series are grouped by a query and it has more than one value series; the grouping is left out.'); }
@@ -768,7 +939,7 @@ function toRdlx(root, notes, reportName, charts) {
   const ext = (e, name, kind) => kids(slot(e, name), 'extended-item').filter(x => !kind || x.attrs.extensionName === kind);
   const DATE_LEVEL = { year: (f) => `Year(${f})`, quarter: (f) => `Floor((Month(${f}) + 2) / 3)`, month: (f) => `Month(${f})`, 'day-of-month': (f) => `Day(${f})` };
   /**
-   * A BIRT crosstab becomes a tablix with column groups (rdlx.js: a ReportWright matrix). The cube's levels are the
+   * A BIRT crosstab becomes a tablix with column groups (rdlx.js: a ReportLeaf matrix). The cube's levels are the
    * groups (a date level is its part of the date), its measures the values; in the cells dimension["D"]["L"] is the
    * level's value and measure["m"] the measure's aggregate.
    */
@@ -830,16 +1001,16 @@ function toRdlx(root, notes, reportName, charts) {
     };
     const rows = axis('rows'), columns = axis('columns');
     const mviews = ext(e, 'measures', 'MeasureView').slice(0, 17); // the helper keeps 16 and notes the rest
-    const values = mviews.map(mv => ({ label: prop(mv, 'measure') || 'Value', cell: text(ext(mv, 'detail')[0]), total: text(ext(mv, 'aggregations')[0]) }));
+    const values = mviews.map(mv => ({ label: prop(mv, 'measure') || 'Value', cell: text(ext(mv, 'detail')[0]), head: text(ext(mv, 'header')[0]), total: text(ext(mv, 'aggregations')[0]) }));
     if (!values.length || !values.some(v => v.cell)) { it.Type = 'crosstab'; it.Height = pt(len(prop(e, 'height'), 0, 0)); it.__drop = 'the crosstab has no measure, so it was left out.'; return { it, h: 0 }; }
     for (const v of values) if (!v.cell) v.cell = { Type: 'textbox', Value: '' };
-    if (extra) notes.push(`${extra} other items in its cells are not shown: a ReportWright matrix shows group headers, values and totals.`);
+    if (extra) notes.push(`${extra} other items in its cells are not shown: a ReportLeaf matrix shows group headers, values and totals.`);
     if (ext(e, 'measures', 'ComputedMeasureView').length) notes.push('its computed measures are left out.');
     const w = len(prop(e, 'width'), W, W) || W;
     const tx = crosstabTablix({
       name: it.Name, dataSet: ds, repeatHeaders: prop(e, 'repeatColumnHeader') !== 'false',
       rowHeight: pt(20), columnWidth: pt(72), rows, columns,
-      values: values.map(v => ({ label: v.label })),
+      values: values.map(v => (v.head ? { label: v.head.Value, header: v.head } : { label: v.label })),
       cell: (r, cl, k) => ((r || cl) && values[k].total) || values[k].cell,
       corner: text(ext(e, 'header')[0]),
     });
@@ -865,36 +1036,65 @@ function toRdlx(root, notes, reportName, charts) {
     const free = given.filter(v => v == null).length;
     return given.map(v => (v == null ? Math.max(18, (W - used) / Math.max(1, free)) : v));
   }
+  /** The place of each cell of a row: its own column, or the next one that no cell of a row above reaches down to. busy: rows still covered, by column. */
+  function places(row, busy, N) {
+    const out = [];
+    let col = 0;
+    for (const cell of kids(row, 'cell')) {
+      const span = Math.min(64, Math.max(1, Math.floor(Number(prop(cell, 'colSpan'))) || 1)), down = Math.min(1000, Math.max(1, Math.floor(Number(prop(cell, 'rowSpan'))) || 1));
+      let ci = Math.floor(Number(prop(cell, 'column'))) - 1;
+      if (!(ci >= 0)) { ci = col; while (busy[ci] > 0) ci++; }
+      out.push({ cell, ci, span, down });
+      col = ci + span;
+    }
+    for (let k = 0; k < Math.max(N, busy.length); k++) if (busy[k] > 0) busy[k]--;
+    for (const p of out) if (p.down > 1) for (let k = p.ci; k < Math.min(p.ci + p.span, N); k++) busy[k] = Math.max(busy[k] || 0, p.down - 1);
+    return out;
+  }
+  /** Columns wider than their place: narrowed to fit it. In a cell there is no page beside it, so any width is. */
+  function fitted(cw, W, it, nested) {
+    const wide = cw.reduce((t, w) => t + w, 0);
+    if (!nested) W += beside; // a page header does not grow, so narrower columns would lose text: only off the page is too wide
+    if (!(wide > W + 1)) return cw;
+    if (wide > W * 1.5 && !nested) { if (it.Type === 'rectangle') (it.__notes ||= []).push(`its columns are ${Math.round(wide)}pt wide and it has ${Math.round(W)}pt: what is past the page's edge is not shown.`); return cw; }
+    (wide > W * 1.5 ? it.__notes ||= [] : it.__info ||= []).push(`its columns are ${Math.round(wide)}pt wide and it has ${Math.round(W)}pt, so they are narrowed to fit.`);
+    return cw.map(w => w * W / wide);
+  }
+  /** where a cell that reaches over several rows ends */
+  const y0 = (o) => o.y + o.h;
   /** a grid: a rectangle with each cell's items at its column and row */
   function grid(e, it, W, st, c, depth) {
     it.Type = 'rectangle';
-    const cw = columns(e, W);
-    const items = [];
-    let y = 0;
+    const cw = fitted(columns(e, W), W, it, depth > 0);
+    const items = [], busy = [], open = []; // open: cells that reach over the rows below
+    let y = 0, rowNo = 0;
     for (const row of kids(e, 'row')) {
       const rst = { ...inherit(st), ...named(prop(row, 'style')), ...ownStyle(row) };
-      let x = 0, rowH = len(prop(row, 'height'), 0, 0), col = 0;
+      let rowH = len(prop(row, 'height'), 0, 0);
       const placed = [];
-      for (const cell of kids(row, 'cell')) {
-        const span = Math.max(1, Number(prop(cell, 'colSpan')) || 1);
-        const ci = Math.max(0, Number(prop(cell, 'column')) - 1 || col);
+      // (in the body a grid with hidden rows is a table, so that its rows close up; a page header has no tables)
+      const rowVis = hiddenOf(row, it, c, `row ${++rowNo}`);
+      if (rowVis) (it.__notes ||= []).push(`row ${rowNo} is hidden by a rule: its place stays empty here.`);
+      for (const { cell, ci, span, down } of places(row, busy, cw.length)) {
         const x0 = cw.slice(0, ci).reduce((s, v) => s + v, 0);
         const w = cw.slice(ci, ci + span).reduce((s, v) => s + v, 0) || cw[ci] || 72;
         const r = cellItems(cell, w, rst, c, depth);
-        placed.push({ x0, w, r });
-        rowH = Math.max(rowH, r.h);
-        col = ci + span;
-        x = x0 + w;
+        placed.push({ x0, w, r, down });
+        if (down === 1) rowH = Math.max(rowH, r.h);
       }
-      void x;
-      for (const { x0, w, r } of placed) {
+      for (const o of open) if (--o.left === 0) rowH = Math.max(rowH, y0(o) - y); // the last row makes up what the cell still needs
+      for (const { x0, w, r, down } of placed) {
+        if (rst.backgroundColor) r.box.BackgroundColor ??= rst.backgroundColor;
+        if (rowVis) for (const i of r.f.items) i.Visibility = i.Visibility?.Hidden === true || rowVis.Hidden === true ? { Hidden: true } : { Hidden: i.Visibility ? `=(${i.Visibility.Hidden.slice(1)}) OrElse (${rowVis.Hidden.slice(1)})` : rowVis.Hidden };
         const deco = r.box.BackgroundColor || ['Top', 'Left', 'Bottom', 'Right'].some(s => r.box[`${s}Border`]);
         if (deco || r.f.items.length > 1) {
-          items.push({ Type: 'rectangle', Name: `Cell${++seq}`, Left: pt(x0), Top: pt(y), Width: pt(w), Height: pt(rowH), ReportItems: r.f.items, Style: r.box });
-        } else for (const i of r.f.items) items.push({ ...i, Left: pt(x0 + (parseFloat(i.Left) || 0)), Top: pt(y + (parseFloat(i.Top) || 0)) });
+          items.push({ Type: 'rectangle', Name: `Cell${++seq}`, Left: pt(x0), Top: pt(y), Width: pt(w), Height: pt(rowH), ReportItems: r.f.items, Style: r.box, ...(rowVis ? { Visibility: rowVis } : {}) });
+          if (down > 1) open.push({ box: items[items.length - 1], y, h: r.h, left: down - 1 });
+        } else if (down > 1) open.push({ y, h: r.h, left: down - 1 });
+        if (!deco && r.f.items.length <= 1) for (const i of r.f.items) items.push({ ...i, Left: pt(x0 + (parseFloat(i.Left) || 0)), Top: pt(y + (parseFloat(i.Top) || 0)) });
       }
-      if (rst.backgroundColor && !placed.length) void 0;
       y += rowH;
+      for (const o of open) if (o.box && o.left >= 0) { o.box.Height = pt(y - o.y); if (!o.left) o.left = -1; }
     }
     it.ReportItems = items;
     it.Height = pt(Math.max(y, len(prop(e, 'height'), 0, 0)));
@@ -927,41 +1127,53 @@ function toRdlx(root, notes, reportName, charts) {
     }
     return out;
   }
-  /** a table: an RDLX table with header, groups, detail and footer rows */
+  /** a table: an RDLX table with header, groups, detail and footer rows (or a grid with hidden rows or columns: its rows are the header rows of a table without data) */
   function table(e, it, W, st, c, depth) {
     it.Type = 'table';
-    const ds = prop(e, 'dataSet') || c.dataSet;
-    if (!prop(e, 'dataSet') && !c.dataSet) (it.__notes ||= []).push('it has no data set in BIRT.');
+    it.__cells = true; // grids, images… stay in their cells, so the header repeats and totals keep the table's scope
+    const isGrid = e.name === 'grid';
+    const ds = isGrid ? undefined : dataSetOf(e) || c.dataSet;
+    if (!isGrid && !prop(e, 'dataSet') && !c.dataSet) (it.__notes ||= []).push('it has no data set in BIRT.');
     if (ds) it.DataSetName = ds;
-    const cc = { bindings: bindingsOf(e), outer: c.bindings ? c : undefined, dataSet: ds, region: it.Name };
-    const cw = columns(e, W);
-    it.TableColumns = cw.map(w => ({ Width: pt(w) }));
+    const cc = isGrid ? c : { bindings: bindingsOf(e), outer: c.bindings ? c : undefined, dataSet: ds, region: it.Name };
+    const cw = fitted(columns(e, W), W, it, depth > 0); // a little too wide: narrower columns, not a second page across
+    const colVis = kids(e, 'column').flatMap((col, i) => { const v = hiddenOf(col, it, cc, `column ${i + 1}`); return Array.from({ length: Math.max(1, Math.min(50, Number(prop(col, 'repeat')) || 1)) }, () => v); });
+    it.TableColumns = cw.map((w, i) => ({ Width: pt(w), ...(colVis[i] ? { Visibility: colVis[i] } : {}) }));
     let total = 0;
     const tst = { ...inherit(st) };
-    const rows = (slot, sel, gc) => (slot ? kids(slot, 'row').map(row => {
+    const rows = (slot, sel, gc) => { const busy = []; return (slot ? kids(slot, 'row').map(row => {
       const rst = { ...tst, ...named(sel), ...named(prop(row, 'style')), ...ownStyle(row) };
       let rowH = len(prop(row, 'height'), 0, 0);
-      const cells = kids(row, 'cell').map((cell, k) => {
-        const span = Math.max(1, Number(prop(cell, 'colSpan')) || 1);
-        const ci = Math.max(0, (Number(prop(cell, 'column')) || k + 1) - 1);
+      const at = new Array(cw.length).fill(null); // by column: a cell under a span is null
+      for (const { cell, ci, span, down } of places(row, busy, cw.length)) {
         const w = cw.slice(ci, ci + span).reduce((s, v) => s + v, 0) || 72;
         const r = cellItems(cell, w, rst, gc, depth);
-        rowH = Math.max(rowH, r.h);
+        if (down === 1) rowH = Math.max(rowH, r.h);
         /** @type {Record<string, any>} */
         const out = {};
         if (span > 1) out.ColSpan = span;
-        if (Number(prop(cell, 'rowSpan')) > 1) out.RowSpan = Number(prop(cell, 'rowSpan'));
+        if (down > 1) out.RowSpan = down;
         const items = r.f.items;
         const rowBox = rdlxStyle(rst, {}, gc);
         if (items.length === 1 && items[0].Type === 'textbox') out.Item = { ...items[0], Left: '0pt', Top: '0pt', Style: { ...pick(rowBox), ...r.box, ...items[0].Style } };
         else if (items.length) out.Item = { Type: 'rectangle', Name: `Cell${++seq}`, Left: '0pt', Top: '0pt', Width: pt(w), Height: pt(r.h), ReportItems: items, Style: { ...pick(rowBox), ...r.box } };
         else out.Item = { Type: 'textbox', Name: `Cell${++seq}`, Value: '', Style: { ...pick(rowBox), ...r.box } };
-        return out;
-      });
+        if (ci < at.length) at[ci] = out;
+        else if (items.length) (it.__notes ||= []).push(`a cell of its ${slot === e ? 'grid' : slot.name} stands past its last column, so it is left out.`);
+      }
+      const cells = at;
       rowH = rowH || 18;
       total += rowH;
-      return { Height: pt(rowH), TableCells: cells };
-    }) : []);
+      const vis = hiddenOf(row, it, gc, `a row of its ${slot === e ? 'grid' : slot.name}`);
+      if (/^always/.test(prop(row, 'pageBreakBefore') || '') || /^always/.test(prop(row, 'pageBreakAfter') || '')) (it.__notes ||= []).push('a row of it starts a new page in BIRT; ReportLeaf breaks pages between groups only, so that break is left out.');
+      return { Height: pt(rowH), TableCells: cells, ...(vis ? { Visibility: vis } : {}) };
+    }) : []); };
+    if (isGrid) {
+      it.Header = { TableRows: rows(e, undefined, c) };
+      it.Height = pt(total);
+      it.Style = rdlxStyle(st, it, c);
+      return it;
+    }
     const head = kid(e, 'header'), foot = kid(e, 'footer'), det = kid(e, 'detail');
     it.Header = { TableRows: rows(head, 'table-header', cc), ...(prop(e, 'repeatHeader') !== 'false' ? { RepeatOnNewPage: true } : {}) };
     it.TableGroups = kids(e, 'group').map((g, i) => {
@@ -972,13 +1184,13 @@ function toRdlx(root, notes, reportName, charts) {
       const key = prop(g, 'keyExpr');
       const k = key && setting(key, it, `The group "${gname}"`, cc);
       if (k) G.Group.GroupExpressions.push(k);
-      if ((prop(g, 'interval') || 'none') !== 'none') (it.__notes ||= []).push(`the group "${gname}" groups by ${prop(g, 'interval')} intervals in BIRT; ReportWright groups by the value.`);
+      if ((prop(g, 'interval') || 'none') !== 'none') (it.__notes ||= []).push(`the group "${gname}" groups by ${prop(g, 'interval')} intervals in BIRT; ReportLeaf groups by the value.`);
       const dir = prop(g, 'sortDirection');
       if (k && dir) G.SortExpressions = [{ Value: k, Direction: dir === 'desc' ? 'Descending' : 'Ascending' }];
       if (/always/.test(prop(g, 'pageBreakBefore') || '') || /always/.test(prop(g, 'pageBreakAfter') || '')) G.Group.PageBreak = { BreakLocation: 'Between' };
       G.Header = { TableRows: rows(kid(g, 'header'), `table-group-header-${i + 1}`, gc), ...(prop(g, 'repeatHeader') === 'true' ? { RepeatOnNewPage: true } : {}) };
       G.Footer = { TableRows: rows(kid(g, 'footer'), `table-group-footer-${i + 1}`, gc) };
-      if (prop(g, 'hideDetail') === 'true') (it.__notes ||= []).push(`the group "${gname}" hides its detail rows in BIRT; ReportWright shows them.`);
+      if (prop(g, 'hideDetail') === 'true') (it.__notes ||= []).push(`the group "${gname}" hides its detail rows in BIRT; ReportLeaf shows them.`);
       return G;
     });
     it.Details = { TableRows: rows(det, 'table-detail', cc) };
@@ -998,7 +1210,7 @@ function toRdlx(root, notes, reportName, charts) {
   /** a list: a banded list (header, groups, detail, footer), each slot's items stacked */
   function list(e, it, W, st, c, depth) {
     it.Type = 'bandedlist';
-    const ds = prop(e, 'dataSet') || c.dataSet;
+    const ds = dataSetOf(e) || c.dataSet;
     if (ds) it.DataSetName = ds;
     const cc = { bindings: bindingsOf(e), outer: c.bindings ? c : undefined, dataSet: ds, region: it.Name };
     const slot = (s, sel, gc) => { const f = flow(s?.children || [], W, { ...inherit(st), ...named(sel) }, gc, depth + 1); return { Height: pt(f.h), ReportItems: f.items, h: f.h }; };
@@ -1034,7 +1246,11 @@ function toRdlx(root, notes, reportName, charts) {
   const reportStyle = { ...named('report'), ...ownStyle(root) };
   const body = flow(kid(root, 'body')?.children || [], CW, reportStyle, {}, 0);
   const band = (el, hk) => {
+    inBand = true;
+    beside = rm;
     const f = flow(el?.children || [], CW, reportStyle, {}, 0);
+    inBand = false;
+    beside = 0;
     const h = Math.max(f.h, len(prop(mp, hk), 0, 0));
     return { Height: pt(f.items.length ? h : 0), PrintOnFirstPage: true, PrintOnLastPage: true, ReportItems: f.items };
   };
@@ -1048,18 +1264,24 @@ function toRdlx(root, notes, reportName, charts) {
   const sources = new Map();
   for (const s of kid(root, 'data-sources')?.children || []) {
     const id = s.attrs.extensionID || s.name;
-    const jdbc = /jdbc|sampledb/i.test(id);
+    const jdbc = JDBC.test(id);
     sources.set(s.attrs.name, { jdbc, kind: id });
     if (jdbc) DataSources.push({ Name: s.attrs.name, ConnectionProperties: { DataProvider: 'SQL', ConnectString: '' } });
     else {
-      note(`Data source "${s.attrs.name}" is a ${/flatfile/i.test(id) ? 'flat file (CSV)' : /xml/i.test(id) ? 'XML' : /script/i.test(id) ? 'scripted' : id} source; point the ReportWright data source at the data (JSON or CSV).`);
+      note(`Data source "${s.attrs.name}" is a ${/flatfile/i.test(id) ? 'flat file (CSV)' : /xml/i.test(id) ? 'XML' : /script/i.test(id) ? 'scripted' : id} source; point the ReportLeaf data source at the data (JSON or CSV).`);
       DataSources.push({ Name: s.attrs.name, ConnectionProperties: { DataProvider: 'JSON', ConnectString: 'jsondata=[]' } });
     }
   }
   const TYPES = { integer: 'Integer', float: 'Float', decimal: 'Float', 'date-time': 'Date', date: 'Date', time: 'Date', boolean: 'Boolean', string: 'String' }; // string: "" stays "" (an untyped field reads it as null)
-  for (const d of kid(root, 'data-sets')?.children || []) {
-    const name = d.attrs.name;
-    if (!name) continue;
+  // a data set that only items with values of their own use is not needed itself: its query would lack those values
+  const uses = new Map(), walk = [root];
+  while (walk.length) { const e = walk.pop(); if (!e.children.length) uses.set(e.text.trim(), (uses.get(e.text.trim()) || 0) + 1); for (const k of e.children) walk.push(k); }
+  for (const e of copyOf.keys()) { const n = prop(e, 'dataSet'); uses.set(n, uses.get(n) - 1); }
+  const copied = new Set([...copies.values()].map(x => x.d));
+  const addSet = (d, name, values) => guarded(() => dataSet(d, name, values), (why) => note(`Data set "${name}": it could not be read (${why}); set its source and fields.`));
+  for (const d of kid(root, 'data-sets')?.children || []) if (d.attrs.name && !(copied.has(d) && !(uses.get(d.attrs.name) > 0))) addSet(d, d.attrs.name);
+  for (const [name, x] of copies) addSet(x.d, name, x.values);
+  function dataSet(d, name, values) {
     const srcName = prop(d, 'dataSource');
     if (d.name !== 'oda-data-set' || !srcName) {
       note(`Data set "${name}" is a ${d.name === 'joint-data-set' ? 'joint data set (a join of two data sets)' : d.name}; it has no rows until you point it at data.`);
@@ -1087,14 +1309,15 @@ function toRdlx(root, notes, reportName, charts) {
       // the ?s in order (outside quotes) → @report parameter (the one the data set parameter is linked to)
       q = q.replace(/'(?:[^']|'')*'|"(?:[^"]|"")*"|\?/g, (tok) => {
         if (tok !== '?') return tok;
-        const p = ps[k++];
+        const p = ps[k++], own = p && values?.get(prop(p, 'name'));
+        if (own) return own.sql ?? `@${own.param}`;
         const linked = p && (prop(p, 'paramName') || /^params\["([^"]+)"\](\.value)?$/.exec(String(prop(p, 'defaultValue') ?? '').trim())?.[1]);
         if (linked) return `@${linked}`;
         note(`Data set "${name}": the query parameter ${p ? prop(p, 'name') : k} is not linked to a report parameter; add one and use @name in the query.`);
         return `@${p ? prop(p, 'name') : `p${k}`}`;
       });
       set.Query.CommandText = q;
-    } else if (src) note(`Data set "${name}": its query is not converted; point the ReportWright data source at the data and set its path.`);
+    } else if (src) note(`Data set "${name}": its query is not converted; point the ReportLeaf data source at the data and set its path.`);
     const filters = filtersOf(d, set, { inSet: true });
     for (const x of set.__notes || []) note(`Data set "${name}": ${x}`);
     delete set.__notes;
@@ -1105,7 +1328,7 @@ function toRdlx(root, notes, reportName, charts) {
   /* ---------------------------------------------------------------- parameters */
 
   const PTYPES = { integer: 'Integer', float: 'Float', decimal: 'Float', dateTime: 'DateTime', date: 'DateTime', time: 'DateTime', boolean: 'Boolean' };
-  const ReportParameters = params.map(p => {
+  const ReportParameters = params.map(p => guarded(() => {
     /** @type {Record<string, any>} */
     const rp = { Name: p.attrs.name, DataType: PTYPES[prop(p, 'dataType') || ''] || 'String', Prompt: (prop(p, 'promptText') || prop(p, 'displayName') || p.attrs.name).trim() };
     if (prop(p, 'hidden') === 'true') rp.Hidden = true;
@@ -1122,13 +1345,13 @@ function toRdlx(root, notes, reportName, charts) {
       const field = (ex) => /^\s*(?:row|dataSetRow)\["([^"]+)"\]\s*$/.exec(ex || '')?.[1];
       const vf = field(prop(p, 'valueExpr')), lf = field(prop(p, 'labelExpr'));
       if (ds && vf) rp.ValidValues = { DataSetReference: { DataSetName: ds, ValueField: vf, ...(lf ? { LabelField: lf } : {}) } };
-      else note(`The choices of parameter "${p.attrs.name}" are computed in a way ReportWright cannot read; it takes any value.`);
+      else note(`The choices of parameter "${p.attrs.name}" are computed in a way ReportLeaf cannot read; it takes any value.`);
     } else {
       const sel = listProp(p, 'selectionList');
       if (sel.length) rp.ValidValues = { ParameterValues: sel.map(s => ({ Value: prop(s, 'value'), Label: prop(s, 'label') ?? prop(s, 'value') })) };
     }
     return rp;
-  });
+  }, (why) => { note(`The settings of parameter "${p.attrs.name}" could not be read (${why}).`); return { Name: p.attrs.name }; }));
 
   /* ---------------------------------------------------------------- images */
 
@@ -1140,7 +1363,7 @@ function toRdlx(root, notes, reportName, charts) {
   }).filter(Boolean);
 
   scripts -= scriptsDone;
-  if (scripts) note(`The report has ${scripts} event script${scripts > 1 ? 's' : ''} (JavaScript run while it renders); ReportWright does not run them, so what they change is missing.`);
+  if (scripts) note(`The report has ${scripts} event script${scripts > 1 ? 's' : ''} (JavaScript run while it renders); ReportLeaf does not run them, so what they change is missing.`);
   return {
     Name: prop(root, 'title') || reportName, Page: { PageWidth: pt(pw), PageHeight: pt(ph), LeftMargin: pt(lm), RightMargin: pt(rm), TopMargin: pt(tm), BottomMargin: pt(bm) },
     DataSources, DataSets, ReportParameters, EmbeddedImages,

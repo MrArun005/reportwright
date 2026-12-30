@@ -242,7 +242,7 @@ describe('the head moves only after a durable write', () => {
       const session = await import('../../src/server/session.js');
       await users.createUser({ email: 'adm@x.test', role: 'admin', password: 'admin pass 123' });
       const cookie = session.sessionCookie(new Request('http://pw.test'), await users.getUser('adm@x.test')).split(';')[0];
-      const route = (await import('../../app/api/audit/verify/route.js')).GET;
+      const route = (await import('../../src/app/api/audit/verify/route.js')).GET;
       const r = await (await route(new Request('http://pw.test/api/audit/verify', { headers: { cookie } }))).json();
       expect(['ok', 'unverified', 'tampered', 'error']).toContain(r.status);
       expect(r.ok).toBe(r.status === 'ok');
@@ -339,7 +339,7 @@ describe('shipping to a SIEM', () => {
     const srv = http.createServer(async (req, res) => {
       let body = ''; for await (const c of req) body += c;
       if (fails-- > 0) { res.writeHead(503); return res.end(); }
-      got.push({ sig: req.headers['x-reportwright-signature'], old: req.headers['x-pagewright-signature'], body });
+      got.push({ sig: req.headers['x-reportleaf-signature'], old: req.headers['x-pagewright-signature'], body });
       res.end('ok');
     });
     await new Promise(r => srv.listen(0, '127.0.0.1', r));
@@ -372,7 +372,7 @@ describe('shipping to a SIEM', () => {
       await A.audit('auth.login_failed', { actor: 'anon', status: 'failed', detail: { reason: 'x' } });
       await siem.siemIdle();
       for (let i = 0; i < 50 && !data; i++) await new Promise(r => setTimeout(r, 20));
-      const m = /^(\d+) (<(\d+)>1 \S+ \S+ reportwright \d+ auth\.login_failed - (\{.*\}))$/s.exec(data);
+      const m = /^(\d+) (<(\d+)>1 \S+ \S+ reportleaf \d+ auth\.login_failed - (\{.*\}))$/s.exec(data);
       expect(m).toBeTruthy();
       expect(Number(m[1])).toBe(Buffer.byteLength(m[2]));
       expect(m[3]).toBe(String(16 * 8 + 4)); // local0.warning for a failure

@@ -30,9 +30,9 @@ jobs:
         run: xvfb-run -a npm test
         timeout-minutes: 8
       - name: Package the .vsix
-        run: npx vsce package --no-dependencies --out reportwright-vscode.vsix
+        run: npx vsce package --no-dependencies --out reportleaf-vscode.vsix
       - uses: actions/upload-artifact@v4
         with:
-          name: reportwright-vscode-vsix
-          path: packages/vscode/reportwright-vscode.vsix
+          name: reportleaf-vscode-vsix
+          path: packages/vscode/reportleaf-vscode.vsix
           if-no-files-found: error

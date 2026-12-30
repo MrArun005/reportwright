@@ -4,7 +4,7 @@ const W = 523.28, ACC = '#1d4ed8', MUTED = '#6b7280';
 const tb = (name, x, y, w, h, value, style = {}, extra = {}) => ({ type: 'textbox', name, x, y, w, h, value, canGrow: true, style, ...extra });
 const num = (fmt = 'N0') => ({ textAlign: 'right', format: fmt });
 const def = {
-  $schema: 'reportwright/report@1', name: 'Sales by region', locale: 'en-IN', currency: 'INR',
+  $schema: 'reportleaf/report@1', name: 'Sales by region', locale: 'en-IN', currency: 'INR',
   page: { size: 'A4', orientation: 'portrait', margins: [36, 36, 30, 36] },
   parameters: [
     { name: 'year', type: 'number', prompt: 'Year', required: true, default: 2026, options: [{ value: 2025, label: '2025' }, { value: 2026, label: '2026' }] },
@@ -23,7 +23,7 @@ const def = {
   styles: { base: { fontFamily: 'Inter', fontSize: 8.5, color: '#111827' } },
   sections: {
     pageHeader: { height: 34, items: [
-      tb('Brand', 0, 0, 300, 16, 'ReportWright Finance · Sales', { fontSize: 11, fontWeight: 'bold', color: ACC }),
+      tb('Brand', 0, 0, 300, 16, 'ReportLeaf Finance · Sales', { fontSize: 11, fontWeight: 'bold', color: ACC }),
       tb('Year', W - 200, 2, 200, 12, 'Financial year {Parameters.year}', { fontSize: 8, color: MUTED, textAlign: 'right' }),
       { type: 'line', name: 'Rule', x: 0, y: 24, w: W, h: 0, style: { stroke: '#d1d5db', strokeWidth: 0.75 } },
     ] },

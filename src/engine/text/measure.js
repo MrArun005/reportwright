@@ -44,6 +44,9 @@ const SCRIPTS = ['Latin', 'Greek', 'Cyrillic', 'Armenian', 'Hebrew', 'Arabic', '
 const SIMPLE = new Set(['Latin', 'Greek', 'Cyrillic', 'Armenian', 'Georgian', 'Hangul', 'Han', 'Hiragana', 'Katakana', 'Bopomofo', 'Common']);
 const STICKY = /[\p{M}\p{Cf}]/u; // marks, joiners, bidi controls: stay in the font of the character before
 const SPACE = /\s/u;
+/** Several code points that are one emoji: a skin tone, ❤ + VS16, a family (ZWJ), a flag, a keycap (1️⃣). */
+const EMOJI = /\p{RI}\p{RI}|[0-9#*]\ufe0f?\u20e3|\p{Extended_Pictographic}(?:\ufe0f|\p{Emoji_Modifier})?[\u{e0020}-\u{e007f}]*(?:\u200d\p{Extended_Pictographic}(?:\ufe0f|\p{Emoji_Modifier})?)*/uy;
+const EMOJI_PARTS = /[\ufe0f\u20e3\u{1f3fb}-\u{1f3ff}\u{1f1e6}-\u{1f1ff}\u{e0020}-\u{e007f}]|\u200d\p{Extended_Pictographic}/u;
 /** @type {Map<number, string>} */
 const scriptCache = new Map();
 function scriptOf(cp) {
@@ -286,7 +289,8 @@ export class TextMeasurer {
    * character), exactly as before. Others also break between CJK characters (kinsoku applied), never
    * inside a grapheme cluster (a conjunct, a letter and its marks), and remember their direction.
    * @param {string} text @param {string} key @param {number} size @param {number} maxWidth
-   * @returns {{text: string, width: number, dir?: 'ltr'|'rtl', end?: boolean}[]}
+   * @returns {{text: string, width: number, dir?: 'ltr'|'rtl', end?: boolean, j?: string}[]} j: how the line joins the one
+   *   before, when not with a space: '\n' the text's own break, '' a break inside a word
    */
   wrap(text, key, size, maxWidth) {
     if (text === '') return [{ text: '', width: 0, end: true }]; // an empty cell: no font needed (a standard-fonts-only report then loads no Inter)
@@ -294,7 +298,12 @@ export class TextMeasurer {
     const k = this.usable(key);
     const sp = this.width(' ', k, size);
     const str = String(text);
-    for (const para of str.includes('\n') ? str.split(/\r?\n/) : [str]) {
+    let from = 0; // the first line of this paragraph in out
+    const paras = str.includes('\n') ? str.split(/\r?\n/) : [str];
+    for (let pi = 0; pi < paras.length; pi++) {
+      if (pi && out[from]) /** @type {any} */ (out[from]).j = '\n';
+      from = out.length;
+      const para = paras[pi];
       const dir = this.direction(para, k);
       if (dir) { this.wrapComplex(para, k, size, maxWidth, dir, sp, out); continue; }
       if (!para.includes(' ')) { // one word (most cells): what the loop below does for it, without splitting
@@ -303,7 +312,8 @@ export class TextMeasurer {
       }
       const words = para.split(/ +/);
       let line = '', lw = 0;
-      const push = () => { out.push({ text: line, width: lw }); line = ''; lw = 0; };
+      let cut = false; // the line being filled carries on a word broken before it
+      const push = (mid = false) => { out.push(cut ? { text: line, width: lw, j: '' } : { text: line, width: lw }); cut = mid; line = ''; lw = 0; };
       for (let wi = 0; wi < words.length; wi++) {
         const w = words[wi];
         if (w === '' && wi > 0) continue;
@@ -324,9 +334,9 @@ export class TextMeasurer {
             if (after > 0 && after < line.length) {
               const rest = line.slice(after);
               line = line.slice(0, after); lw = this.width(line, k, size);
-              push();
+              push(true);
               line = rest; lw = this.width(rest, k, size);
-            } else push();
+            } else push(true);
             after = -1;
           }
           line += ch; lw += cw;
@@ -336,6 +346,7 @@ export class TextMeasurer {
       push();
       out[out.length - 1].end = true; // the last line of a paragraph: justify leaves it ragged
     }
+    if (paras.length > 1 && out[from]) /** @type {any} */ (out[from]).j = '\n';
     return out;
   }
 
@@ -358,18 +369,19 @@ export class TextMeasurer {
     }
     if (cur) tokens.push({ text: cur, space });
     let line = '', lw = 0;
-    const push = () => { out.push({ text: line, width: this.width(line, key, size, dir), dir }); line = ''; lw = 0; };
+    let cut = false; // as in wrap()
+    const push = (mid = false) => { const width = this.width(line, key, size, dir); out.push(cut ? { text: line, width, dir, j: '' } : { text: line, width, dir }); cut = mid; line = ''; lw = 0; };
     for (const t of tokens) {
       const tw = this.width(t.text, key, size, dir);
       const gap = line && t.space ? sp : 0;
       if (line === '' ? tw <= maxWidth || maxWidth <= 0 : lw + gap + tw <= maxWidth) {
         line += (line && t.space ? ' ' : '') + t.text; lw += gap + tw; continue;
       }
-      if (line) push();
+      if (line) push(!t.space);
       if (tw <= maxWidth) { line = t.text; lw = tw; continue; }
       for (const g of graphemes(t.text)) {
         const gw = this.width(g, key, size, dir);
-        if (lw + gw > maxWidth && line !== '') push();
+        if (lw + gw > maxWidth && line !== '') push(true);
         line += g; lw += gw;
       }
     }
@@ -400,6 +412,14 @@ export class TextMeasurer {
     return h;
   }
 
+  /** The emoji face when it is there and draws the sequence's first character, else null. @param {string} seq @param {string} key */
+  emojiFace(seq, key) {
+    const fb = fallbackKey(0x1f600, key);
+    if (!fb || this.store.failed.has(fb)) return null;
+    if (!this.store.has(fb)) { this.missing.add(fb); return null; }
+    return this.has(fb, /** @type {number} */ (seq.codePointAt(0))) ? fb : null;
+  }
+
   /** The font for one character: the chosen one, else the bundled fallback for its script, else the one before. */
   pick(cp, key, prev) {
     // a format character (RLM, LRE, ZWJ, soft hyphen...) is drawn as nothing: it needs no glyph in any face
@@ -423,6 +443,13 @@ export class TextMeasurer {
     if (fb && !this.store.failed.has(fb)) {
       if (!this.store.has(fb)) { this.missing.add(fb); return key; }
       if (this.has(fb, cp)) return fb;
+    }
+    // a Han character the Japanese face lacks (simplified 发) is in the Chinese one; a Latin letter or sign that a named
+    // face lacks (Ł, ₹ in Noto Sans SC) is in the default one
+    const other = fb === 'NotoSansJP' ? 'NotoSansSC' : fb ? null : embeddedFace(resolveFontKey(DEFAULT_FAMILY, fontCss(key).weight, fontCss(key).style));
+    if (other && other !== key && !this.store.failed.has(other) && !(fb && this.store.failed.has(fb))) {
+      if (!this.store.has(other)) { this.missing.add(other); return key; }
+      if (this.has(other, cp)) return other;
     }
     if (prev && prev !== key && this.has(prev, cp)) return prev;
     if (!this.missing.size) this.noGlyph.add(String.fromCodePoint(cp));
@@ -448,9 +475,23 @@ export class TextMeasurer {
     /** @type {{ start: number, end: number, font: string, level: number, script: string, ws: boolean }[]} */
     const segs = [];
     let cur = null, prevFont = '';
+    const emoji = EMOJI_PARTS.test(text);
     for (let i = 0; i < text.length;) {
       const cp = /** @type {number} */ (text.codePointAt(i));
       const n = cp > 0xffff ? 2 : 1;
+      if (emoji) {
+        // one emoji of several code points: shaped whole, in the emoji face
+        EMOJI.lastIndex = i;
+        const seq = EMOJI.exec(text)?.[0];
+        const face = seq && seq.length > n ? this.emojiFace(seq, key) : null;
+        if (seq && face) {
+          cur = { start: i, end: i + seq.length, font: face, level: levels ? levels[i] : 0, script: 'Emoji', ws: false };
+          segs.push(cur);
+          prevFont = face;
+          i += seq.length;
+          continue;
+        }
+      }
       const ch = text.slice(i, i + n);
       const font = STICKY.test(ch) && prevFont ? prevFont : this.pick(cp, key, prevFont);
       const level = levels ? levels[i] : 0;
@@ -512,8 +553,8 @@ export class TextMeasurer {
     const list = [];
     for (let i = 0; i < text.length;) {
       const cp = /** @type {number} */ (text.codePointAt(i));
-      const g = f.glyphForCodePoint(cp);
-      list.push([g.id, g.advanceWidth || 0, i]);
+      // a variation selector with no glyph asks for a look this font lacks: nothing to draw (it was a box)
+      if (cp < 0xfe00 || cp > 0xfe0f || this.has(key, cp)) { const g = f.glyphForCodePoint(cp); list.push([g.id, g.advanceWidth || 0, i]); }
       i += cp > 0xffff ? 2 : 1;
     }
     if (rtl) list.reverse();

@@ -23,7 +23,7 @@ const bundle = await build({
 const inline = bundle.replace(/<(!--|\/?script)/gi, '\\x3C$1');
 const rows = (n) => Array.from({ length: n }, (_, i) => ({ n: i + 1, who: i % 2 ? 'Ben Ode' : 'Asha Rao' }));
 const definition = (_title, n = 120) => ({
-  $schema: 'reportwright/report@1', name: _title, page: { size: 'A4', margins: [36, 36, 36, 36] },
+  $schema: 'reportleaf/report@1', name: _title, page: { size: 'A4', margins: [36, 36, 36, 36] },
   parameters: [{ name: 'who', type: 'string', default: 'Asha Rao' }],
   dataSources: [{ name: 'src', type: 'json', data: { rows: rows(n) } }],
   dataSets: [{ name: 'Rows', source: 'src', path: '$.rows' }],
@@ -37,7 +37,7 @@ const definition = (_title, n = 120) => ({
 const html = `<!doctype html><meta charset="utf-8"><div id="r" style="width:700px;height:600px"></div><script>${inline}</script>
 <script>
   window.ev = [];
-  window.v = ReportWright.mountViewer('#r', { definition: ${JSON.stringify(definition('Alpha'))}, fontsUrl: '/pw-fonts/' });
+  window.v = ReportLeaf.mountViewer('#r', { definition: ${JSON.stringify(definition('Alpha'))}, fontsUrl: '/pw-fonts/' });
   v.on('ready', (d) => ev.push(['ready', d.pages]));
   v.on('parameters', (d) => ev.push(['parameters', d.who]));
   v.on('page', (d) => ev.push(['page', d]));
@@ -101,7 +101,7 @@ assert.equal(n, 0);
 
 // a server that cannot be reached: 'error' (its own page: the server mode is module-global state)
 const p2 = await (await b.newContext()).newPage();
-await p2.setContent(`<!doctype html><div id="e"></div><script>${inline}</script><script>window.ev=[];const ve=ReportWright.mountViewer('#e',{server:'http://127.0.0.1:9',report:'nope'});ve.on('error',d=>ev.push(['error',d.message]));</script>`);
+await p2.setContent(`<!doctype html><div id="e"></div><script>${inline}</script><script>window.ev=[];const ve=ReportLeaf.mountViewer('#e',{server:'http://127.0.0.1:9',report:'nope'});ve.on('error',d=>ev.push(['error',d.message]));</script>`);
 await p2.waitForFunction(() => window.ev.length > 0, null, { timeout: 30000 });
 assert.equal(await p2.evaluate(() => ev[0][0]), 'error');
 

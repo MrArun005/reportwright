@@ -1,12 +1,12 @@
-# @reportwright/cli
+# @reportleaf/cli
 
-`pw`: render, snapshot-test, diff and import ReportWright reports from the command line, with no server.
+`pw`: render, snapshot-test, diff and import ReportLeaf reports from the command line, with no server.
 
-[![npm](https://img.shields.io/npm/v/%40reportwright%2Fcli)](https://www.npmjs.com/package/@reportwright/cli) [![license](https://img.shields.io/badge/license-MIT-blue)](https://github.com/MrArun005/reportwright/blob/main/LICENSE) [![Socket](https://socket.dev/api/badge/npm/package/@reportwright/cli)](https://socket.dev/npm/package/@reportwright/cli)
+[![npm](https://img.shields.io/npm/v/%40reportleaf%2Fcli)](https://www.npmjs.com/package/@reportleaf/cli) [![license](https://img.shields.io/badge/license-MIT-blue)](https://github.com/MrArun005/reportwright/blob/main/LICENSE) [![Socket](https://socket.dev/api/badge/npm/package/@reportleaf/cli)](https://socket.dev/npm/package/@reportleaf/cli)
 
-**Live demo:** [mrarun005.github.io/reportwright-demo](https://mrarun005.github.io/reportwright-demo). [Switch to ReportWright](https://mrarun005.github.io/reportwright-demo/switch.html) runs the same importers as `pw import` in your browser: drop a `.jrxml`, `.rdl` or `.rptdesign` and see what carries over.
+**Live demo:** [mrarun005.github.io/reportwright-demo](https://mrarun005.github.io/reportwright-demo). [Switch to ReportLeaf](https://mrarun005.github.io/reportwright-demo/switch.html) runs the same importers as `pw import` in your browser: drop a `.jrxml`, `.rdl` or `.rptdesign` and see what carries over.
 
-The CLI carries [`@reportwright/engine`](https://github.com/MrArun005/reportwright/tree/main/packages/engine); fonts come from [`@reportwright/fonts`](https://github.com/MrArun005/reportwright/tree/main/packages/fonts).
+The CLI carries [`@reportleaf/engine`](https://github.com/MrArun005/reportwright/tree/main/packages/engine); fonts come from [`@reportleaf/fonts`](https://github.com/MrArun005/reportwright/tree/main/packages/fonts).
 
 ## Screenshots
 
@@ -17,14 +17,14 @@ The CLI carries [`@reportwright/engine`](https://github.com/MrArun005/reportwrig
 ## Install
 
 ```bash
-npm i -D @reportwright/cli @reportwright/fonts     # then: npx pw …
+npm i -D @reportleaf/cli @reportleaf/fonts     # then: npx pw …
 # or one-off, without installing:
-npx -p @reportwright/cli pw --version
+npx -p @reportleaf/cli pw --version
 ```
 
 ## Quick start (30 seconds)
 
-`orders.pw.json` is the report from the [engine's examples](https://github.com/MrArun005/reportwright/tree/main/packages/engine#examples) (a table of customers and amounts with a
+`orders.pw.json` is the report from the [engine's examples](https://github.com/MrArun005/reportwright/blob/main/docs/ENGINE.md#examples) (a table of customers and amounts with a
 total); `orders.json` is its data:
 
 ```json
@@ -111,16 +111,16 @@ Exit codes: 0 ok; 1 a test failed, the pages differ or `pw compare` found a diff
 
 ## Requirements and limits
 
-- Node 20.16 or later. Install `@reportwright/fonts` next to the CLI.
+- Node 20.16 or later. Install `@reportleaf/fonts` next to the CLI.
 - `pw render -f pdf -o file` streams a flowing table, so memory stays flat on large reports (see the engine's
-  [streaming notes](https://github.com/MrArun005/reportwright/tree/main/packages/engine#streaming-pdf-for-large-reports)); other formats render the whole model in memory.
+  [streaming notes](https://github.com/MrArun005/reportwright/blob/main/docs/ENGINE.md#streaming-pdf-for-large-reports)); other formats render the whole model in memory.
 - Bulk import reads at most `--max-files` files (2000) of at most `--max-bytes` each (16 MB). BIRT libraries
   (`.rptlibrary`) are listed but not read.
 
 ## Related packages
 
-[`@reportwright/engine`](https://github.com/MrArun005/reportwright/tree/main/packages/engine) (the same rendering from code), [`@reportwright/fonts`](https://github.com/MrArun005/reportwright/tree/main/packages/fonts),
-[`@reportwright/fonts-cjk`](https://github.com/MrArun005/reportwright/tree/main/packages/fonts-cjk), [`@reportwright/viewer`](https://github.com/MrArun005/reportwright/tree/main/packages/viewer) (view and design in the browser).
+[`@reportleaf/engine`](https://github.com/MrArun005/reportwright/tree/main/packages/engine) (the same rendering from code), [`@reportleaf/fonts`](https://github.com/MrArun005/reportwright/tree/main/packages/fonts),
+[`@reportleaf/fonts-cjk`](https://github.com/MrArun005/reportwright/tree/main/packages/fonts-cjk), [`@reportleaf/viewer`](https://github.com/MrArun005/reportwright/tree/main/packages/viewer) (view and design in the browser).
 
 ## Notes on `pw render`
 
@@ -260,7 +260,7 @@ A case without `layout` is compared by its words, page by page: `pw test` passes
 `pw test reports --update` writes the new snapshots: the words, or the layout for `--layout` runs and `layout: true` cases. Exit code 1 means a test failed.
 
 The package is the report commands only (render, test, diff, import): no server code, no child processes, and it
-reads no environment variables. `pw audit` and `pw migrate-storage` work on a ReportWright server's storage, so they run
+reads no environment variables. `pw audit` and `pw migrate-storage` work on a ReportLeaf server's storage, so they run
 from the app folder (`node bin/pw.mjs audit verify`).
 
 MIT.

@@ -1,7 +1,7 @@
 <script>
-  import { reportWrightViewer } from '@reportwright/svelte';
+  import { reportLeafViewer } from '@reportleaf/svelte';
   import definition from '../../report.pw.json';
   import orders from '../../data.json';
 </script>
 
-<div use:reportWrightViewer={{ definition, data: { orders }, fontsUrl: '/pw/fonts/', height: '760px' }}></div>
+<div use:reportLeafViewer={{ definition, data: { orders }, fontsUrl: '/pw/fonts/', height: '760px' }}></div>

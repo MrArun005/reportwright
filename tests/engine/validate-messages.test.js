@@ -6,7 +6,7 @@ import {
   validateCached,
   bareSorts,
   SCHEMA_ID,
-  SCHEMA_ALIAS,
+  SCHEMA_ALIASES,
   didYouMean,
 } from '../../src/engine/schema/validate.js';
 
@@ -41,7 +41,7 @@ const CASES = [
     () => R({ $schema: 'x/y@1' }),
     'warnings',
     `Unknown schema "x/y@1". Expected "${SCHEMA_ID}".`,
-    () => R({ $schema: SCHEMA_ALIAS }),
+    () => R({ $schema: SCHEMA_ALIASES[0] }),
   ],
   [
     'an unknown report property, a near miss',
@@ -368,9 +368,9 @@ const CASES = [
   ],
   [
     'a coordinate not a number',
-    () => R({}, [tb({ x: '0' })]),
+    () => R({}, [tb({ x: 'left' })]),
     'errors',
-    'T: "x" must be a number',
+    'T: "x" must be a number of points (or a size such as "2cm" or "1in"), not "left"',
     () => R({}, [tb()]),
   ],
   ['NaN height', () => R({}, [tb({ h: NaN })]), 'errors', 'T: "h" must be a number', () => R({}, [tb()])],
@@ -403,9 +403,9 @@ const CASES = [
   ],
   [
     'a colour name not drawn',
-    () => R({}, [tb({ style: { color: 'purpel' } })]),
+    () => R({}, [tb({ style: { color: 'corporate' } })]),
     'warnings',
-    'T: "purpel" is not a colour name the report can draw; use a name such as "red" or a hex colour such as "#dc2626"',
+    'T: "corporate" is not a colour name the report can draw; use a name such as "red" or a hex colour such as "#dc2626"',
     () => R({}, [tb({ style: { color: 'Red' } })]),
   ],
   [
@@ -1004,7 +1004,8 @@ describe('validate: each message, and one step from it none', () => {
     });
   });
   it('no report', () => {
-    for (const d of [null, undefined, 5, 'x']) expect(validate(d).errors).toEqual(['The report definition is empty']);
+    for (const d of [null, undefined, 5, ' ']) expect(validate(d).errors).toEqual(['The report definition is empty']);
+    expect(validate('x').errors[0]).toContain('is text, not an object');
   });
   it('an expression error is in errors and exprErrors; an unknown function in checkOnly too', () => {
     const v = validate(R({}, [tb({ value: '=1 +' })]));
@@ -1061,7 +1062,7 @@ describe('validateCached', () => {
     expect(validateCached(JSON.parse(JSON.stringify(d)))).toBe(a);
     const e = R({}, [tb({ x: 'q' })]);
     expect(validateCached(e)).not.toBe(a);
-    expect(validateCached(e).errors).toEqual(['T: "x" must be a number']);
+    expect(validateCached(e).errors).toEqual(['T: "x" must be a number of points (or a size such as "2cm" or "1in"), not "q"']);
     expect(validateCached(null).errors).toEqual(['The report definition is empty']);
     const cyc = R();
     cyc.self = cyc;

@@ -26,7 +26,7 @@ export const accountsOn = () => process.env.PW_AUTH === 'users';
 export const openTrusted = () => !accountsOn() && (devMode() || basicOn() || proxyOn());
 /**
  * PW_AUTH=proxy as a sign-in: in production only with PW_PROXY_SECRET (16+ characters), which the reverse proxy sends
- * and proxySecretOk checks, so a request that reaches the app port around the proxy proves nothing. ReportWright reads no
+ * and proxySecretOk checks, so a request that reaches the app port around the proxy proves nothing. ReportLeaf reads no
  * identity header in this mode: whoever comes through the proxy is the one trusted operator (as PW_BASIC_AUTH).
  */
 export const proxyOn = () => process.env.PW_AUTH === 'proxy' && (devMode() || (process.env.PW_PROXY_SECRET || '').length >= 16);
@@ -48,12 +48,12 @@ export function devHostOk(req) {
   return ok.includes(host);
 }
 /**
- * PW_AUTH=proxy with PW_PROXY_SECRET: the reverse proxy sends it as x-reportwright-proxy-secret, so a request that
+ * PW_AUTH=proxy with PW_PROXY_SECRET: the reverse proxy sends it as x-reportleaf-proxy-secret, so a request that
  * reaches the app port directly (around the proxy) is refused. Without PW_PROXY_SECRET: true (and a warning at start).
  * @param {Request} req
  */
-/** The proxy secret header: x-reportwright-proxy-secret (the old x-pagewright-proxy-secret is not read since 1.0). @param {Request} req */
-export const proxySecretHeader = (req) => req.headers.get('x-reportwright-proxy-secret');
+/** The proxy secret header: x-reportleaf-proxy-secret (or x-reportwright-proxy-secret, its name before the rename). @param {Request} req */
+export const proxySecretHeader = (req) => req.headers.get('x-reportleaf-proxy-secret') || req.headers.get('x-reportwright-proxy-secret');
 export function proxySecretOk(req) {
   const want = process.env.PW_PROXY_SECRET;
   if (process.env.PW_AUTH !== 'proxy' || !want) return true;
@@ -63,7 +63,7 @@ export function proxySecretOk(req) {
 /** Production with nobody signing in, and PW_PUBLIC_READONLY=1: anyone may open and render the saved reports, nothing more. */
 export const publicReadonly = () => !accountsOn() && !openTrusted() && process.env.PW_PUBLIC_READONLY === '1';
 /** What a production server with no sign-in answers (and logs when it starts). */
-export const NO_AUTH_HELP = 'This ReportWright server runs in production with no sign-in, so it refuses changes and server-side data. Set PW_AUTH=users (accounts, SSO), or PW_BASIC_AUTH="user:password", or PW_AUTH=proxy with PW_PROXY_SECRET (16+ characters, sent by the signing-in reverse proxy as x-reportwright-proxy-secret). PW_PUBLIC_READONLY=1 lets anyone open and render the saved reports (and their saved queries), read-only.';
+export const NO_AUTH_HELP = 'This ReportLeaf server runs in production with no sign-in, so it refuses changes and server-side data. Set PW_AUTH=users (accounts, SSO), or PW_BASIC_AUTH="user:password", or PW_AUTH=proxy with PW_PROXY_SECRET (16+ characters, sent by the signing-in reverse proxy as x-reportleaf-proxy-secret). PW_PUBLIC_READONLY=1 lets anyone open and render the saved reports (and their saved queries), read-only.';
 
 /** PW_SESSION_SECRET; in development a random one per process (sessions end on restart). */
 export function sessionSecret() {
@@ -76,7 +76,7 @@ export function sessionSecret() {
   const g = /** @type {any} */ (globalThis);
   if (!g.__pwDevSecret) {
     g.__pwDevSecret = crypto.randomBytes(32).toString('hex');
-    console.warn('[reportwright] PW_SESSION_SECRET is not set: using a random secret for this process, so sessions end when it restarts.');
+    console.warn('[reportleaf] PW_SESSION_SECRET is not set: using a random secret for this process, so sessions end when it restarts.');
   }
   return g.__pwDevSecret;
 }

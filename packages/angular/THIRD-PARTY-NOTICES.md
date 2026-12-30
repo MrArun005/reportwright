@@ -1,6 +1,6 @@
 # Third-party notices
 
-ReportWright is MIT licensed (see LICENSE). It ships or bundles the following third-party work, under their own licenses.
+ReportLeaf is MIT licensed (see LICENSE). It ships or bundles the following third-party work, under their own licenses.
 
 ## Bundled code
 
@@ -33,7 +33,7 @@ HarfBuzz is licensed under the so-called "Old MIT" license. Its copyright holder
 > MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE. THE SOFTWARE PROVIDED HEREUNDER IS ON AN "AS IS" BASIS, AND THE
 > COPYRIGHT HOLDER HAS NO OBLIGATION TO PROVIDE MAINTENANCE, SUPPORT, UPDATES, ENHANCEMENTS, OR MODIFICATIONS.
 
-## Fonts (in @reportwright/fonts and @reportwright/fonts-cjk)
+## Fonts (in @reportleaf/fonts and @reportleaf/fonts-cjk)
 
 All fonts are under the [SIL Open Font License 1.1](https://openfontlicense.org); each family's license file ships next
 to it in `public/fonts` (OFL-Inter.txt, OFL-JetBrainsMono.txt, OFL-NotoSans*.txt).

@@ -15,7 +15,7 @@ const TYPES = { '.js': 'text/javascript', '.ttf': 'font/ttf', '.wasm': 'applicat
 
 /** A report with an item in every band, a data set and room in the body. */
 export const bands = () => ({
-  $schema: 'reportwright/report@1',
+  $schema: 'reportleaf/report@1',
   name: 'Bands',
   page: { size: 'A4', margins: [36, 36, 36, 36] },
   dataSources: [

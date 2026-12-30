@@ -1,11 +1,11 @@
 # Prove a migrated report matches the original
 
-When you move a report from SSRS, JasperReports or BIRT to ReportWright, `pw compare` checks the new report against a
+When you move a report from SSRS, JasperReports or BIRT to ReportLeaf, `pw compare` checks the new report against a
 PDF of the old one, page by page, and writes a page you can hand to the report's owner as evidence.
 
 ## 1. Export the original as PDF
 
-Use the same parameters and the same data you will give ReportWright (a fixed date range, a snapshot of the data).
+Use the same parameters and the same data you will give ReportLeaf (a fixed date range, a snapshot of the data).
 
 - **SSRS, Report Builder:** open the report, set the parameters, **Run**, then **Export → PDF**. From the web portal:
   run the report, **Export → PDF**. By URL: `https://server/ReportServer?/Folder/Report&rs:Format=PDF&Param=Value`.
@@ -14,17 +14,17 @@ Use the same parameters and the same data you will give ReportWright (a fixed da
 - **BIRT:** Report Designer: **Run → View Report → As PDF**. The viewer: the **Export Report** button → PDF. The
   runtime: `genReport -f PDF -o original.pdf -p "Param=Value" report.rptdesign`.
 
-Save the data it used as JSON (one array of rows per data source) so ReportWright renders the same rows.
+Save the data it used as JSON (one array of rows per data source) so ReportLeaf renders the same rows.
 
 ## 2. Import and compare
 
 ```bash
-npx pw import sales.rdl -o sales.pw.json
-npx pw compare original.pdf sales.pw.json -d Sales=sales.json -p Year=2025 -o compare/
+npx -p @reportleaf/cli pw import sales.rdl -o sales.pw.json
+npx -p @reportleaf/cli pw compare original.pdf sales.pw.json -d Sales=sales.json -p Year=2025 -o compare/
 open compare/compare.html
 ```
 
-Or compare two PDFs (the original and a PDF ReportWright made): `npx pw compare original.pdf converted.pdf`.
+Or compare two PDFs (the original and a PDF ReportLeaf made): `npx -p @reportleaf/cli pw compare original.pdf converted.pdf`.
 Install poppler-utils (`pdftotext`, `pdftoppm`) for word positions and the pixel overlay; without them the words are
 compared in reading order.
 
@@ -41,7 +41,7 @@ compared in reading order.
 ## 4. In CI
 
 ```bash
-npx pw compare original.pdf sales.pw.json -d Sales=sales.json --threshold 0.5 -o compare/ || exit 1
+npx -p @reportleaf/cli pw compare original.pdf sales.pw.json -d Sales=sales.json --threshold 0.5 -o compare/ || exit 1
 ```
 
 Exit 1 when a number or a total differs, the page count differs, or the share of differing words or pixels passes

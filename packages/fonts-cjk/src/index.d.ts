@@ -1,7 +1,7 @@
 // Types for src/index.mjs (hand-written: keep in step with it)
 /** [path under ofl/ in google/fonts, file name the engine asks for, sha256] */
 export declare const CJK_FONTS: [string, string, string][];
-/** the default font folder: REPORTWRIGHT_FONTS_DIR, else $XDG_CACHE_HOME, %LOCALAPPDATA% or ~/.cache + reportwright/fonts-cjk */
+/** the default font folder: REPORTLEAF_FONTS_DIR, else $XDG_CACHE_HOME, %LOCALAPPDATA% or ~/.cache + reportleaf/fonts-cjk */
 export declare function cacheDir(env?: Record<string, string | undefined>, platform?: string, home?: string): string;
 /** cacheDir() when this module loaded */
 export declare const FONTS_DIR: string;

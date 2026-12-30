@@ -21,7 +21,7 @@ describe('P1 #3: keyboard nudge', () => {
     let st;
     beforeEach(() => {
       st = newDesignerStore(); activateStore(st);
-      st.getState().init('r', { $schema: 'reportwright/report@1', name: 'R', page: { size: 'A4' }, dataSources: [], dataSets: [],
+      st.getState().init('r', { $schema: 'reportleaf/report@1', name: 'R', page: { size: 'A4' }, dataSources: [], dataSets: [],
         sections: { body: { height: 200, items: [{ type: 'textbox', name: 'A', x: 0.1, y: 0.2, w: 50, h: 10, value: 'x' }] } } });
     });
     it('0.1 + 1 is 1.1, not 1.1000000000000001; Shift adds exactly 10', () => {
@@ -40,7 +40,7 @@ describe('E12: the arrow keys move the whole step on a page with margins', () =>
   for (const margins of [0, 36]) for (const snap of [false, true]) for (const shift of [false, true]) {
     it(`margins ${margins}, snap ${snap}, shift ${shift}`, () => {
       const st = newDesignerStore(); activateStore(st);
-      st.getState().init('r', { $schema: 'reportwright/report@1', name: 'R', page: { size: 'A4', margins }, dataSources: [], dataSets: [],
+      st.getState().init('r', { $schema: 'reportleaf/report@1', name: 'R', page: { size: 'A4', margins }, dataSources: [], dataSets: [],
         sections: { body: { height: 200, items: [{ type: 'textbox', name: 'A', x: 0, y: 0, w: 523, h: 10, value: 'x' }] } } });
       const it_ = () => st.getState().def.sections.body.items[0];
       const step = nudgeStep(ui({ snap }), shift);

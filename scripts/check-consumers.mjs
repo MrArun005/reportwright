@@ -1,9 +1,9 @@
 // The packages as their users get them: npm pack engine, fonts, viewer and react (and the packages/* they depend on),
 // then install only those tarballs, with the framework from the registry, in four new projects and use them:
-//   node  plain Node ESM: render a table and a barcode with @reportwright/engine + @reportwright/fonts, export a PDF
+//   node  plain Node ESM: render a table and a barcode with @reportleaf/engine + @reportleaf/fonts, export a PDF
 //   ts    TypeScript strict (skipLibCheck false, module nodenext) over engine, viewer and react: tsc --noEmit with 0
 //         errors, then tsc and run the output (a PDF)
-//   vite  Vite + React (@reportwright/react): vite build, the built app in Chromium shows a page and exports a PDF
+//   vite  Vite + React (@reportleaf/react): vite build, the built app in Chromium shows a page and exports a PDF
 //   next  Next.js app router: next build, next start, the client viewer shows a page and exports a PDF, and a route
 //         handler (app/api/pdf) renders a PDF on the server with the engine
 // node scripts/check-consumers.mjs [--only=node,ts,vite,next] [--node=/path/to/node[,...]] [--keep]
@@ -60,7 +60,7 @@ const project = (name, files) => {
   return dir;
 };
 const install = (dir, pkgs, extra) => npm(['install', '--no-audit', '--no-fund', '--loglevel=error', ...pkgs.map(p => tgz[p]), ...extra], dir);
-const copyFonts = (dir) => fs.cpSync(path.join(dir, 'node_modules/@reportwright/fonts/public'), path.join(dir, 'public/pw'), { recursive: true });
+const copyFonts = (dir) => fs.cpSync(path.join(dir, 'node_modules/@reportleaf/fonts/public'), path.join(dir, 'public/pw'), { recursive: true });
 const isPdf = (u8) => String.fromCharCode(...u8.subarray(0, 5)) === '%PDF-';
 const freePort = () => new Promise((res) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => res(port)); }); });
 const assert = (ok, msg) => { if (!ok) throw new Error(msg); };
@@ -79,11 +79,11 @@ const pack = (name) => {
   tgz[name] = path.join(packDir, npm(['pack', dir, '--pack-destination', packDir, '--silent'], root).trim().split('\n').pop());
   for (const d of Object.keys({ ...pj.dependencies, ...pj.peerDependencies })) if (local[d]) pack(d);
 };
-for (const n of ['engine', 'fonts', 'viewer', 'react']) pack(`@reportwright/${n}`);
+for (const n of ['engine', 'fonts', 'viewer', 'react']) pack(`@reportleaf/${n}`);
 
 // the report: a barcode and a table of 80 rows (two A4 pages)
 const definition = {
-  $schema: 'reportwright/report@1', name: 'Consumer', page: { size: 'A4', margins: [36, 36, 36, 36] },
+  $schema: 'reportleaf/report@1', name: 'Consumer', page: { size: 'A4', margins: [36, 36, 36, 36] },
   dataSources: [{ name: 'orders', type: 'json', data: { rows: [] } }],
   dataSets: [{ name: 'Lines', source: 'orders', path: '$.rows' }],
   sections: { body: { items: [
@@ -104,7 +104,7 @@ async function inBrowser(url) {
   const p = await ctx.newPage();
   const errs = [];
   p.on('pageerror', e => errs.push(`pageerror: ${e.message}`));
-  p.on('console', m => { if (m.type() === 'error' || /\[reportwright\]/.test(m.text())) errs.push(`console.${m.type()}: ${m.text()}`); });
+  p.on('console', m => { if (m.type() === 'error' || /\[reportleaf\]/.test(m.text())) errs.push(`console.${m.type()}: ${m.text()}`); });
   p.on('response', r => { if (r.status() >= 400 && !r.url().endsWith('/favicon.ico')) errs.push(`HTTP ${r.status()} ${r.url()}`); });
   try {
     await p.goto(url);
@@ -125,7 +125,7 @@ async function inBrowser(url) {
 
 // node: plain ESM
 const NODE_APP = `import fs from 'node:fs';
-import { render, defaultFontStore, exportPdf } from '@reportwright/engine';
+import { render, defaultFontStore, exportPdf } from '@reportleaf/engine';
 const def = JSON.parse(fs.readFileSync(new URL('./report.pw.json', import.meta.url), 'utf8'));
 const fonts = defaultFontStore();
 const model = await render(def, { fontStore: fonts, sources: { orders: ${DATA} } });
@@ -143,16 +143,16 @@ const checkPdfRun = (out, dir) => {
 const consumers = {};
 consumers.node = () => {
   const dir = project('node', { 'report.pw.json': DEF, 'index.mjs': NODE_APP });
-  install(dir, ['@reportwright/engine', '@reportwright/fonts'], []);
+  install(dir, ['@reportleaf/engine', '@reportleaf/fonts'], []);
   return (node) => checkPdfRun(run(node, ['index.mjs'], dir), dir);
 };
 
 // ts: strict, skipLibCheck false, nodenext; the viewer and react types are checked against values that use them, and
 // @ts-expect-error proves they are not any
 const TS_APP = `import fs from 'node:fs';
-import { render, defaultFontStore, exportPdf, FontStore, type PdfOptions, type Report } from '@reportwright/engine';
-import type { ViewerHandle, ViewerOptions, ViewerFormat } from '@reportwright/viewer';
-import type { ReportWrightViewerProps } from '@reportwright/react';
+import { render, defaultFontStore, exportPdf, FontStore, type PdfOptions, type Report } from '@reportleaf/engine';
+import type { ViewerHandle, ViewerOptions, ViewerFormat } from '@reportleaf/viewer';
+import type { ReportLeafViewerProps } from '@reportleaf/react';
 
 const def: Report = ${DEF};
 const orders: { rows: { customer: string; amount: number }[] } = ${DATA};
@@ -164,7 +164,7 @@ if (String.fromCharCode(...pdf.subarray(0, 5)) !== '%PDF-') throw new Error('not
 fs.writeFileSync('out.pdf', pdf);
 
 const viewer: ViewerOptions = { definition: def, data: { orders }, fontsUrl: '/pw/fonts/', viewMode: 'continuous' };
-const props: ReportWrightViewerProps = { ...viewer, style: { height: 600 }, onReady: (h: ViewerHandle) => { void h.getPageCount(); }, onError: () => {} };
+const props: ReportLeafViewerProps = { ...viewer, style: { height: 600 }, onReady: (h: ViewerHandle) => { void h.getPageCount(); }, onError: () => {} };
 const exportAs = (h: ViewerHandle, f: ViewerFormat): Promise<Blob> => h.export(f);
 // @ts-expect-error not a format
 const notAFormat = (h: ViewerHandle) => h.export('gif');
@@ -179,7 +179,7 @@ consumers.ts = () => {
     'tsconfig.json': { compilerOptions: { strict: true, skipLibCheck: false, module: 'nodenext', moduleResolution: 'nodenext', target: 'es2022',
       lib: ['es2022', 'dom'], types: ['node'], outDir: 'dist', noEmitOnError: true }, files: ['index.ts'] },
   });
-  install(dir, ['@reportwright/engine', '@reportwright/fonts', '@reportwright/viewer', '@reportwright/react'],
+  install(dir, ['@reportleaf/engine', '@reportleaf/fonts', '@reportleaf/viewer', '@reportleaf/react'],
     dep('typescript', '@types/node', '@types/react', '@types/react-dom', 'react', 'react-dom'));
   const tsc = path.join(dir, 'node_modules/typescript/bin/tsc');
   return (node) => {
@@ -193,13 +193,13 @@ consumers.ts = () => {
 };
 
 // vite: Vite + @vitejs/plugin-react, the README's setup; the build served by a static server
-const REACT_APP = (extra = '') => `${extra}import { ReportWrightViewer } from '@reportwright/react';
+const REACT_APP = (extra = '') => `${extra}import { ReportLeafViewer } from '@reportleaf/react';
 const definition = ${DEF};
 const orders = ${DATA};
 export default function Report() {
   return (
     <div id="v">
-      <ReportWrightViewer definition={definition} data={{ orders }} fontsUrl="/pw/fonts/" style={{ height: 600 }}
+      <ReportLeafViewer definition={definition} data={{ orders }} fontsUrl="/pw/fonts/" style={{ height: 600 }}
         onReady={(h) => { window.__rw = h; }} onError={(e) => { console.error('onError', e); }} />
     </div>
   );
@@ -223,7 +223,7 @@ consumers.vite = () => {
     'src/Report.jsx': REACT_APP(),
     'src/main.jsx': "import { createRoot } from 'react-dom/client';\nimport Report from './Report.jsx';\ncreateRoot(document.getElementById('app')).render(<Report />);\n",
   });
-  install(dir, ['@reportwright/react', '@reportwright/viewer', '@reportwright/fonts'], dep('react', 'react-dom', 'vite', '@vitejs/plugin-react'));
+  install(dir, ['@reportleaf/react', '@reportleaf/viewer', '@reportleaf/fonts'], dep('react', 'react-dom', 'vite', '@vitejs/plugin-react'));
   copyFonts(dir);
   return async () => {
     run(process.execPath, [path.join(dir, 'node_modules/vite/bin/vite.js'), 'build', '--logLevel', 'warn'], dir);
@@ -248,7 +248,7 @@ const startServer = async (cmd, argv, cwd, url) => {
   }
   return { log: () => log, stop: () => { try { process.kill(-c.pid, 'SIGKILL'); } catch {} procs.delete(c); } };
 };
-const ROUTE = `import { render, defaultFontStore, exportPdf } from '@reportwright/engine';
+const ROUTE = `import { render, defaultFontStore, exportPdf } from '@reportleaf/engine';
 const definition = ${DEF};
 const orders = ${DATA};
 export async function GET() {
@@ -266,7 +266,7 @@ consumers.next = () => {
     'app/Report.js': REACT_APP("'use client';\n"),
     'app/api/pdf/route.js': ROUTE,
   });
-  install(dir, ['@reportwright/react', '@reportwright/viewer', '@reportwright/fonts', '@reportwright/engine'], dep('next', 'react', 'react-dom'));
+  install(dir, ['@reportleaf/react', '@reportleaf/viewer', '@reportleaf/fonts', '@reportleaf/engine'], dep('next', 'react', 'react-dom'));
   copyFonts(dir);
   return async () => {
     const next = path.join(dir, 'node_modules/next/dist/bin/next');

@@ -1,5 +1,5 @@
 // @ts-check
-import { evalValue, evaluate, compile, parseValue, toText, functionTable, cmpVal, sortCompare, ROW_PARENT } from '../expr/evaluate.js';
+import { evalValue, evaluate, compile, parseValue, toText, functionTable, cmpVal, alignDates, sortCompare, ROW_PARENT } from '../expr/evaluate.js';
 import { toDate, isoDate, parseNumber, plainText } from '../expr/format.js';
 import { guardedFetch, boundedFetch, redactUrl } from './guard.js';
 import { xmlDocument, soapBody, xmlEscape, isXmlDoc, xmlRows, xmlValue } from './xml.js';
@@ -118,22 +118,42 @@ export function badValues(dsName, warn) {
  * Guess field names and types from sample rows. A string that looks like an ISO date (2024-01-31, 2024-01-31T10:00Z)
  * becomes a date field; dates: false (a data set's detectDates: false) keeps it text. To keep one field as text,
  * declare the data set's fields with that one as type "string".
- * @param {any[]} rows @param {{ dates?: boolean }} [opt]
+ * @param {any[]} rows @param {{ dates?: boolean, onMixed?: (field: string, value: string) => void }} [opt] onMixed: a column of dates with other text in it, so all of it is text
  */
-export function detectFields(rows, { dates = true } = {}) {
-  const out = new Map();
+export function detectFields(rows, { dates = true, onMixed } = {}) {
+  const out = new Map(), odd = new Map();
   for (const r of rows.slice(0, 50)) {
     if (!r || typeof r !== 'object') continue;
     for (const [k, v] of Object.entries(r)) {
       // an array of plain values is a list field (an array of objects is rows: a nested data set)
       const list = Array.isArray(v) && v.every(x => x == null || typeof x !== 'object');
-      if (v != null && typeof v === 'object' && !(v instanceof Date) && !list) continue;
-      const t = list ? 'list' : guessType(v, dates);
-      if (!out.has(k) || out.get(k) === 'null') out.set(k, t);
-      else if (out.get(k) !== t && t !== 'null') out.set(k, 'string');
+      if (Array.isArray(v) && !list) continue;
+      // a nested object is a field too: =Fields.customer.name
+      const t = list ? 'list' : v != null && typeof v === 'object' && !(v instanceof Date) ? 'object' : guessType(v, dates);
+      let kinds = out.get(k);
+      if (!kinds) out.set(k, kinds = new Set());
+      if (t === 'string' && v.trim() === '') continue; // an empty text says nothing of the type: one "" made a date column text
+      if (t === 'string' && !odd.has(k)) odd.set(k, v);
+      if (t !== 'null') kinds.add(t === 'string' && PLAIN_NUMBER.test(v) && v.length <= 16 ? 'numtext' : t === 'number' && (v === 0 || v === 1) ? 'bit' : t);
     }
   }
-  return [...out].map(([name, type]) => ({ name, type: type === 'null' ? 'string' : type }));
+  if (onMixed) for (const [name, kinds] of out) if (kinds.size === 2 && kinds.has('date') && kinds.has('string')) onMixed(name, odd.get(name));
+  return [...out].map(([name, kinds]) => ({ name, type: typeOf(kinds) }));
+}
+/** The warning for a column of dates with some other text in it. @param {string} ds @param {((m: string) => void)|undefined} warn */
+export const mixedDates = (ds, warn) => (/** @type {string} */ f, /** @type {string} */ v) => warn?.(`Data set "${ds}", field "${f}": some values are dates and some are not (for example "${String(v).slice(0, 40)}"), so all of it is read as text; for dates, declare the field with type "date" (what is no date is then empty)`);
+const PLAIN_NUMBER = /^-?(0|[1-9]\d*)(\.\d+)?$/;
+/**
+ * One type for a column's kinds of value. Numbers with some written as text are numbers (9, 100, "10": a database driver's
+ * decimals), true/false with 1 and 0 is yes or no; any other mix is text. All numbers as text stays text (codes, phones).
+ * @param {Set<string>} kinds
+ */
+function typeOf(kinds) {
+  const only = (...ks) => [...kinds].every(k => ks.includes(k));
+  if (!kinds.size || only('numtext', 'string')) return 'string';
+  if (only('number', 'bit', 'numtext')) return 'number';
+  if (only('boolean', 'bit')) return 'boolean';
+  return kinds.size === 1 ? [...kinds][0] : 'string';
 }
 function guessType(v, dates = true) {
   if (v == null) return 'null';
@@ -279,6 +299,25 @@ export async function loadSources(def, opt) {
   return out;
 }
 
+/** A row's value; a name every object inherits (toString) is not one. A getter of a class instance is. @param {any} r @param {string} k */
+const member = (r, k) => { const v = r?.[k]; return typeof v === 'function' ? undefined : v; };
+
+/**
+ * Data passed to render() by source name, with the report's own inline data for the sources it does not name. A source
+ * that would be fetched is not: its data set then says which name is missing.
+ * @param {any} def @param {Record<string, any>} given
+ */
+export function withInline(def, given) {
+  const out = { ...given };
+  for (const s of def?.dataSources || []) {
+    if (Object.hasOwn(out, s.name) || s.data == null) continue;
+    if (s.type === 'json') out[s.name] = typeof s.data === 'string' ? JSON.parse(s.data) : s.data;
+    else if (s.type === 'csv') out[s.name] = parseCsv(s.data, s);
+    else if (s.type === 'xml') out[s.name] = xmlDocument(s.data, s);
+  }
+  return out;
+}
+
 /** Source types whose data is fetched (an xml or csv source with inline data is not). */
 export const FETCHED_TYPES = ['rest', 'csv', 'graphql', 'xml', 'soap', 'odata'];
 
@@ -389,7 +428,7 @@ function soapEnvelope(tpl, ctx) {
 async function loadOData(src, ctx, root, headers, call) {
   const pages = Math.min(ODATA_MAX_PAGES, Math.max(1, Math.floor(Number(src.maxPages) || ODATA_DEFAULT_PAGES)));
   let url = odataUrl(root, src, (v) => evalValue(v, ctx));
-  const DUMMY = 'http://reportwright.invalid';
+  const DUMMY = 'http://reportleaf.invalid';
   const first = new URL(url, DUMMY);
   const rows = [];
   const h = { accept: 'application/json', ...headers };
@@ -514,7 +553,7 @@ export function buildDataSets(def, sources, baseCtx) {
       }
     } else {
       let raw = sources[ds.source];
-      if (raw === undefined) throw new Error(`Data set "${ds.name}": the source "${ds.source}" does not exist`);
+      if (raw === undefined) throw new Error(`Data set "${ds.name}": ${(def.dataSources || []).some(s => s.name === ds.source) ? `no data was given for its source "${ds.source}" (sources has ${Object.keys(sources).map(k => `"${k}"`).join(', ') || 'none'})` : `the source "${ds.source}" does not exist`}`);
       // data pushed for an XML or SOAP source (render API): XML text is read as XML; JSON rows are the rows (the XPath is not a JSONPath)
       const xmlSrc = (def.dataSources || []).find(s => s.name === ds.source && (s.type === 'xml' || s.type === 'soap'));
       if (xmlSrc && typeof raw === 'string') raw = xmlDocument(raw, xmlSrc);
@@ -547,7 +586,10 @@ export function buildDataSets(def, sources, baseCtx) {
       if (keys.size) {
         const declared = (ds.fields || []).filter(fd => !fd.expr && !fd.path);
         const missing = declared.filter(fd => !keys.has(fd.name) && ![...keys].some(k => k.toLowerCase() === String(fd.name).toLowerCase()));
-        if (missing.length) baseCtx.warn?.(`Data set "${ds.name}": no row has the field${missing.length > 1 ? 's' : ''} ${missing.slice(0, 8).map(f => `"${f.name}"`).join(', ')}${missing.length > 8 ? '…' : ''}, so ${missing.length > 1 ? 'they are' : 'it is'} blank (the rows have ${[...keys].slice(0, 8).map(k => `"${k}"`).join(', ')})`);
+        // a field with a path (an imported "Sales Revenue" named Sales_Revenue): the path finds nothing in any row
+        const sample = list.slice(0, 200);
+        for (const fd of ds.fields || []) if (!fd.expr && fd.path && !sample.some(r => jsonPath(r, fd.path) !== undefined)) missing.push(fd);
+        if (missing.length) baseCtx.warn?.(`Data set "${ds.name}": no row has the field${missing.length > 1 ? 's' : ''} ${missing.slice(0, 8).map(f => `"${f.name}"${f.path ? ` (read from ${f.path})` : ''}`).join(', ')}${missing.length > 8 ? '…' : ''}, so ${missing.length > 1 ? 'they are' : 'it is'} blank (the rows have ${[...keys].slice(0, 8).map(k => `"${k}"`).join(', ')})`);
         const src = (def.dataSources || []).find(x => x.name === ds.source);
         if (src?.type === 'csv' && keys.size === 1 && declared.length > 1) {
           const only = [...keys][0];
@@ -556,7 +598,7 @@ export function buildDataSets(def, sources, baseCtx) {
         }
       }
     }
-    const fields = ds.fields && ds.fields.length ? ds.fields : detectFields(list, { dates: ds.detectDates !== false });
+    const fields = ds.fields && ds.fields.length ? ds.fields : detectFields(list, { dates: ds.detectDates !== false, onMixed: mixedDates(ds.name, baseCtx.warn) });
     const plain = fields.filter(fd => !fd.expr);
     const calc = fields.filter(fd => fd.expr);
     const keepRaw = raws.has(ds.name);
@@ -566,7 +608,7 @@ export function buildDataSets(def, sources, baseCtx) {
     let rows = list.map((r, i) => {
       watch.at(i + 1);
       const o = {};
-      for (const fd of plain) o[fd.name] = coerce(fd.path ? (xels ? xmlValue(xdoc, xels[i], fd.path) : jsonPath(r, fd.path)) : r?.[fd.name], fd.type, opts.get(fd));
+      for (const fd of plain) o[fd.name] = coerce(fd.path ? (xels ? xmlValue(xdoc, xels[i], fd.path) : jsonPath(r, fd.path)) : member(r, fd.name), fd.type, opts.get(fd));
       if (parents && parents[i] != null) ROW_PARENT.set(o, parents[i]);
       if (keepRaw) RAW.set(o, r);
       return o;
@@ -652,13 +694,14 @@ const PARAM_ONLY = /^=\s*Parameters\s*[.!]\s*\w+(\.Value)?\s*$/i;
 const blank = (v) => v == null || v === '' || (Array.isArray(v) && !v.length);
 
 export function rowFilter(f, c) {
-  const b = evalValue(f.value, c);
+  const want = evalValue(f.value, c);
   // skipBlank: a blank value (an optional parameter left empty) turns the filter off; Between: either bound blank
-  if (f.skipBlank && (blank(b) || ((f.op === 'between' || f.op === 'Between') && !Array.isArray(b) && blank(evalValue(f.value2, c))))) return true;
-  const a = evalValue(f.expr, c);
+  if (f.skipBlank && (blank(want) || ((f.op === 'between' || f.op === 'Between') && !Array.isArray(want) && blank(evalValue(f.value2, c))))) return true;
+  const x = evalValue(f.expr, c);
+  const [a, b] = Array.isArray(want) ? [x, want] : alignDates(x, want, c); // a date against text: two dates
   switch (f.op || '=') {
-    case '=': return looseEq(a, b);
-    case '<>': return !looseEq(a, b);
+    case '=': return looseEq(a, b, c);
+    case '<>': return !looseEq(a, b, c);
     case '>': return a > b;
     case '>=': return a >= b;
     case '<': return a < b;
@@ -667,16 +710,16 @@ export function rowFilter(f, c) {
       // an empty list matches nothing (an empty LookupSet, a blank value), except nothing picked in a parameter the
       // filter reads directly (=Parameters.Region): that means "all", so a report opens unfiltered
       // a single value is a one-item list: "Smith, John" is one name, not two (N24); a multi-value parameter is a list
-      const list = Array.isArray(b) ? b : b == null || b === '' ? [] : [b];
+      const list = Array.isArray(want) ? want : want == null || want === '' ? [] : [want];
       if (!list.length) return PARAM_ONLY.test(String(f.value ?? ''));
-      return list.some(x => looseEq(a, x));
+      return list.some(x => looseEq(a, x, c));
     }
-    case 'like': return like(String(a ?? ''), String(b ?? ''));
-    case 'contains': return String(a ?? '').toLowerCase().includes(String(b ?? '').toLowerCase());
+    case 'like': return like(String(x ?? ''), String(want ?? ''));
+    case 'contains': return String(x ?? '').toLowerCase().includes(String(want ?? '').toLowerCase());
     case 'between': case 'Between': {
       // inclusive at both ends; value may be a [low, high] pair instead of value + value2
-      const [lo, hi] = Array.isArray(b) ? b : [b, evalValue(f.value2, c)];
-      return a != null && lo != null && hi != null && cmpVal(a, lo) >= 0 && cmpVal(a, hi) <= 0;
+      const [lo, hi] = Array.isArray(want) ? want : [want, evalValue(f.value2, c)];
+      return a != null && lo != null && hi != null && cmpVal(a, lo, c) >= 0 && cmpVal(a, hi, c) <= 0;
     }
     default: throw new Error(`Unknown filter operator "${f.op}"`);
   }
@@ -700,7 +743,8 @@ function rankFilter(rows, f, c) {
   const edge = ranked[Math.ceil(count) - 1];
   return rows.filter((_, i) => keys[i] != null && keys[i] !== '' && (top ? cmpVal(keys[i], edge) >= 0 : cmpVal(keys[i], edge) <= 0));
 }
-function looseEq(a, b) {
+function looseEq(a, b, c) {
+  [a, b] = alignDates(a, b, c);
   if (a instanceof Date) a = a.getTime();
   if (b instanceof Date) b = b.getTime();
   // eslint-disable-next-line eqeqeq

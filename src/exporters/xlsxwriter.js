@@ -14,9 +14,11 @@ const XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const rels = (list) => `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${list.map(([id, type, target]) => `<Relationship Id="${id}" Type="${type.startsWith('http') ? type : `${R}/${type}`}" Target="${target}"/>`).join('')}</Relationships>`;
 const HEADER_FILL = 'FFE8EEF3';
+/** The number of k in the list, from `from` on; added when new. @param {Map<string, number>} m @param {string} k @param {number} from */
+const nth = (m, k, from) => { let i = m.get(k); if (i === undefined) m.set(k, i = from + m.size); return i; };
 
 /**
- * @typedef {{ numFmt?: string|null, bold?: boolean, fill?: boolean }} CellStyle
+ * @typedef {{ numFmt?: string|null, bold?: boolean, italic?: boolean, fill?: boolean|string, color?: string, align?: string, wrap?: boolean }} CellStyle
  * @typedef {{ v?: any, f?: string, style?: CellStyle }} Cell
  */
 
@@ -61,13 +63,15 @@ export function sheetTail(merges, drawing = false) {
 }
 
 export class Book {
-  constructor({ title = 'Report', creator = 'ReportWright' } = {}) {
+  constructor({ title = 'Report', creator = 'ReportLeaf' } = {}) {
     this.title = title; this.creator = creator; this.fullCalcOnLoad = false;
     /** @type {Sheet[]} */ this.sheets = [];
     // the default style (no number format, not bold, no fill) is xf 0: a plain cell carries no s="…" (it was seeded with
     // '||', a key no style has, so every plain cell got a second, identical xf)
     /** @type {Map<string, number>} */ this.styles = new Map([['0|0|0', 0]]);
     /** @type {Map<string, number>} */ this.numFmts = new Map();
+    /** @type {Map<string, number>} */ this.fonts = new Map();
+    /** @type {Map<string, number>} */ this.fills = new Map();
   }
   /** @param {string} name */
   addSheet(name) { const s = new Sheet(this, name); this.sheets.push(s); return s; }
@@ -76,7 +80,10 @@ export class Book {
     if (!st) return 0;
     let fmt = 0;
     if (st.numFmt) { if (!this.numFmts.has(st.numFmt)) this.numFmts.set(st.numFmt, 164 + this.numFmts.size); fmt = /** @type {number} */ (this.numFmts.get(st.numFmt)); }
-    const key = `${fmt}|${st.bold ? 1 : 0}|${st.fill ? 1 : 0}`;
+    const fill = st.fill === true ? HEADER_FILL : st.fill || 0;
+    // the font and fill are numbered in the order they first show (0 plain, 1 bold; 0 none, 2 the header's)
+    const font = st.color || st.italic ? nth(this.fonts, `${st.bold ? 1 : 0}|${st.italic ? 1 : 0}|${st.color || ''}`, 2) : st.bold ? 1 : 0;
+    const key = `${fmt}|${font}|${fill && fill !== HEADER_FILL ? nth(this.fills, fill, 3) : fill ? 2 : 0}${st.align || st.wrap ? `|${st.align || ''}|${st.wrap ? 1 : ''}` : ''}`;
     if (!this.styles.has(key)) this.styles.set(key, this.styles.size);
     return /** @type {number} */ (this.styles.get(key));
   }
@@ -94,10 +101,13 @@ export class Book {
   stylesXml() {
     const fmts = [...this.numFmts].map(([f, id]) => `<numFmt numFmtId="${id}" formatCode="${esc(f)}"/>`).join('');
     const xfs = [...this.styles.keys()].map(k => {
-      const [fmt, bold, fill] = k.split('|').map(Number);
-      return `<xf numFmtId="${fmt || 0}" fontId="${bold ? 1 : 0}" fillId="${fill ? 2 : 0}" borderId="0" xfId="0"${fmt ? ' applyNumberFormat="1"' : ''}${bold ? ' applyFont="1"' : ''}${fill ? ' applyFill="1"' : ''}/>`;
+      const [fmt, font, fill, align, wrap] = k.split('|');
+      const al = align || wrap ? `<alignment${align ? ` horizontal="${align}"` : ''}${wrap ? ' vertical="top" wrapText="1"' : ''}/>` : '';
+      return `<xf numFmtId="${fmt}" fontId="${font}" fillId="${fill}" borderId="0" xfId="0"${fmt !== '0' ? ' applyNumberFormat="1"' : ''}${font !== '0' ? ' applyFont="1"' : ''}${fill !== '0' ? ' applyFill="1"' : ''}${al ? ` applyAlignment="1">${al}</xf>` : '/>'}`;
     }).join('');
-    return `${XML}<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${fmts ? `<numFmts count="${this.numFmts.size}">${fmts}</numFmts>` : ''}<fonts count="2"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><name val="Calibri"/><family val="2"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="${HEADER_FILL}"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${this.styles.size}">${xfs}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+    const fonts = [...this.fonts.keys()].map((k) => { const [b, i, color] = k.split('|'); return `<font>${b === '1' ? '<b/>' : ''}${i === '1' ? '<i/>' : ''}<sz val="11"/>${color ? `<color rgb="${color}"/>` : ''}<name val="Calibri"/><family val="2"/></font>`; }).join('');
+    const fills = [...this.fills.keys()].map(c => `<fill><patternFill patternType="solid"><fgColor rgb="${c}"/><bgColor indexed="64"/></patternFill></fill>`).join('');
+    return `${XML}<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${fmts ? `<numFmts count="${this.numFmts.size}">${fmts}</numFmts>` : ''}<fonts count="${2 + this.fonts.size}"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><name val="Calibri"/><family val="2"/></font>${fonts}</fonts><fills count="${3 + this.fills.size}"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="${HEADER_FILL}"/><bgColor indexed="64"/></patternFill></fill>${fills}</fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${this.styles.size}">${xfs}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
   }
   /** The .xlsx bytes. */
   write() {

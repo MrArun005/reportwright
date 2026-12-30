@@ -1,4 +1,4 @@
-# Self-host ReportWright for free
+# Self-host ReportLeaf for free
 
 One small server, one command. You get the report designer, viewer, server-side PDF/Excel/Word exports, users and
 roles, schedules and the automation API: what JasperReports Server, SSRS or Crystal Server would do, without licences.
@@ -49,7 +49,7 @@ Everything lives in two Docker volumes: `reportwright_reports` (your reports and
 
 ```bash
 docker run --rm -v reportwright_reports:/r -v reportwright_data:/d -v "$PWD":/b alpine \
-  tar czf /b/reportwright-backup-$(date +%F).tgz -C / r d
+  tar czf /b/reportleaf-backup-$(date +%F).tgz -C / r d
 ```
 
 Restore (stops the app, replaces what is there):
@@ -57,7 +57,7 @@ Restore (stops the app, replaces what is there):
 ```bash
 docker compose stop app
 docker run --rm -v reportwright_reports:/r -v reportwright_data:/d -v "$PWD":/b alpine \
-  sh -c 'rm -rf /r/* /r/.[!.]* /d/* /d/.[!.]* 2>/dev/null; tar xzf /b/reportwright-backup-YYYY-MM-DD.tgz -C /'
+  sh -c 'rm -rf /r/* /r/.[!.]* /d/* /d/.[!.]* 2>/dev/null; tar xzf /b/reportleaf-backup-YYYY-MM-DD.tgz -C /'
 docker compose start app
 ```
 

@@ -130,7 +130,7 @@ describe('comparePdfs', () => {
 
 describe('POST /api/reports/compare', () => {
   it('compares two uploaded PDFs; refuses a missing file', async () => {
-    const { POST } = await import('../../app/api/reports/compare/route.js');
+    const { POST } = await import('../../src/app/api/reports/compare/route.js');
     const fd = new FormData();
     fd.set('original', new Blob([await pdf(invoice())]), 'a.pdf');
     fd.set('converted', new Blob([await pdf(invoice('1,243.50'))]), 'b.pdf');
@@ -190,7 +190,7 @@ describe('hostile inputs are refused or bounded, fast', () => {
     expect(r.pages[0].visual).toEqual({ skipped: 'the page is too large to render' });
   });
   it('two 50 MB uploads: 413 before the body is parsed', async () => {
-    const { POST } = await import('../../app/api/reports/compare/route.js');
+    const { POST } = await import('../../src/app/api/reports/compare/route.js');
     const fd = new FormData();
     fd.set('original', new Blob([new Uint8Array(50 * 1024 * 1024)]), 'a.pdf');
     fd.set('converted', new Blob([new Uint8Array(50 * 1024 * 1024)]), 'b.pdf');
@@ -215,7 +215,7 @@ describe('hostile inputs are refused or bounded, fast', () => {
     expect(Date.now() - t).toBeLessThan(10000);
   });
   it('three files: refused', async () => {
-    const { POST } = await import('../../app/api/reports/compare/route.js');
+    const { POST } = await import('../../src/app/api/reports/compare/route.js');
     const fd = new FormData();
     for (const k of ['original', 'converted', 'third']) fd.set(k, new Blob([new Uint8Array(8)]), `${k}.pdf`);
     expect((await POST(new Request('http://localhost/api/reports/compare', { method: 'POST', body: fd }))).status).toBe(

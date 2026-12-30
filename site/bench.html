@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ReportWright · PDF benchmarks</title>
-<meta name="description" content="ReportWright's PDF engine against pdfmake, react-pdf, PDFKit and Puppeteer on the same workloads: method, versions, hardware, results and veraPDF verdicts, reproducible from the repository.">
+<title>ReportLeaf · PDF benchmarks</title>
+<meta name="description" content="ReportLeaf's PDF engine against pdfmake, react-pdf, PDFKit and Puppeteer on the same workloads: method, versions, hardware, results and veraPDF verdicts, reproducible from the repository.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="site.css">
 <link rel="stylesheet" href="bench.css">
@@ -12,9 +12,9 @@
 </head>
 <body>
 <header class="bar">
-  <a class="brand" href="index.html" aria-label="ReportWright home">
+  <a class="brand" href="index.html" aria-label="ReportLeaf home">
     <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><path d="M4 1v6M1 4h6M28 1v6M25 4h6M4 25v6M1 28h6M28 25v6M25 28h6" stroke="currentColor" stroke-width="1.4"/><rect x="9" y="7" width="14" height="18" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 12h8M12 15.5h8M12 19h5" stroke="var(--accent)" stroke-width="1.6"/></svg>
-    <span>ReportWright</span>
+    <span>ReportLeaf</span>
   </a>
   <nav class="nav" id="site-nav" aria-label="Site">
     <a href="index.html#gallery">Gallery</a>
@@ -50,7 +50,7 @@
     <div class="hero-copy">
       <p class="kicker"><span class="mark">●</span> Benchmarks · reproducible</p>
       <h1>PDF benchmarks, <em>losses included.</em></h1>
-      <p class="lede">ReportWright's engine against pdfmake, react-pdf, PDFKit and Puppeteer, on the same invoice and the same grouped table report, with the same data, font file, page size and margins. Every number on this page comes from <code>results.json</code>, written by a script in the repository that you can run yourself. Where another library is faster, smaller or lighter, the tables say so.</p>
+      <p class="lede">ReportLeaf's engine against pdfmake, react-pdf, PDFKit and Puppeteer, on the same invoice and the same grouped table report, with the same data, font file, page size and margins. Every number on this page comes from <code>results.json</code>, written by a script in the repository that you can run yourself. Where another library is faster, smaller or lighter, the tables say so.</p>
     </div>
     <dl class="spec" id="run-facts"></dl>
   </section>
@@ -59,7 +59,7 @@
     <header class="sect-head">
       <p class="num">01</p>
       <h2 id="method-h">Method</h2>
-      <p class="sect-note">What is measured and how. The full workload spec is <code>bench/README.md</code>; the shared data and layout numbers are <code>bench/data.mjs</code>.</p>
+      <p class="sect-note">What is measured and how. The full workload spec is <code>tests/bench/README.md</code>; the shared data and layout numbers are <code>tests/bench/data.mjs</code>.</p>
     </header>
     <div class="caps method">
       <article><h3>Workloads</h3><ul>
@@ -94,7 +94,7 @@
       <div>
         <h3 class="sub">Reproduce it yourself</h3>
         <pre class="code repro" tabindex="0">git clone https://github.com/MrArun005/reportwright
-cd reportwright/bench
+cd reportwright/tests/bench
 npm ci                   # Puppeteer downloads its Chrome
 node install-size.mjs    # out/install.json
 node verapdf.mjs         # out/verapdf.json (needs veraPDF)
@@ -137,13 +137,13 @@ node run.mjs --smoke --out=out/smoke.json</pre>
       <p class="sect-note">What could tilt these numbers, as far as we know. Corrections are welcome; a pull request that makes a competitor faster will be merged and the page rerun.</p>
     </header>
     <div class="caps">
-      <article><h3>Who wrote it</h3><p>The harness is written by ReportWright's author. Each implementation follows its library's documentation, but the author knows ReportWright best.</p></article>
+      <article><h3>Who wrote it</h3><p>The harness is written by ReportLeaf's author. Each implementation follows its library's documentation, but the author knows ReportLeaf best.</p></article>
       <article><h3>Unsure of best practice</h3><ul>
         <li>react-pdf at 10,000+ rows: one wrapping <code>Page</code> is the documented pattern; splitting may be faster but breaks "Page N of M".</li>
         <li>Puppeteer: a new page a document; reusing one page, or streaming HTML from a local server, may be faster.</li>
         <li>PDFKit: manual layout as specified; 0.20 also has <code>doc.table()</code>.</li>
       </ul></article>
-      <article><h3>Different architectures</h3><p>ReportWright streams the table (<code>exportPdfStream</code>) and reads the rows twice for "Page N of M". The others build the whole document in memory; PDFKit's <code>bufferPages</code> keeps every page until the end. Puppeteer's render time leaves out the browser launch, which is in its cold start.</p></article>
+      <article><h3>Different architectures</h3><p>ReportLeaf streams the table (<code>exportPdfStream</code>) and reads the rows twice for "Page N of M". The others build the whole document in memory; PDFKit's <code>bufferPages</code> keeps every page until the end. Puppeteer's render time leaves out the browser launch, which is in its cold start.</p></article>
       <article><h3>Measurement</h3><p>Every run is a fresh process, so render times include first-use costs (JIT, font parsing); the warm invoice shows the steady state. Process-tree memory is sampled every 100 ms and can miss a short peak. Line heights and paddings differ slightly by library, so page counts can differ; they are shown next to each result.</p></article>
       <article><h3>Machine</h3><p>One shared GitHub Actions runner; its neighbours add noise, and the min–max spread shows how much. Your hardware will give other absolute numbers.</p></article>
       <article class="gaps"><h3>Not measured</h3><ul>
@@ -157,7 +157,7 @@ node run.mjs --smoke --out=out/smoke.json</pre>
 </main>
 
 <footer class="foot">
-  <p><strong>ReportWright</strong> · MIT licensed. Font: Inter (SIL Open Font Licence). pdfmake, react-pdf, PDFKit and Puppeteer belong to their authors; versions are pinned in <code>bench/package-lock.json</code>.</p>
+  <p><strong>ReportLeaf</strong> · MIT licensed. Font: Inter (SIL Open Font Licence). pdfmake, react-pdf, PDFKit and Puppeteer belong to their authors; versions are pinned in <code>tests/bench/package-lock.json</code>.</p>
   <p><a href="index.html">Back to the live demo</a></p>
 </footer>
 <script type="module" src="bench.js"></script>

@@ -13,9 +13,9 @@ const engine = (): Engine => (engineModule ??= require(path.join(__dirname, 'eng
 
 const isReport = (doc: vscode.TextDocument) => doc.fileName.toLowerCase().endsWith('.pw.json');
 const baseName = (file: string) => path.basename(file).replace(/\.pw\.json$/i, '');
-const baseUrl = () => vscode.workspace.getConfiguration('reportwright').get<string>('baseUrl', '').trim();
+const baseUrl = () => vscode.workspace.getConfiguration('reportleaf').get<string>('baseUrl', '').trim();
 let output: vscode.OutputChannel;
-const diagnostics = vscode.languages.createDiagnosticCollection('reportwright');
+const diagnostics = vscode.languages.createDiagnosticCollection('reportleaf');
 
 /** The report in a document: the parsed JSON, or the reason it is not a report. */
 function readReport(text: string): { def?: any; error?: string } {
@@ -38,7 +38,7 @@ function validateDocument(doc: vscode.TextDocument) {
     diagnostics.set(doc.uri, found.map((f) => {
       const d = new vscode.Diagnostic(new vscode.Range(doc.positionAt(f.start), doc.positionAt(f.end)), f.message,
         f.severity === 'error' ? vscode.DiagnosticSeverity.Error : vscode.DiagnosticSeverity.Warning);
-      d.source = 'ReportWright';
+      d.source = 'ReportLeaf';
       return d;
     }));
   } catch (e) {
@@ -58,7 +58,7 @@ function scheduleValidation(doc: vscode.TextDocument) {
 /** The report document a command acts on: the given URI, else the active editor. */
 async function targetDocument(uri?: vscode.Uri): Promise<vscode.TextDocument | undefined> {
   const doc = uri ? await vscode.workspace.openTextDocument(uri) : vscode.window.activeTextEditor?.document;
-  if (!doc || !isReport(doc)) { void vscode.window.showErrorMessage('ReportWright: open a *.pw.json report first.'); return undefined; }
+  if (!doc || !isReport(doc)) { void vscode.window.showErrorMessage('ReportLeaf: open a *.pw.json report first.'); return undefined; }
   return doc;
 }
 
@@ -75,15 +75,15 @@ function openPreview(context: vscode.ExtensionContext, uri?: vscode.Uri) {
     const existing = previews.get(key);
     if (existing) { existing.reveal(vscode.ViewColumn.Beside); return; }
     const dist = vscode.Uri.joinPath(context.extensionUri, 'dist');
-    const panel = vscode.window.createWebviewPanel('reportwright.preview', `Preview: ${baseName(doc.fileName)}`, vscode.ViewColumn.Beside,
+    const panel = vscode.window.createWebviewPanel('reportleaf.preview', `Preview: ${baseName(doc.fileName)}`, vscode.ViewColumn.Beside,
       { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [dist] });
     const base = baseUrl();
     let connectOrigin: string | undefined;
-    try { if (base) connectOrigin = new URL(base).origin; } catch { output.appendLine(`reportwright.baseUrl is not a URL: ${base}`); }
+    try { if (base) connectOrigin = new URL(base).origin; } catch { output.appendLine(`reportleaf.baseUrl is not a URL: ${base}`); }
     panel.webview.html = previewHtml({
       nonce: randomBytes(16).toString('base64'),
       cspSource: panel.webview.cspSource,
-      viewerSrc: panel.webview.asWebviewUri(vscode.Uri.joinPath(dist, 'reportwright-viewer.full.js')).toString(),
+      viewerSrc: panel.webview.asWebviewUri(vscode.Uri.joinPath(dist, 'reportleaf-viewer.full.js')).toString(),
       fontsUrl: panel.webview.asWebviewUri(vscode.Uri.joinPath(dist, 'fonts')).toString() + '/',
       connectOrigin,
     });
@@ -119,20 +119,20 @@ async function renderCommand(format: 'pdf' | 'xlsx' | 'docx' | 'html', uri?: vsc
   const doc = await targetDocument(uri);
   if (!doc) return;
   const { def, error } = readReport(doc.getText());
-  if (error) return void vscode.window.showErrorMessage(`ReportWright: ${error}`);
+  if (error) return void vscode.window.showErrorMessage(`ReportLeaf: ${error}`);
   const out = path.join(path.dirname(doc.uri.fsPath), `${baseName(doc.fileName)}.${format}`);
-  await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `ReportWright: rendering ${format.toUpperCase()}…` }, async () => {
+  await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `ReportLeaf: rendering ${format.toUpperCase()}…` }, async () => {
     try {
       const data = await readData(doc.uri.fsPath);
       const r = await engine().renderFile(format, def, data, baseUrl() || undefined);
       await fs.writeFile(out, r.bytes);
       if (r.warnings.length) { output.appendLine(`${doc.fileName} (${format}):`); r.warnings.forEach((w) => output.appendLine(`  ${w}`)); }
       // not awaited: the promise resolves only when the notification is clicked or dismissed, which would hold the command
-      void vscode.window.showInformationMessage(`ReportWright: wrote ${path.basename(out)}`, 'Open')
+      void vscode.window.showInformationMessage(`ReportLeaf: wrote ${path.basename(out)}`, 'Open')
         .then((open) => { if (open) void vscode.env.openExternal(vscode.Uri.file(out)); });
     } catch (e) {
       output.appendLine(`Render to ${format} failed: ${(e as Error).stack || e}`);
-      void vscode.window.showErrorMessage(`ReportWright: the ${format.toUpperCase()} render failed: ${(e as Error).message}`);
+      void vscode.window.showErrorMessage(`ReportLeaf: the ${format.toUpperCase()} render failed: ${(e as Error).message}`);
     }
   });
 }
@@ -153,7 +153,7 @@ async function importCommand(given?: vscode.Uri) {
     r.warnings.forEach((w) => output.appendLine(`  ${w}`));
     if (r.error || !r.definition) {
       output.show(true);
-      return void vscode.window.showErrorMessage(`ReportWright: the import failed: ${r.error || 'no definition'}`);
+      return void vscode.window.showErrorMessage(`ReportLeaf: the import failed: ${r.error || 'no definition'}`);
     }
     let exists = false;
     try { await fs.access(target); exists = true; } catch { /* new file */ }
@@ -163,34 +163,34 @@ async function importCommand(given?: vscode.Uri) {
     await vscode.window.showTextDocument(doc);
     validateDocument(doc);
     output.show(true);
-    void vscode.window.showInformationMessage(`ReportWright: imported to ${path.basename(target)} (${r.warnings.length} import note${r.warnings.length === 1 ? '' : 's'} in the output).`);
+    void vscode.window.showInformationMessage(`ReportLeaf: imported to ${path.basename(target)} (${r.warnings.length} import note${r.warnings.length === 1 ? '' : 's'} in the output).`);
   } catch (e) {
     output.appendLine(`Import failed: ${(e as Error).stack || e}`);
     output.show(true);
-    void vscode.window.showErrorMessage(`ReportWright: the import failed: ${(e as Error).message}`);
+    void vscode.window.showErrorMessage(`ReportLeaf: the import failed: ${(e as Error).message}`);
   }
 }
 
 export function activate(context: vscode.ExtensionContext): { testing: { previewStatus: (uri: vscode.Uri) => unknown } } {
   // exports: for the extension's own tests (the webview's reports are not visible to them otherwise)
   const testing = { previewStatus: (uri: vscode.Uri) => previewState.get(uri.toString()) };
-  output = vscode.window.createOutputChannel('ReportWright');
+  output = vscode.window.createOutputChannel('ReportLeaf');
   context.subscriptions.push(output, diagnostics);
   const reg = (id: string, fn: (uri?: vscode.Uri) => unknown) => context.subscriptions.push(vscode.commands.registerCommand(id, fn));
 
-  reg('reportwright.openPreview', (uri?: vscode.Uri) => openPreview(context, uri));
-  reg('reportwright.validate', async (uri?: vscode.Uri) => {
+  reg('reportleaf.openPreview', (uri?: vscode.Uri) => openPreview(context, uri));
+  reg('reportleaf.validate', async (uri?: vscode.Uri) => {
     const doc = await targetDocument(uri);
     if (!doc) return;
     validateDocument(doc);
     const n = diagnostics.get(doc.uri)?.length ?? 0;
-    void vscode.window.showInformationMessage(n ? `ReportWright: ${n} problem${n === 1 ? '' : 's'} in the Problems panel.` : 'ReportWright: no problems found.');
+    void vscode.window.showInformationMessage(n ? `ReportLeaf: ${n} problem${n === 1 ? '' : 's'} in the Problems panel.` : 'ReportLeaf: no problems found.');
   });
-  reg('reportwright.renderPdf', (uri?: vscode.Uri) => renderCommand('pdf', uri));
-  reg('reportwright.renderXlsx', (uri?: vscode.Uri) => renderCommand('xlsx', uri));
-  reg('reportwright.renderDocx', (uri?: vscode.Uri) => renderCommand('docx', uri));
-  reg('reportwright.renderHtml', (uri?: vscode.Uri) => renderCommand('html', uri));
-  reg('reportwright.importReport', (uri?: vscode.Uri) => importCommand(uri));
+  reg('reportleaf.renderPdf', (uri?: vscode.Uri) => renderCommand('pdf', uri));
+  reg('reportleaf.renderXlsx', (uri?: vscode.Uri) => renderCommand('xlsx', uri));
+  reg('reportleaf.renderDocx', (uri?: vscode.Uri) => renderCommand('docx', uri));
+  reg('reportleaf.renderHtml', (uri?: vscode.Uri) => renderCommand('html', uri));
+  reg('reportleaf.importReport', (uri?: vscode.Uri) => importCommand(uri));
 
   context.subscriptions.push(
     vscode.workspace.onDidOpenTextDocument(scheduleValidation),

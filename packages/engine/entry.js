@@ -1,4 +1,4 @@
-// @reportwright/engine: the report engine, the exporters and helpers, for Node and browsers.
+// @reportleaf/engine: the report engine, the exporters and helpers, for Node and browsers.
 import { FontStore } from '../../src/engine/index.js';
 import { fontFile, modelFontKeys } from '../../src/engine/text/fonts.js';
 export { FontStore, ITEMS, parameterOptions, resolveParameters } from '../../src/engine/index.js';
@@ -10,10 +10,10 @@ import { exportPdf as exportPdfFull } from '../../src/exporters/pdf.js';
 import { createSubsetter } from '../../src/exporters/subset.js';
 export { createSubsetter };
 
-// Fonts, the shaper and harfbuzz-subset.wasm live in @reportwright/fonts (kept out of the engine for size).
+// Fonts, the shaper and harfbuzz-subset.wasm live in @reportleaf/fonts (kept out of the engine for size).
 const NODE_FS = 'node:fs/promises'; // a variable, so browser bundlers leave the import alone
-/** URL of a file in @reportwright/fonts/public (or another package folder), or undefined when it can't be resolved. @param {string} file @param {string} [pkg] */
-function fontsUrl(file, pkg = '@reportwright/fonts/public') {
+/** URL of a file in @reportleaf/fonts/public (or another package folder), or undefined when it can't be resolved. @param {string} file @param {string} [pkg] */
+function fontsUrl(file, pkg = '@reportleaf/fonts/public') {
   try { return new URL(/** @type {any} */ (import.meta).resolve(`${pkg}/${file}`)); } catch { /* no import.meta.resolve (a bundler, older Node): the Node module API below */ }
   try { // Node: require.resolve from this module, where getBuiltinModule exists (Node 20.16+, 22.3+)
     const proc = /** @type {any} */ (globalThis).process;
@@ -22,8 +22,8 @@ function fontsUrl(file, pkg = '@reportwright/fonts/public') {
   } catch { return undefined; }
 }
 /**
- * A file in @reportwright/fonts-cjk's download folder (Node only): REPORTWRIGHT_FONTS_DIR, else
- * $XDG_CACHE_HOME/reportwright/fonts-cjk, else %LOCALAPPDATA% (Windows) or ~/.cache. The same rule as cacheDir() in
+ * A file in @reportleaf/fonts-cjk's download folder (Node only): REPORTLEAF_FONTS_DIR, else
+ * $XDG_CACHE_HOME/reportleaf/fonts-cjk, else %LOCALAPPDATA% (Windows) or ~/.cache. The same rule as cacheDir() in
  * packages/fonts-cjk/src/index.mjs, written out here so a browser bundle never resolves that package.
  * @param {string} file @returns {URL|undefined}
  */
@@ -32,7 +32,8 @@ function cjkCacheUrl(file) {
   if (!proc?.getBuiltinModule) return undefined;
   const path = proc.getBuiltinModule('path'), env = proc.env || {};
   const base = env.XDG_CACHE_HOME || (proc.platform === 'win32' && env.LOCALAPPDATA) || path.join(proc.getBuiltinModule('os').homedir(), '.cache');
-  const dir = env.REPORTWRIGHT_FONTS_DIR ? path.resolve(env.REPORTWRIGHT_FONTS_DIR) : path.join(base, 'reportwright', 'fonts-cjk');
+  const own = env.REPORTLEAF_FONTS_DIR || env.REPORTWRIGHT_FONTS_DIR; // the second: its name before the rename
+  const dir = own ? path.resolve(own) : path.join(base, 'reportleaf', 'fonts-cjk');
   return proc.getBuiltinModule('url').pathToFileURL(path.join(dir, file));
 }
 /** A folder as a URL: a URL as it is, a relative URL against the page, or (Node) a path. @param {string} s */
@@ -51,7 +52,7 @@ const readUrl = async (url) => {
 };
 
 /**
- * A FontStore over the @reportwright/fonts package (install it next to the engine). Throws when it isn't installed.
+ * A FontStore over the @reportleaf/fonts package (install it next to the engine). Throws when it isn't installed.
  * In a bundled browser app, pass `fontsUrl`: the URL (or, in Node, the path) of a copy of the package's public/fonts
  * folder; each font is read from there, and a missing one is an error.
  * @param {{ fontsUrl?: string }} [opts]
@@ -62,13 +63,13 @@ export function defaultFontStore(opts = {}) {
     const base = folderUrl(String(opts.fontsUrl));
     return new FontStore(async (key) => readUrl(new URL(fontFile(key), base)));
   }
-  if (!fontsUrl('fonts/Inter-Regular.ttf')) throw new Error('Install @reportwright/fonts, or pass { fontsUrl } (a copy of its public/fonts folder), or your own FontStore');
+  if (!fontsUrl('fonts/Inter-Regular.ttf')) throw new Error('Install @reportleaf/fonts, or pass { fontsUrl } (a copy of its public/fonts folder), or your own FontStore');
   return new FontStore(async (key) => {
     const file = fontFile(key);
-    // Chinese, Japanese, Korean and emoji: @reportwright/fonts-cjk (npx reportwright-fonts-cjk downloads them) when installed,
+    // Chinese, Japanese, Korean and emoji: @reportleaf/fonts-cjk (npx reportleaf-fonts-cjk downloads them) when installed,
     // in its cache folder, else (earlier versions) its own fonts/ folder
     if (file.startsWith('cjk/')) {
-      for (const cjk of [cjkCacheUrl(file.slice(4)), fontsUrl(file.slice(4), '@reportwright/fonts-cjk/fonts')]) {
+      for (const cjk of [cjkCacheUrl(file.slice(4)), fontsUrl(file.slice(4), '@reportleaf/fonts-cjk/fonts')]) {
         if (cjk) try { return await readUrl(cjk); } catch { /* not downloaded there: the next place, then the fonts package's cjk/ folder, else no font */ }
       }
     }
@@ -78,9 +79,9 @@ export function defaultFontStore(opts = {}) {
 /** @type {FontStore|undefined} */
 let sharedStore;
 /**
- * The store render() and the exports use when given none (N40): one per process, over @reportwright/fonts. Without
+ * The store render() and the exports use when given none (N40): one per process, over @reportleaf/fonts. Without
  * that package it is a store without a loader: the standard fonts still work (metrics only), and any other font fails
- * with "install @reportwright/fonts, or pass { fontStore }".
+ * with "install @reportleaf/fonts, or pass { fontStore }".
  */
 function defaultStore() {
   if (!sharedStore) try { sharedStore = defaultFontStore(); } catch { sharedStore = new FontStore(/** @type {any} */ (undefined)); }
@@ -90,15 +91,15 @@ function defaultStore() {
 let defaultSubset;
 /** E13: set when harfbuzz-subset.wasm did not load (fonts then embed in full); said once on the console, and in each result's warnings. */
 let subsetMissing = '';
-/** The subsetter over @reportwright/fonts' harfbuzz-subset.wasm (createSubsetter loads it once, so a failure is warned once). */
+/** The subsetter over @reportleaf/fonts' harfbuzz-subset.wasm (createSubsetter loads it once, so a failure is warned once). */
 const defaultSubsetter = () => (defaultSubset ||= createSubsetter(async () => {
   const url = fontsUrl('harfbuzz-subset.wasm');
   try {
-    if (!url) throw new Error('@reportwright/fonts is not installed');
+    if (!url) throw new Error('@reportleaf/fonts is not installed');
     return await readUrl(url);
   } catch (e) {
-    subsetMissing = `harfbuzz-subset.wasm did not load from ${url?.href || '@reportwright/fonts/public/harfbuzz-subset.wasm'} (${/** @type {any} */ (e)?.message || e}), so fonts are embedded in full and PDFs are many times larger. Install @reportwright/fonts next to the engine, or pass subset: createSubsetter(() => wasmBytes) with the file's bytes (subset: false embeds fonts in full on purpose).`;
-    console.warn(`ReportWright: ${subsetMissing}`);
+    subsetMissing = `harfbuzz-subset.wasm did not load from ${url?.href || '@reportleaf/fonts/public/harfbuzz-subset.wasm'} (${/** @type {any} */ (e)?.message || e}), so fonts are embedded in full and PDFs are many times larger. Install @reportleaf/fonts next to the engine, or pass subset: createSubsetter(() => wasmBytes) with the file's bytes (subset: false embeds fonts in full on purpose).`;
+    console.warn(`ReportLeaf: ${subsetMissing}`);
     throw e;
   }
 }, { lenient: true }));
@@ -120,7 +121,7 @@ export async function render(def, opts) {
   if (limit && rows > Number(limit) && !opts?.dataOnly && model?.warnings) {
     const w = `Large report (${rows.toLocaleString('en-US')} rows): exportPdfStream writes it in about 320 MB; render + exportPdf holds it all in memory`;
     model.warnings.push(w);
-    if (!warned.has('large')) { warned.add('large'); console.warn(`[reportwright] ${w}`); }
+    if (!warned.has('large')) { warned.add('large'); console.warn(`[reportleaf] ${w}`); }
   }
   return model;
 }
@@ -160,7 +161,7 @@ const modelFonts = async (model, o) => {
  */
 /**
  * Page model → PDF bytes: exportPdf(model, { fonts, title, ... }). fonts: optional, any FontStore (render()'s saves
- * loading the fonts again; default: the one over @reportwright/fonts); the fonts the model uses are loaded into it. Fonts are subset with harfbuzz-subset.wasm from @reportwright/fonts (when it can't be
+ * loading the fonts again; default: the one over @reportleaf/fonts); the fonts the model uses are loaded into it. Fonts are subset with harfbuzz-subset.wasm from @reportleaf/fonts (when it can't be
  * loaded the full font is embedded); `subset: false` embeds every font in full, a function replaces the subsetter.
  * @param {any} model  render() output
  * @param {PdfOptions} [options]
@@ -171,10 +172,12 @@ export async function exportPdf(model, options) {
   for (const w of checkOptions(opt)) (opt.onWarning || console.warn)(w);
   const subset = opt.subset === false ? undefined : opt.subset || defaultSubsetter();
   const { fonts, fontStore, ...rest } = opt;
-  // pdfa: true (or without icc): the sRGB profile from @reportwright/fonts/public/icc
+  // what was left out (an image that did not load) is in the model's warnings too: nobody is told by a callback they did not pass
+  rest.onWarning = (/** @type {string} */ m) => { if (Array.isArray(model.warnings) && !model.warnings.includes(m) && !/subset could not be used/.test(m)) model.warnings.push(m); opt.onWarning?.(m); }; // the subset's own warning is added once, below
+  // pdfa: true (or without icc): the sRGB profile from @reportleaf/fonts/public/icc
   if (rest.pdfa && !(typeof rest.pdfa === 'object' && rest.pdfa.icc)) {
     const url = fontsUrl('icc/sRGB-v2-magic.icc');
-    if (!url) throw new Error('PDF/A needs an sRGB colour profile: install @reportwright/fonts, or pass pdfa: { icc: bytes }');
+    if (!url) throw new Error('PDF/A needs an sRGB colour profile: install @reportleaf/fonts, or pass pdfa: { icc: bytes }');
     rest.pdfa = { ...(typeof rest.pdfa === 'object' ? rest.pdfa : {}), icc: new Uint8Array(await readUrl(url)) };
   }
   const pdf = await exportPdfFull(model, fontsOf(opt), /** @type {any} */ ({ ...rest, subset }));
@@ -211,7 +214,7 @@ export function exportPptx(model, options) {
 import { exportHtml as exportHtmlFull } from '../../src/exporters/html.js';
 /**
  * Page model → a self-contained HTML file: exportHtml(model, { fonts, ...options }). Since 1.0.1 the embedded fonts are
- * subset by default (harfbuzz-subset.wasm from @reportwright/fonts, as exportPdf and the CLI do; when it can't be loaded
+ * subset by default (harfbuzz-subset.wasm from @reportleaf/fonts, as exportPdf and the CLI do; when it can't be loaded
  * the full font is embedded, with a warning); `subset: false` embeds fonts in full, a function replaces the subsetter.
  * @param {any} model @param {NonNullable<Parameters<typeof exportHtmlFull>[1]> & { subset?: false | NonNullable<Parameters<typeof exportHtmlFull>[1]>['subset'] }} [options]
  * @returns {Promise<string>}
@@ -270,7 +273,7 @@ export async function exportPdfStream(def, options, sink) {
   let pdfaOpt = pdfa;
   if (pdfa && !(typeof pdfa === 'object' && pdfa.icc)) {
     const url = fontsUrl('icc/sRGB-v2-magic.icc');
-    if (!url) throw new Error('PDF/A needs an sRGB colour profile: install @reportwright/fonts, or pass pdfa: { icc: bytes }');
+    if (!url) throw new Error('PDF/A needs an sRGB colour profile: install @reportleaf/fonts, or pass pdfa: { icc: bytes }');
     pdfaOpt = { ...(typeof pdfa === 'object' ? pdfa : {}), icc: new Uint8Array(await readUrl(url)) };
   }
   // a sort (table sort, groups) spills its rows to disk in Node, so a grouped report's memory stays flat

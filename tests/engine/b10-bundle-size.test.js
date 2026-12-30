@@ -4,7 +4,9 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { build } from 'esbuild';
 import zlib from 'node:zlib';
+import fs from 'node:fs';
 import path from 'node:path';
+import { fontFile, CORE_FONT_KEY } from '../../src/engine/text/fonts.js';
 import { splitContinuations } from '../../scripts/line-continuations.mjs';
 import { root, common, readable, workerMin, ENTRIES, WORKER, bwipApart, firstLoad } from '../../scripts/embed-options.mjs';
 
@@ -18,6 +20,17 @@ const FIRST_LOAD_KB = 270; // 262 KB with pdf-lib and fontkit lazy (was 827 KB)
 // 511: +0.7 KB from the shape check of a definition before the render walks it (src/engine/schema/shape.js: a hostile
 // file is refused with a message instead of a stack overflow or a TypeError; tests/engine/hostile-designer.test.js).
 const WORKER_KB = 511; // was 510, 507, 594 before that
+
+// The worker's fontkit inflates its Unicode tables with a stand-in for pako; it hands over an ArrayBuffer, which fflate
+// alone reads as nothing ("invalid zlib data": no report rendered in a browser, and no Node test saw it)
+it('the bundled fontkit reads its Unicode tables and lays out text', async () => {
+  const stdin = { contents: "import fk from '@pdf-lib/fontkit'; export default fk.default || fk;", resolveDir: root, loader: 'js' };
+  const { entryPoints, ...o } = common;
+  const b = await build({ ...o, stdin, format: 'esm', write: false, outfile: 'fk.js', plugins: [...common.plugins, bwipApart] });
+  const { default: fk } = await import(`data:text/javascript;base64,${Buffer.from(b.outputFiles[0].contents).toString('base64')}`);
+  const font = fk.create(new Uint8Array(fs.readFileSync(path.join(root, 'public/fonts', fontFile(CORE_FONT_KEY)))));
+  expect(font.layout('Total ąę').glyphs.length).toBe(8);
+}, 60000);
 
 const OUT = path.join(root, 'public/embed/esm');
 let viewer, worker;

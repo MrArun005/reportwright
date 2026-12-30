@@ -70,7 +70,7 @@ describe('blob stores', () => {
 });
 
 describe('batch output is shared', () => {
-  const def = { $schema: 'reportwright/report@1', name: 'Q', page: { size: 'A4', margins: [36, 36, 36, 36] }, parameters: [{ name: 'n', type: 'string' }], dataSources: [], dataSets: [], sections: { body: { items: [{ type: 'textbox', name: 'T', x: 0, y: 0, w: 200, h: 16, value: 'Item {Parameters.n}' }] } } };
+  const def = { $schema: 'reportleaf/report@1', name: 'Q', page: { size: 'A4', margins: [36, 36, 36, 36] }, parameters: [{ name: 'n', type: 'string' }], dataSources: [], dataSets: [], sections: { body: { items: [{ type: 'textbox', name: 'T', x: 0, y: 0, w: 200, h: 16, value: 'Item {Parameters.n}' }] } } };
   it('items and the zip live in the database: another server (another working folder) downloads it', async () => {
     process.env.PW_STORAGE = `sqlite:${path.join(dir, 'jobs.db')}`;
     process.env.PW_SESSION_SECRET = 'l'.repeat(40);
@@ -92,7 +92,7 @@ describe('batch output is shared', () => {
         // a signed link opens this job's output only, until it expires
         const link = new URL(jobs.downloadLink(await jobs.getJob(job.id)));
         expect(link.origin).toBe('https://pw.example');
-        const route = (await import('../../app/api/v1/batches/[id]/download/route.js')).GET;
+        const route = (await import('../../src/app/api/v1/batches/[id]/download/route.js')).GET;
         const get = (id, q) => route(new Request(`https://pw.example/api/v1/batches/${id}/download?${q}`), { params: Promise.resolve({ id }) });
         expect((await get(job.id, link.search.slice(1))).status).toBe(200);
         expect((await get(job.id, link.search.slice(1).replace(/sig=(.)/, (_, c) => `sig=${c === 'A' ? 'B' : 'A'}`))).status).toBe(403);

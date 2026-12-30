@@ -36,7 +36,7 @@ const CATEGORIES = [
   ['Crosstab cell items', /crosstab.*\bcell|\bcell\b.*crosstab/i],
   ['Crosstab', /crosstab/i],
   ['Table component', /table component/i],
-  ['Unsupported chart type', /\bchart\b.*(not|unsupported|no ReportWright)/i],
+  ['Unsupported chart type', /\bchart\b.*(not|unsupported|no ReportLeaf)/i],
   ['Linked reports to import too', /import that report|import the target|import that one|another folder/i, 'linked'],
   ['Parameter defaults from data sets', /default comes from the data set|Label gives the value/i],
   ['Report body wider than its page', /is wider than its page/i],
@@ -51,7 +51,7 @@ const CATEGORIES = [
   ['Column layout differs', /column|new column/i],
   ['Subreports', /subreport|returnValue|sub-report/i],
   ['Text markup and rotation', /rotated|markup|\brtf\b|\bhtml\b/i],
-  ['Expressions with no equivalent', /has no ReportWright equivalent|not translated|shown as text/i],
+  ['Expressions with no equivalent', /has no ReportLeaf equivalent|not translated|shown as text/i],
   [
     'Parameters passed by code',
     /passed by Java code|holds a (Image|Collection|JasperReport|JRDataSource)|is hidden in/i,
@@ -137,7 +137,7 @@ export function verdictFor(total, readiness) {
     return 'Mostly ready: a manageable amount of review and small fixes. Migrate the reports that convert fully first.';
   if (readiness >= 30)
     return 'Significant work: many reports need rebuilding by hand. Migrate the clean ones now and budget time for the rest.';
-  return 'Not ready: most reports need manual rebuilding. Rebuilding them in ReportWright may cost less than converting.';
+  return 'Not ready: most reports need manual rebuilding. Rebuilding them in ReportLeaf may cost less than converting.';
 }
 
 export const HOURS_DEFAULT = Object.freeze({ simple: 0.25, medium: 2, complex: 8 });

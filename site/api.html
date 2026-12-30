@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ReportWright · API</title>
-<meta name="description" content="ReportWright's REST API (/api/v1): render a report to PDF or Excel, run a batch and download it, schedule a report, check health. Copy-paste examples in curl, Node.js and Python, plus a render you can try in your browser.">
+<title>ReportLeaf · API</title>
+<meta name="description" content="ReportLeaf's REST API (/api/v1): render a report to PDF or Excel, run a batch and download it, schedule a report, check health. Copy-paste examples in curl, Node.js and Python, plus a render you can try in your browser.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="site.css">
 <link rel="stylesheet" href="api.css">
@@ -12,9 +12,9 @@
 </head>
 <body>
 <header class="bar">
-  <a class="brand" href="index.html" aria-label="ReportWright home">
+  <a class="brand" href="index.html" aria-label="ReportLeaf home">
     <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><path d="M4 1v6M1 4h6M28 1v6M25 4h6M4 25v6M1 28h6M28 25v6M25 28h6" stroke="currentColor" stroke-width="1.4"/><rect x="9" y="7" width="14" height="18" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 12h8M12 15.5h8M12 19h5" stroke="var(--accent)" stroke-width="1.6"/></svg>
-    <span>ReportWright</span>
+    <span>ReportLeaf</span>
   </a>
   <nav class="nav" id="site-nav" aria-label="Site">
     <a href="index.html#gallery">Gallery</a>
@@ -40,7 +40,7 @@
   <section class="sect api-intro" aria-labelledby="api-h">
     <p class="kicker"><span class="mark">●</span> REST API · /api/v1 · self-hosted server</p>
     <h1 id="api-h">Make reports from <em>your own systems.</em></h1>
-    <p class="lede">The self-hosted ReportWright server has a REST API. Send a report definition or a template name and a JSON payload, get back a PDF, an Excel file, Word, PowerPoint, HTML or CSV. Run a batch of thousands of documents in the background, or put one on a cron schedule. Every example on this page uses the request and response shapes in the API reference.</p>
+    <p class="lede">The self-hosted ReportLeaf server has a REST API. Send a report definition or a template name and a JSON payload, get back a PDF, an Excel file, Word, PowerPoint, HTML or CSV. Run a batch of thousands of documents in the background, or put one on a cron schedule. Every example on this page uses the request and response shapes in the API reference.</p>
     <p class="api-links">
       <a class="btn" href="https://github.com/MrArun005/reportwright/blob/main/docs/API.md">API reference (docs/API.md)</a>
       <a class="btn" href="https://github.com/MrArun005/reportwright/blob/main/deploy/compose/README.md">Self-host guide (deploy/compose)</a>
@@ -56,7 +56,7 @@
 
     <article class="ex" id="render-pdf" aria-labelledby="render-pdf-h">
       <h3 id="render-pdf-h">Render one report to PDF</h3>
-      <p class="ex-note"><code>POST /api/v1/render</code>. The answer is the file itself. The page count comes back in the <code>x-reportwright-pages</code> header. Errors are JSON <code>{ error }</code>; a busy server answers 429 or 503 with <code>Retry-After</code>.</p>
+      <p class="ex-note"><code>POST /api/v1/render</code>. The answer is the file itself. The page count comes back in the <code>x-reportleaf-pages</code> header. Errors are JSON <code>{ error }</code>; a busy server answers 429 or 503 with <code>Retry-After</code>.</p>
       <div class="code-split" data-tabs>
         <div class="tabs" role="tablist" aria-label="Language: render to PDF">
           <button type="button" role="tab" id="render-pdf-curl" aria-controls="render-pdf-curl-p" aria-selected="true" tabindex="0">curl</button>
@@ -300,7 +300,7 @@ if job["status"] in ("completed", "completed_with_errors"):
     "itemsFrom": { "url": "/api/sample/loans", "path": "$[*]", "map": { "accountId": "$.id" } },
     "output": { "type": "folder", "folder": "monthly" },
     "fileName": "{Parameters.accountId}",
-    "webhook": "https://your-app/hooks/reportwright",
+    "webhook": "https://your-app/hooks/reportleaf",
     "enabled": true
   }'</code></pre>
           <pre class="code" role="tabpanel" id="sched-node-p" aria-labelledby="sched-node" tabindex="0" hidden><code>const res = await fetch('https://reports.example.com/api/v1/schedules', {
@@ -314,7 +314,7 @@ if job["status"] in ("completed", "completed_with_errors"):
     itemsFrom: { url: '/api/sample/loans', path: '$[*]', map: { accountId: '$.id' } },
     output: { type: 'folder', folder: 'monthly' },
     fileName: '{Parameters.accountId}',
-    webhook: 'https://your-app/hooks/reportwright',
+    webhook: 'https://your-app/hooks/reportleaf',
     enabled: true,
   }),
 });
@@ -334,7 +334,7 @@ r = requests.post(
         "itemsFrom": {"url": "/api/sample/loans", "path": "$[*]", "map": {"accountId": "$.id"}},
         "output": {"type": "folder", "folder": "monthly"},
         "fileName": "{Parameters.accountId}",
-        "webhook": "https://your-app/hooks/reportwright",
+        "webhook": "https://your-app/hooks/reportleaf",
         "enabled": True,
     },
     timeout=30,

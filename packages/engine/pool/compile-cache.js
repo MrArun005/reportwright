@@ -22,7 +22,7 @@ export function compileCacheDir(env = process.env, home = os.homedir()) {
     // only under the home folder (or %LOCALAPPDATA%): a shared base such as /tmp could be swapped under us (TOCTOU)
     const roots = [home, process.platform === 'win32' ? env.LOCALAPPDATA : undefined].filter((r) => r && path.isAbsolute(r));
     if (!roots.some((r) => inside(/** @type {string} */ (r), path.resolve(base)))) return undefined;
-    const dir = path.join(base, 'reportwright', 'compile-cache');
+    const dir = path.join(base, 'reportleaf', 'compile-cache');
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     const st = fs.lstatSync(dir);
     if (!st.isDirectory() || st.isSymbolicLink()) return undefined;

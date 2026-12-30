@@ -1,5 +1,5 @@
 // @ts-check
-// The Designer's Import action: a JasperReports, SSRS or BIRT design (XML) through the importers, or a ReportWright
+// The Designer's Import action: a JasperReports, SSRS or BIRT design (XML) through the importers, or a ReportLeaf
 // definition (.pw.json). Pure: the Designer decides what to do with the result.
 import { importXmlReport } from '../importers/index.js';
 import { shapeErrors } from '../engine/schema/shape.js';

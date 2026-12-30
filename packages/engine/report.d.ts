@@ -1,6 +1,6 @@
-// Types for a ReportWright report definition (reportwright/report@1), the JSON that render() takes.
+// Types for a ReportLeaf report definition (reportleaf/report@1), the JSON that render() takes.
 // GENERATED from src/engine/schema/report.schema.js by scripts/gen-report-types.mjs: do not edit by hand.
-// The same schema is published as @reportwright/engine/schema.json, and validate() checks against it.
+// The same schema is published as @reportleaf/engine/schema.json, and validate() checks against it.
 // Any value marked Expr may be a literal or an expression string starting with "=" (e.g. "=Fields.amount").
 
 /** A literal value or an expression ("=Sum(Fields.amount)"). */
@@ -162,6 +162,7 @@ export interface Table extends ItemBase {
   type: 'table';
   columns: {
     width: number;
+    hidden?: Expr<boolean>;
     [key: string]: unknown;
   }[];
   header?: TableRow[];
@@ -188,6 +189,8 @@ export interface Table extends ItemBase {
 }
 export interface Container extends ItemBase {
   type: 'container';
+  /** its items lie over each other: drawn in the order of the list, the last on top */
+  layered?: boolean;
   items: Item[];
 }
 export interface List extends ItemBase {
@@ -321,6 +324,8 @@ export interface Chart extends ItemBase {
   showTotal?: boolean;
   /** total bar label */
   totalLabel?: string;
+  /** the total's label */
+  totalStyle?: Style;
   /** total colour */
   totalColor?: string;
   /** bar start (date or number) */
@@ -461,6 +466,8 @@ export interface PivotGroup {
   /** a total of this group's instances inside the group above (the first group's total is the grand total) */
   total?: 'none' | 'before' | 'after';
   totalLabel?: string;
+  /** a column group without a header row of its own: the value headers under it say it all (several values, no total) */
+  hideHeader?: boolean;
   collapsible?: boolean;
   initiallyCollapsed?: boolean;
   /** row groups: the header column's width and title */
@@ -472,6 +479,16 @@ export interface PivotValue {
   value: Expr;
   name?: string;
   label?: string;
+  /** the formula of its total cells, when it is not value */
+  totalValue?: Expr;
+  /** shown where a row and a column have no data (blank when absent) */
+  empty?: Expr;
+  /** the value's cells in the total rows */
+  totalStyle?: Style;
+  /** the value's cells in the total columns (bold when absent) */
+  columnTotalStyle?: Style;
+  /** the value's header, over the matrix's headerStyle */
+  headerStyle?: Style;
   format?: string;
   show?: 'value' | 'percentOfTotal' | 'percentOfRow' | 'percentOfColumn';
   width?: number;
@@ -500,6 +517,7 @@ export interface Matrix extends ItemBase {
   repeatHeader?: boolean;
   headerStyle?: Style;
   cellStyle?: Style;
+  cornerStyle?: Style;
   totalStyle?: Style;
 }
 export interface Subreport extends ItemBase {
@@ -523,6 +541,8 @@ export interface Band {
   items: Item[];
   printOnFirstPage?: boolean;
   printOnLastPage?: boolean;
+  /** page header and footer: in a subreport, printed once, before and after its body (left out when absent) */
+  printInSubreport?: boolean;
   columns?: {
     count: number;
     gap?: number;
@@ -595,13 +615,13 @@ export interface DataSet {
   sort?: SortSpec[];
   [key: string]: unknown;
 }
-/** A ReportWright report definition (reportwright/report@1).
+/** A ReportLeaf report definition (reportleaf/report@1).
  * @example
- * {"$schema":"reportwright/report@1","name":"Invoice","page":{"size":"A4","margins":[36,36,36,36]},"dataSources":[{"name":"orders","type":"json","data":{"rows":[{"customer":"Asha Rao","amount":1200.5}]}}],"dataSets":[{"name":"Rows","source":"orders","path":"$.rows"}],"sections":{"body":{"items":[{"type":"textbox","name":"Title","x":0,"y":0,"w":300,"h":24,"value":"Invoice","style":{"fontSize":18,"fontWeight":"bold"}},{"type":"table","name":"Lines","x":0,"y":40,"w":400,"h":40,"dataSet":"Rows","columns":[{"width":250},{"width":150}],"header":[{"height":18,"cells":[{"value":"Customer","colSpan":1},{"value":"Amount"}]}],"detail":[{"height":18,"cells":[{"value":"=Fields.customer"},{"value":"=Fields.amount","style":{"format":"C2"}}]}],"footer":[{"height":18,"cells":[{"value":"Total","colSpan":2}]}]}]}}}
+ * {"$schema":"reportleaf/report@1","name":"Invoice","page":{"size":"A4","margins":[36,36,36,36]},"dataSources":[{"name":"orders","type":"json","data":{"rows":[{"customer":"Asha Rao","amount":1200.5}]}}],"dataSets":[{"name":"Rows","source":"orders","path":"$.rows"}],"sections":{"body":{"items":[{"type":"textbox","name":"Title","x":0,"y":0,"w":300,"h":24,"value":"Invoice","style":{"fontSize":18,"fontWeight":"bold"}},{"type":"table","name":"Lines","x":0,"y":40,"w":400,"h":40,"dataSet":"Rows","columns":[{"width":250},{"width":150}],"header":[{"height":18,"cells":[{"value":"Customer","colSpan":1},{"value":"Amount"}]}],"detail":[{"height":18,"cells":[{"value":"=Fields.customer"},{"value":"=Fields.amount","style":{"format":"C2"}}]}],"footer":[{"height":18,"cells":[{"value":"Total","colSpan":2}]}]}]}}}
  */
 export interface Report {
-  /** reportwright/report@1; pagewright/report@1 (deprecated, the name before the rename) is the same format. */
-  $schema: 'reportwright/report@1' | 'pagewright/report@1';
+  /** reportleaf/report@1; reportwright/report@1 and pagewright/report@1 (deprecated, the names before the renames) are the same format. */
+  $schema: 'reportleaf/report@1' | 'reportwright/report@1' | 'pagewright/report@1';
   name?: string;
   description?: string;
   locale?: string;

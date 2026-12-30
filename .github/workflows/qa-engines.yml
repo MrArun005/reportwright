@@ -1,5 +1,5 @@
 # QA suite engines: wraps the deep benchmark (bench-deep-run.yml, groups: create-engines bulk) and grades it into the QA contract
-# (qa/rival-best/lib/grade_bench.py has the PASS/WARN/FAIL rule). A loss is a result, never tuned away.
+# (tests/qa/rival-best/lib/grade_bench.py has the PASS/WARN/FAIL rule). A loss is a result, never tuned away.
 name: qa-engines
 on:
   workflow_call:
@@ -25,7 +25,7 @@ jobs:
       groups: "create-engines bulk"
       engine_ref: ${{ inputs.engine_ref || inputs.ref }}
       prefix: qa-engines-
-      control: qa/rival-best/push-tier
+      control: tests/qa/rival-best/push-tier
       workflow: qa-engines.yml
       title: "QA: report engines"
     secrets: inherit
@@ -42,7 +42,7 @@ jobs:
           name: qa-engines-bench-deep-results
           path: bench-out
       - name: Grade
-        run: python3 qa/rival-best/lib/grade_bench.py bench-out/results.json engines engines out --expect JasperReports "JasperReports did not start" --expect BIRT "BIRT did not start (bench-add-engines work, unfinished)" --expect FastReport "FastReport did not start (bench-add-engines work)" --expect SSRS "SSRS needs the windows-latest job; it produced no comparable result"
+        run: python3 tests/qa/rival-best/lib/grade_bench.py bench-out/results.json engines engines out --expect JasperReports "JasperReports did not start" --expect BIRT "BIRT did not start (bench-add-engines work, unfinished)" --expect FastReport "FastReport did not start (bench-add-engines work)" --expect SSRS "SSRS needs the windows-latest job; it produced no comparable result"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

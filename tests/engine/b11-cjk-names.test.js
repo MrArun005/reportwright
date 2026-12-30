@@ -1,4 +1,4 @@
-// N10 (0.13.0 retest): the CJK fonts @reportwright/fonts-cjk downloads are variable TrueType fonts whose default is
+// N10 (0.13.0 retest): the CJK fonts @reportleaf/fonts-cjk downloads are variable TrueType fonts whose default is
 // Thin. The subset is cut at Regular and renamed (subset.js), but the PDF's BaseFont was built from the full font's
 // PostScript name, so pdffonts said NotoSansJP-Thin. Both writers now name the face by the subset they embed.
 import { describe, it, expect } from 'vitest';
@@ -61,7 +61,7 @@ describe('N10: a variable font is named in the PDF by the weight it is drawn at'
   });
 });
 
-// the real fonts, when downloaded (npx reportwright-fonts-cjk, or REPORTWRIGHT_FONTS_DIR): skipped otherwise
+// the real fonts, when downloaded (npx reportleaf-fonts-cjk, or REPORTLEAF_FONTS_DIR): skipped otherwise
 const jp = fontPath('NotoSansJP.ttf'), kr = fontPath('NotoSansKR.ttf');
 const hasPoppler = (() => { try { execFileSync('pdftotext', ['-v'], { stdio: 'ignore' }); return true; } catch { return false; } })();
 describe.skipIf(!jp || !kr)('N10: the downloaded Noto Sans JP and KR', () => {

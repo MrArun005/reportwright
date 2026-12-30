@@ -31,6 +31,20 @@ describe('pw render', () => {
     expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
     expect(pdf.toString('latin1')).toContain('pdfaid:part>2');
   });
+  it('prints each warning once, at most 20, then how many more', () => {
+    const file = path.join(tmp, 'warn.pw.json');
+    const def = (n) => ({ $schema: 'reportleaf/report@1', page: { size: 'A4' }, sections: { body: { height: 400, items: Array.from({ length: n }, (_, i) => ({ type: 'textbox', name: `B${i}`, x: 0, y: i * 12, w: 100, h: 12, value: `=Fields.nope(${i}` })) } } });
+    for (const [n, f] of [[2, 'pdf'], [25, 'txt']]) {
+      fs.writeFileSync(file, JSON.stringify(def(n)));
+      const r = run(['render', file, '-f', f, '-o', path.join(tmp, 'warn.out')]);
+      expect(r.code).toBe(0);
+      const said = r.err.split('\n').filter(l => l.startsWith('pw: warning: '));
+      expect(new Set(said).size).toBe(said.length);
+      expect(said.length).toBe(Math.min(n, 20));
+      expect(said[0]).toMatch(/B0/);
+      if (n > 20) expect(r.err).toMatch(/pw: and 5 more/); else expect(r.err).not.toMatch(/more/);
+    }
+  });
   it('explains a relative data URL it cannot load', () => {
     const r = run(['render', 'reports/loan-statement.pw.json', '-p', 'accountId=LN-2026-004417', '-f', 'txt', '-o', '-']);
     expect(r.code).toBe(1);
@@ -83,6 +97,14 @@ describe('pw diff', () => {
   });
 });
 
+it('--help and -h print the help on stdout and exit 0', () => {
+  for (const a of [['--help'], ['-h'], ['help'], ['render', '--help']]) {
+    const r = run(a);
+    expect([r.code, r.err]).toEqual([0, '']);
+    expect(r.out).toMatch(/pw render <report/);
+  }
+});
+
 it('unknown commands print the help', () => {
   const r = run(['frobnicate']);
   expect(r.code).toBe(2);
@@ -95,7 +117,7 @@ describe('pw import (B5: coming from JasperReports)', () => {
     const r = run(['import', 'tests/fixtures/jrxml/corpus/jr6-table-TableReport.jrxml', '-o', out]);
     expect(r.code).toBe(0);
     expect(r.err).toMatch(/items \(\d+ mapped/);
-    expect(JSON.parse(fs.readFileSync(out, 'utf8')).$schema).toBe('reportwright/report@1');
+    expect(JSON.parse(fs.readFileSync(out, 'utf8')).$schema).toBe('reportleaf/report@1');
     expect(run(['render', out, '-f', 'txt', '-o', '-']).code).toBe(0);
   });
 });

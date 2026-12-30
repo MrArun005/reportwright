@@ -124,7 +124,7 @@ step('HTML (interactive) of Sales Explorer: a group expands and a drill-through 
 await p.goto(`${BASE}/viewer/sales-explorer`);
 await ready();
 f = await download('export-html');
-assert.match(f.bytes.toString('utf8', 0, 400), /ReportWright interactive HTML/, 'the interactive file, not a silent static fallback');
+assert.match(f.bytes.toString('utf8', 0, 400), /ReportLeaf interactive HTML/, 'the interactive file, not a silent static fallback');
 const ifile = '/tmp/shots/exports-b2-interactive.html';
 fs.writeFileSync(ifile, f.bytes);
 const opened = [];

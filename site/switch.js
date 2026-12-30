@@ -1,4 +1,4 @@
-// "Switch to ReportWright" page. Imports run in this page (site/switch/importers.js is src/importers bundled by
+// "Switch to ReportLeaf" page. Imports run in this page (site/switch/importers.js is src/importers bundled by
 // scripts/build-switch-importers.mjs); nothing is uploaded. The designer and viewer mount the way site.js does.
 import { INVOICE_REPORT, RW_CODE, OTHERS, CONCEPTS } from './switch/snippets.js';
 
@@ -110,12 +110,12 @@ function showResult() {
   $('#res-warn').replaceChildren(...(warnings.length ? warnings : ['The importer had nothing to report for this file.']).map(w => el('li', { textContent: w })));
   const sql = (definition.dataSources || []).filter(s => s.type === 'sql');
   $('#res-note').textContent = sql.length
-    ? `${sql.length === 1 ? 'A data source in this report reads from a SQL database' : sql.length + ' data sources in this report read from SQL databases'}. SQL runs on the ReportWright server, not in this page, so the Preview tab shows the layout without those rows. The connection string is never imported.`
+    ? `${sql.length === 1 ? 'A data source in this report reads from a SQL database' : sql.length + ' data sources in this report read from SQL databases'}. SQL runs on the ReportLeaf server, not in this page, so the Preview tab shows the layout without those rows. The connection string is never imported.`
     : '';
   $('#res-note').textContent += (sql.length ? ' ' : '') + 'If the file points at images by URL, the preview fetches them, as a browser would.';
 }
 
-// SQL runs on the ReportWright server, so in this page a SQL source is previewed as an empty JSON source: the layout, no rows.
+// SQL runs on the ReportLeaf server, so in this page a SQL source is previewed as an empty JSON source: the layout, no rows.
 const previewable = (def) => ({ ...def, dataSources: (def.dataSources || []).map(s => (s.type === 'sql' ? { name: s.name, type: 'json', data: [] } : s)) });
 
 async function open() {
@@ -182,7 +182,7 @@ const GAPS = [
     'Background, no-data and last-page-footer bands are noted, not kept. Relative image paths need a full URL or data URI.',
   ]],
   ['BIRT', 'API.md "BIRT import"; 29 samples, 99.5% of 649 items kept', [
-    'Charts become ReportWright charts (bar, line, area, pie, scatter, bubble, stock, radar, meter); Gantt and difference charts are noted. Event scripts that only set a style (<code>this.getStyle().color = …</code>, also under an <code>if</code>) become style expressions; other scripts and items from libraries are not converted (noted).',
+    'Charts become ReportLeaf charts (bar, line, area, pie, scatter, bubble, stock, radar, meter); Gantt and difference charts are noted. Event scripts that only set a style (<code>this.getStyle().color = …</code>, also under an <code>if</code>) become style expressions; other scripts and items from libraries are not converted (noted).',
     'HTML values show as text.',
     'Several master pages: only the first is used.',
     'Joint and scripted data sets get a note; flat-file, XML and scripted sources need a JSON source pointed at the data.',
@@ -197,7 +197,7 @@ $('#gap-grid').append(...GAPS.map(([t, src, items]) => {
 $('#code-gap-grid').append(...[
   ['A rewrite, once', ['There is no code-to-definition converter. You describe the layout as a report definition, by hand or in the designer; the concept map above is the translation guide.', 'Logic that lived in your code (loops, conditionals, number formatting) becomes expressions, table groups and cell formats.']],
   ['Output differences', ['Word export leaves charts out.', 'Word and Excel exports draw no rounded corners.', 'Scripts beyond the bundled fonts (for example Sinhala, Tibetan, Malayalam) need an uploaded font.']],
-  ['What you give up', ['Puppeteer renders anything a browser can; ReportWright lays out its own report items, so arbitrary HTML and CSS pages are not what it takes in.', 'pdfmake, react-pdf and PDFKit run entirely in your code; ReportWright\'s designer and viewer are extra parts you adopt (or ignore: <code>render()</code> and <code>exportPdf()</code> work alone in Node).']],
+  ['What you give up', ['Puppeteer renders anything a browser can; ReportLeaf lays out its own report items, so arbitrary HTML and CSS pages are not what it takes in.', 'pdfmake, react-pdf and PDFKit run entirely in your code; ReportLeaf\'s designer and viewer are extra parts you adopt (or ignore: <code>render()</code> and <code>exportPdf()</code> work alone in Node).']],
 ].map(([t, items]) => {
   const a = el('article', {}, el('h3', { textContent: t }));
   const ul = el('ul'); for (const i of items) ul.append(el('li', { innerHTML: i })); a.append(ul);

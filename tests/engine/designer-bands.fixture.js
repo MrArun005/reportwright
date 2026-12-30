@@ -3,7 +3,7 @@ import { newDesignerStore, activateStore, findItem } from '../../src/designer/st
 
 const tb = (id, x, y, h = 20) => ({ id, type: 'textbox', name: id.toUpperCase(), x, y, w: 100, h, value: 'x' });
 const report = () => ({
-  $schema: 'reportwright/report@1',
+  $schema: 'reportleaf/report@1',
   name: 'R',
   page: { size: 'A4' },
   dataSources: [],

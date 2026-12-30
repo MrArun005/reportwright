@@ -1,6 +1,6 @@
-# Self-hosting ReportWright
+# Self-hosting ReportLeaf
 
-Run ReportWright on your own server: the designer, viewer, exports, users, schedules and the API, in one small container. Use it when your data cannot leave your network, or when you do not want per-seat licences.
+Run ReportLeaf on your own server: the designer, viewer, exports, users, schedules and the API, in one small container. Use it when your data cannot leave your network, or when you do not want per-seat licences.
 
 ## In the UI
 
@@ -52,4 +52,4 @@ Not available in the API.
 - Scheduled email: set `PW_SMTP_URL`, `PW_MAIL_FROM` and `PW_MAIL_ALLOWED_DOMAINS`, then run `docker compose up -d` again.
 - Every other setting is an environment variable. Add it under `environment:` in `docker-compose.yml`. See [docs/CONFIG.md](../CONFIG.md).
 - In production the server refuses to answer without a sign-in setup. See the table in `README.md` (Run it).
-- Plain Docker: `docker build -t reportwright .` then `docker run -p 3000:3000 -e PW_BASIC_AUTH=admin:change-me -v pw-data:/app/data -v pw-reports:/app/reports reportwright`.
+- Plain Docker: `docker build -t reportleaf -f deploy/Dockerfile .` then `docker run -p 3000:3000 -e PW_BASIC_AUTH=admin:change-me -v pw-data:/app/data -v pw-reports:/app/reports reportleaf`.

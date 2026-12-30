@@ -1,22 +1,24 @@
 // @ts-check
+import { COLOR_NAMES } from '../colors.js';
 import { shapeErrors } from './shape.js';
 import { checkValue, checkFunctions, parseValue, callIssues, compile, isAggregate, didYouMean, noParam } from '../expr/evaluate.js';
 import { ITEMS } from '../items/index.js';
 import { symbologyError } from '../items/barcode.js';
 import { rowCells } from '../items/cells.js';
 import { REPORT_SCHEMA } from './report.schema.js';
-import { toDate } from '../expr/format.js';
+import { inPoints, lengthErrors, points } from './lengths.js';
+import { toDate, validLocale } from '../expr/format.js';
 import { PAGE_SIZES, normalizePageSize, resolvePage } from '../units.js';
 
-export const SCHEMA_ID = 'reportwright/report@1';
-export const SCHEMA_ALIAS = 'pagewright/report@1'; // deprecated: the name before the rename, still read as the same format
+export const SCHEMA_ID = 'reportleaf/report@1';
+export const SCHEMA_ALIASES = ['reportwright/report@1', 'pagewright/report@1']; // deprecated: the names before the renames, still read as the same format
 
 /** Properties the engine reads on any item, beyond each type's own (its inspector props and defaults). ponytail: a
  *  list; a new item property is added here (or to the type's props) or validate() calls it unknown. */
 const ITEM_KEYS = new Set(('id type name x y w h style styleName items hidden layer locked label alt value dataSet canGrow canShrink action bookmark tooltip '
   + 'keepTogether pageBreakBefore pageBreakAfter pageBreakBetween newSection filters sort groups groupBy groupAdjacent inheritRows columns header detail '
   + 'footer repeatHeader widowControl noRowsText pageBreakEvery cells rows rowGroup rowGroups columnGroup columnGroups values value valueFormat rowSort columnSort '
-  + 'rowTotals columnTotals cellStyle headerStyle totalStyle corner partProps library part properties overflow overflowTo src fit headingLevel '
+  + 'rowTotals columnTotals cellStyle headerStyle totalStyle corner cornerStyle layered partProps library part properties overflow overflowTo src fit headingLevel '
   + 'rotate shrinkToFit minFontSize shrinkStep tocDots tocLink tocPage format chartType series seriesGroup category title legend palette stacked '
   + 'valueAxis xTitle maxCategories outliers categorySort categoryFormat showValues labelPosition symbology quietZone report params text toggle '
   + 'initiallyCollapsed collapsible expandLevels repeatColumns columnGap rowHeaderWidth anim animation visual comment notes description').split(' '));
@@ -33,13 +35,14 @@ function looksLikeLink(it) {
   return b > 150 && b > r + 60 && b > g + 30; // a blue: #2563eb, #0000ee, #1a0dab
 }
 /** Report-level properties. */
+const FIELD_TYPES = [...REPORT_SCHEMA.$defs.Field.properties.type.enum, 'list', 'object'];
 const DEF_KEYS = new Set(('$schema name description locale currency timeZone page parameters dataSources dataSets styles sections functions layers '
   + 'images theme themeDef master nullPropagation caseSensitive naturalSort nullOrder collation arithmetic bandRows version id tags author folder '
   + 'stylesheet parts partProperties dashboard comment notes customCode libraries liveParameters parameterLayout drafts history nonFinite').split(' '));
 for (const k of Object.keys(REPORT_SCHEMA.$defs.Report.properties)) DEF_KEYS.add(k); // the schema's, too
 export { didYouMean };
-/** Colour names the renderer reads (exporters/color.js; the engine does not import the exporters). Another word is not drawn. */
-const COLOUR_NAMES = ['black', 'white', 'red', 'green', 'blue', 'gray', 'grey', 'orange', 'yellow'];
+/** Colour names the renderer reads (engine/colors.js). Another word is not drawn. */
+const COLOUR_NAMES = Object.keys(COLOR_NAMES);
 const COLOUR_KEYS = ['color', 'backgroundColor', 'fill', 'stroke', 'textDecorationColor'];
 /** A standard numeric format code with a stray letter after it: "N2x" (the code is "N2"). */
 const NUMERIC_FORMAT = /^([CcNnFfPpEeXxGgRr])(\d{1,2})[A-Za-z]/;
@@ -50,14 +53,23 @@ const SORT_ALIAS = { expr: 'by', expression: 'by', field: 'by', direction: 'dir'
 /** Warnings for a style object: an unknown colour name, a numeric format code with a stray letter. */
 /** Style properties the schema lists (it allows others: the engine reads a few more, e.g. direction). */
 const STYLE_KEYS = Object.keys(REPORT_SCHEMA.$defs.Style.properties);
+/** Style properties that are one of a few words. @type {[string, string[]][]} */
+const STYLE_WORDS = [['textAlign', ['left', 'center', 'right', 'justify', 'auto', 'start', 'end', 'general']], ['verticalAlign', ['top', 'middle', 'bottom']], ['fontWeight', ['normal', 'bold']], ['fontStyle', ['normal', 'italic']]];
 function styleIssues(st, label, out) {
   if (!st || typeof st !== 'object' || Array.isArray(st)) return;
   // a near miss of a style property ("fontWieght") is ignored silently otherwise; another name may be read, so says nothing
   for (const k in st) { const g = !STYLE_KEYS.includes(k) && didYouMean(k, STYLE_KEYS); if (g) out.push(`${label}: unknown style property "${k}" (did you mean "${g}"?); it is ignored`); }
+  for (const [k, list] of STYLE_WORDS) {
+    const v = st[k];
+    if (typeof v !== 'string' || !v || v.startsWith('=') || list.includes(v) || (k === 'fontWeight' && Number(v) > 0)) continue;
+    out.push(`${label}: ${k} "${v}" is not one of ${list.join(', ')}${v === 'centre' || (v === 'center' && k === 'verticalAlign') ? ` (did you mean "${k === 'textAlign' ? 'center' : 'middle'}"?)` : ''}; it is ignored`);
+  }
+  if (typeof st.fontSize === 'string' && !st.fontSize.startsWith('=') && !(Number(points(st.fontSize)) > 0) || (typeof st.fontSize === 'number' && st.fontSize <= 0)) out.push(`${label}: fontSize ${JSON.stringify(st.fontSize)} is not a size (a number of points above 0, or such as "12pt"), so the text is not drawn as meant`);
   for (const k of COLOUR_KEYS) {
     const v = st[k];
     if (typeof v !== 'string' || v.startsWith('=')) continue;
     const s = v.trim().toLowerCase();
+    if (s.startsWith('#') && !/^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/.test(s)) out.push(`${label}: "${v}" is not a hex colour (#rgb or #rrggbb), so it is not drawn`);
     if (!/^[a-z]+$/.test(s) || COLOUR_NAMES.includes(s) || s === 'none' || s === 'transparent') continue;
     const g = didYouMean(s, COLOUR_NAMES);
     out.push(`${label}: "${v}" is not a colour name the report can draw${g ? ` (did you mean "${g}"?)` : ''}; use a name such as "red" or a hex colour such as "#dc2626"`);
@@ -145,20 +157,24 @@ const ownKeys = (type) => {
  * Structural checks. Errors stop the render; warnings do not. exprErrors: the errors that are an item's expression
  * that does not parse. They are in `errors` too (the designer shows them), but render() goes on and draws #Error in
  * that item or cell with a warning, as SSRS does.
- * @param {any} def
+ * @param {any} def0
  */
-export function validate(def) {
+export function validate(def0) {
   // checkOnly: errors a render reports itself where it meets them (an unknown function, a symbology): non-fatal, and
   // left out of the render's own warnings so they are not said twice
   // hints: warnings about one item that prints nothing or not what is meant (also in warnings); the designer's Issues
   // panel lists them with the errors
   const errors = [], warnings = [], exprErrors = [], checkOnly = [], hints = [];
-  if (!def || typeof def !== 'object') return { errors: ['The report definition is empty'], warnings, exprErrors, checkOnly, hints };
+  if (!def0 || typeof def0 !== 'object') return { errors: [typeof def0 === 'string' && def0.trim() ? 'The report definition is text, not an object: read it with JSON.parse() first' : 'The report definition is empty'], warnings, exprErrors, checkOnly, renderSays: [], hints };
+  let def = def0;
   // a band or an item list of the wrong shape: the checks below would walk it
   const shape = shapeErrors(def);
   if (shape.length) return { errors: shape, warnings, exprErrors, checkOnly, renderSays: [], hints };
+  def = inPoints(def); // "2cm" and "40" are sizes too
+  for (const e of lengthErrors(def)) errors.push(e);
+  if (def.locale && typeof def.locale === 'string' && !validLocale(def.locale)) warnings.push(`The locale "${def.locale}" is not known (write it as en-US, de-DE or fr-FR), so numbers and dates are as in en-US`);
   if (!def.$schema) warnings.push(`The report has no "$schema", so an editor cannot check it; add "$schema": "${SCHEMA_ID}" at the top. It renders as before.`);
-  if (def.$schema && def.$schema !== SCHEMA_ID && def.$schema !== SCHEMA_ALIAS) warnings.push(`Unknown schema "${def.$schema}". Expected "${SCHEMA_ID}".`);
+  if (def.$schema && def.$schema !== SCHEMA_ID && !SCHEMA_ALIASES.includes(def.$schema)) warnings.push(`Unknown schema "${def.$schema}". Expected "${SCHEMA_ID}".`);
   for (const k of Object.keys(def)) if (!DEF_KEYS.has(k) && !k.startsWith('_')) { const g = didYouMean(k, DEF_KEYS); warnings.push(`Unknown report property "${k}"${g ? ` (did you mean "${g}"?)` : ''}; it is ignored`); }
   const body = def.sections?.body;
   if (!body || (Array.isArray(body) && !body.length)) errors.push('The report has no body section');
@@ -219,6 +235,7 @@ export function validate(def) {
       if (d.relation.path != null && typeof d.relation.path !== 'string') errors.push(`Data set "${d.name}": the relation path must be text, e.g. $.items[*]`);
     } else if (!srcNames.has(d.source)) errors.push(`Data set "${d.name}" uses the source "${d.source}", which does not exist`);
     dsNames.add(d.name);
+    for (const f of Array.isArray(d.fields) ? d.fields : []) if (f?.type && !FIELD_TYPES.includes(f.type)) { const g = didYouMean(String(f.type), FIELD_TYPES); if (g) warnings.push(`Data set "${d.name}": the field "${f.name}" has the type "${f.type}", which is not one (did you mean "${g}"?); it is ignored`); }
     if (Array.isArray(d.sort)) sortIssues(d.sort, `Data set "${d.name}"`, warnings, known);
     if (Array.isArray(d.filters)) { filterIssues(d.filters, `Data set "${d.name}"`, warnings); filterShape(d.filters, `Data set "${d.name}"`, errors); }
   }
@@ -230,7 +247,7 @@ export function validate(def) {
     if (err) { errors.push(`${label}: ${err}`); exprErrors.push(`${label}: ${err}`); }
   };
   // PageNumber and TotalPages anywhere in the body (a cell, a group header, an item inside a list or a cell): the body
-  // is laid out before it is paginated, so they show 1 there. SSRS refuses them; ReportWright warns once per item.
+  // is laid out before it is paginated, so they show 1 there. SSRS refuses them; ReportLeaf warns once per item.
   const PAGE_GLOBALS = /Globals\s*[.!]\s*(PageNumber|TotalPages)/i;
   const paged = new Set();
   const scan = (n, label, depth) => {
@@ -262,7 +279,7 @@ export function validate(def) {
         if (names.has(it.name)) warnings.push(`Two items have the name "${it.name}"`);
         names.add(it.name);
       }
-      for (const k of ['x', 'y', 'w', 'h']) if (typeof it[k] !== 'number' || Number.isNaN(it[k])) errors.push(`${label}: "${k}" must be a number`);
+      for (const k of ['x', 'y', 'w', 'h']) if (typeof it[k] !== 'number' || Number.isNaN(it[k])) errors.push(`${label}: "${k}" must be a number${typeof it[k] !== 'string' ? '' : ` of points (or a size such as "2cm" or "1in"), not ${JSON.stringify(it[k])?.slice(0, 40)}`}`);
       if (looksLikeLink(it)) warnings.push(`${label}: its text looks like a link (underlined, in a link colour) but it has no action; give it one (Action) or a plain style`);
       styleIssues(it.style, label, warnings);
       formatIssue(it.format, label, warnings);
@@ -315,6 +332,7 @@ export function validate(def) {
       if (it.type === 'table') {
         for (const g of it.groups || []) for (const e of ['expr', 'parent', 'sortBy']) check(where, g?.[e], `${label} group`);
         if (!Array.isArray(it.columns) || !it.columns.length) errors.push(`${label}: the table has no columns`);
+        for (const c of Array.isArray(it.columns) ? it.columns : []) check(where, c?.hidden, `${label} column`);
         if (where !== 'body') errors.push(`${label}: tables can only be in the body`);
         for (const part of ['header', 'detail', 'footer']) {
           for (const row of it[part] || []) for (const c of row.cells || []) if (c) check(where, c.value, `${label} ${part} cell`);
@@ -332,6 +350,15 @@ export function validate(def) {
     }
   }
   for (const e of new Set(refErrors)) { errors.push(e); exprErrors.push(e); }
+  // off the paper, or in a band below its end: drawn where nobody sees it, or over the body
+  const pg0 = resolvePage(def.page), sets = (Array.isArray(def.dataSets) ? def.dataSets : []).filter(d => d?.name);
+  for (const [where, items] of lists) for (const it of Array.isArray(items) ? items : []) {
+    const label = it?.name || it?.type;
+    if (typeof it?.x === 'number' && it.x < -pg0.margins.left - 0.5) warnings.push(`${label}: it ${it.x + (Number(it.w) || 0) <= -pg0.margins.left ? 'is' : 'starts'} off the left edge of the page (x is ${it.x}), so ${it.x + (Number(it.w) || 0) <= -pg0.margins.left ? 'it' : 'part of it'} is not seen`);
+    if (typeof it?.y === 'number' && it.y < -pg0.margins.top - 0.5) warnings.push(`${label}: it is above the top of the page (y is ${it.y}), so it is not seen`);
+    if (where !== 'body' && !Array.isArray(body) && typeof it?.y === 'number' && it.y >= Number(def.sections[where]?.height) && Number(def.sections[where]?.height) > 0) warnings.push(`${label}: it starts below its ${where === 'pageHeader' ? 'page header' : 'page footer'} (y is ${it.y}, the band is ${def.sections[where].height} high), so it is drawn over what comes next; make the band higher`);
+    if (it?.type === 'table' && !it.dataSet && sets.length > 1 && JSON.stringify(it.detail ?? '').includes('Fields.')) warnings.push(`${label}: it names no dataSet, and the report has ${sets.length}; add one, e.g. "dataSet": "${sets[0].name}"`);
+  }
   // functions an expression calls that do not exist, anywhere in the report (items, data sets, parameters, functions)
   const custom = new Set((Array.isArray(def.functions) ? def.functions : []).map(f => String(f?.name ?? '').toLowerCase()));
   const callErr = (label, msg) => { const e = `${label}: ${msg}`; if (!errors.includes(e)) { errors.push(e); exprErrors.push(e); checkOnly.push(e); } };
@@ -437,11 +464,16 @@ function inlineFields(def) {
   const names = srcs.length && srcs.every(x => x?.type === 'json' && x.data && typeof x.data === 'object') ? fieldNames(def) : null;
   return names?.size ? names : null;
 }
+/** A row's keys, and those of the lists of rows inside it (a data set may read $.orders[*].lines[*]). @param {any} r @param {Set<string>} names @param {number} depth */
+function rowNames(r, names, depth) {
+  if (!r || typeof r !== 'object' || Array.isArray(r) || depth > 6) return;
+  for (const k of Object.keys(r)) { names.add(k); if (Array.isArray(r[k])) for (const x of r[k].slice(0, 20)) rowNames(x, names, depth + 1); }
+}
 /** Every field name the report knows: the keys of inline (JSON) rows and the data sets' declared fields. */
 function fieldNames(def) {
   const names = new Set();
   // a top-level object is one row (a data set at $.meta); a list is rows
-  for (const x of Array.isArray(def.dataSources) ? def.dataSources : []) if (x?.type === 'json' && x.data && typeof x.data === 'object') for (const v of (Array.isArray(x.data) ? [x.data] : Object.values(x.data))) for (const r of (Array.isArray(v) ? v.slice(0, 200) : [v])) if (r && typeof r === 'object' && !Array.isArray(r)) for (const k of Object.keys(r)) names.add(k);
+  for (const x of Array.isArray(def.dataSources) ? def.dataSources : []) if (x?.type === 'json' && x.data && typeof x.data === 'object') for (const v of (Array.isArray(x.data) ? [x.data] : Object.values(x.data))) for (const r of (Array.isArray(v) ? v.slice(0, 200) : [v])) rowNames(r, names, 0);
   for (const d of Array.isArray(def.dataSets) ? def.dataSets : []) for (const f of Array.isArray(d?.fields) ? d.fields : []) if (f?.name) names.add(f.name);
   return names;
 }
@@ -477,6 +509,7 @@ function itemRefs(it, warnings, fields, params, exprErrors) {
   if (!/line/i.test(String(it.type))) for (const [k, what] of [['w', 'width'], ['h', 'height']]) {
     if (typeof it[k] === 'number' && it[k] <= 0) warnings.push(`${label}: ${what} is ${it[k]}, so the item is not drawn; give it a positive ${what}`);
   }
+  layoutIssues(it, label, warnings);
   const seen = new Set();
   const scan = (node, depth) => {
     if (depth > 64 || node == null) return;
@@ -490,7 +523,7 @@ function itemRefs(it, warnings, fields, params, exprErrors) {
         // a near miss of a declared name (Regoin for Region) is an error; another name stays a warning, as imported
         // reports name their tool's built-in parameters (IS_IGNORE_PAGINATION). render() draws #Error, in the same words
         if (m[1] === 'Parameters' && ![...params].some(p => String(p).toLowerCase() === m[2].toLowerCase())) (didYouMean(m[2], params) ? exprErrors : warnings).push(`${label}: ${noParam(m[2], params)}`);
-        if (m[1] === 'Fields' && fields && !fields.has(m[2])) warnings.push(`${label}: The field "${m[2]}" does not exist; check the spelling, or the data set that has it`);
+        if (m[1] === 'Fields' && fields && !fields.has(m[2]) && ![...fields].some(k => k.toLowerCase() === m[2].toLowerCase())) warnings.push(`${label}: The field "${m[2]}" does not exist; check the spelling, or the data set that has it`);
       }
       return;
     }
@@ -498,6 +531,18 @@ function itemRefs(it, warnings, fields, params, exprErrors) {
     if (typeof node === 'object') for (const [k, v] of Object.entries(node)) if (k !== 'items' && !(v && typeof v === 'object' && v.type && v.name)) scan(v, depth + 1);
   };
   scan(it, 0);
+}
+
+/** Parts of an item that would be left out of the page without a word. @param {any} it @param {string} label @param {string[]} out */
+function layoutIssues(it, label, out) {
+  if (it.type !== 'table' || !Array.isArray(it.columns)) return;
+  const n = it.columns.length;
+  it.columns.forEach((/** @type {any} */ c, /** @type {number} */ i) => { if (typeof c?.width === 'number' && c.width < 0) out.push(`${label}: column ${i + 1} is ${c.width} wide, so it is not drawn; give it a positive width`); });
+  for (const k of ['header', 'detail', 'footer']) for (const row of Array.isArray(it[k]) ? it[k] : []) {
+    const used = Array.isArray(row?.cells) ? row.cells.findLastIndex((/** @type {any} */ c) => c != null && !(c && typeof c === 'object' && !Object.keys(c).length)) + 1 : 0; // null: a placeholder
+    for (const c of Array.isArray(row?.cells) ? row.cells : []) if (c?.style) styleIssues(c.style, `${label} ${k} cell`, out);
+    if (n && used > n) out.push(`${label}: a ${k} row has ${used} cells and the table ${n} column${n > 1 ? 's' : ''}, so the last ${used - n > 1 ? `${used - n} are` : 'one is'} not drawn; add columns`);
+  }
 }
 
 /** A number written as a constant: 80, "80" or "=80"; else null (an expression is not judged). @param {any} v */

@@ -1,5 +1,5 @@
 {
-  "$schema": "reportwright/report@1",
+  "$schema": "reportleaf/report@1",
   "name": "Imported SSRS transcript",
   "locale": "en-US",
   "currency": "USD",

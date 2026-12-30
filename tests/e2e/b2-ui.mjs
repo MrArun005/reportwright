@@ -21,7 +21,7 @@ const errs = [];
 p.on('pageerror', e => errs.push(e.message));
 try {
   const id = await create({
-    $schema: 'reportwright/report@1', name: 'e2e b2 ui', page: { size: 'A4' },
+    $schema: 'reportleaf/report@1', name: 'e2e b2 ui', page: { size: 'A4' },
     dataSources: [{ name: 'src', type: 'json', data: { rows: [{ city: 'Pune' }, { city: 'Delhi' }] } }],
     dataSets: [{ name: 'S', source: 'src', path: '$.rows[*]', fields: [{ name: 'city', type: 'string' }], filters: [{ expr: '=Fields.city', op: '=', value: '=Parameters.City' }] }],
     parameters: [{ name: 'City', type: 'string', nullable: true }],
@@ -127,7 +127,7 @@ try {
   await p.waitForFunction(() => document.querySelector('input.pageno').value === '2');
   await p.locator('.vlink.hit[title*="Far"]').first().click();
   await p.waitForFunction(() => document.querySelector('input.pageno').value === '3');
-  assert.match(await p.title(), /e2e b2 ui · ReportWright/);
+  assert.match(await p.title(), /e2e b2 ui · ReportLeaf/);
   assert.deepEqual(errs, []);
 } finally {
   for (const id of ids) await fetch(`${BASE}/api/reports/${id}`, { method: 'DELETE', headers: H });

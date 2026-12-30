@@ -40,11 +40,11 @@ describe('security headers', () => {
   });
   it('the routes that serve output set them (thumbnail, server render, API render, batch download)', async () => {
     const fs = await import('node:fs');
-    for (const f of ['app/api/reports/[id]/thumb/route.js', 'app/api/reports/[id]/pdf/route.js', 'app/api/v1/render/route.js', 'app/api/v1/batches/[id]/download/route.js'])
+    for (const f of ['src/app/api/reports/[id]/thumb/route.js', 'src/app/api/reports/[id]/pdf/route.js', 'src/app/api/v1/render/route.js', 'src/app/api/v1/batches/[id]/download/route.js'])
       expect(fs.readFileSync(f, 'utf8'), f).toMatch(/\.\.\.outputHeaders\(/);
   });
 });
 
-it('our answer headers go out as x-reportwright-* only (x-pagewright-* removed in 1.0)', () => {
-  expect(rwHeaders({ pages: '2' })).toEqual({ 'x-reportwright-pages': '2' });
+it('our answer headers go out as x-reportleaf-* and, from before the rename, x-reportwright-*', () => {
+  expect(rwHeaders({ pages: '2' })).toEqual({ 'x-reportleaf-pages': '2', 'x-reportwright-pages': '2' });
 });

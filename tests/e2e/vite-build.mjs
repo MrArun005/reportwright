@@ -1,4 +1,4 @@
-// N1: a Vite app that imports @reportwright/viewer builds with no Vite config, and the built app renders a report in the
+// N1: a Vite app that imports @reportleaf/viewer builds with no Vite config, and the built app renders a report in the
 // viewer's Web Worker. The package comes from `npm pack` (what npm users install), its dependencies from this repo's
 // node_modules (no network). Run npm run build:packages first.
 import { chromium } from 'playwright';
@@ -15,17 +15,17 @@ const run = (cmd, args, cwd) => execFileSync(cmd, args, { cwd, encoding: 'utf8',
 // the tarball, unpacked where npm would put it
 const tgz = run('npm', ['pack', path.join(root, 'packages/viewer'), '--pack-destination', tmp, '--silent'], root).trim().split('\n').pop();
 const nm = path.join(tmp, 'node_modules');
-fs.mkdirSync(path.join(nm, '@reportwright/viewer'), { recursive: true });
-run('tar', ['xzf', path.join(tmp, tgz), '-C', path.join(nm, '@reportwright/viewer'), '--strip-components=1'], tmp);
-const pkg = JSON.parse(fs.readFileSync(path.join(nm, '@reportwright/viewer/package.json'), 'utf8'));
+fs.mkdirSync(path.join(nm, '@reportleaf/viewer'), { recursive: true });
+run('tar', ['xzf', path.join(tmp, tgz), '-C', path.join(nm, '@reportleaf/viewer'), '--strip-components=1'], tmp);
+const pkg = JSON.parse(fs.readFileSync(path.join(nm, '@reportleaf/viewer/package.json'), 'utf8'));
 for (const d of [...Object.keys(pkg.dependencies || {}), 'vite']) {
   fs.mkdirSync(path.dirname(path.join(nm, d)), { recursive: true });
   fs.symlinkSync(path.join(root, 'node_modules', d), path.join(nm, d));
 }
-assert.ok(fs.existsSync(path.join(nm, '@reportwright/viewer/dist/engine.worker.js')), 'the package ships the worker');
+assert.ok(fs.existsSync(path.join(nm, '@reportleaf/viewer/dist/engine.worker.js')), 'the package ships the worker');
 
 const definition = {
-  $schema: 'reportwright/report@1', name: 'Vite', page: { size: 'A4', margins: [36, 36, 36, 36] },
+  $schema: 'reportleaf/report@1', name: 'Vite', page: { size: 'A4', margins: [36, 36, 36, 36] },
   dataSources: [{ name: 'orders', type: 'json', data: { rows: [] } }],
   dataSets: [{ name: 'Rows', source: 'orders', path: '$.rows' }],
   sections: { body: { items: [{ type: 'table', name: 'T', x: 0, y: 0, w: 400, h: 40, dataSet: 'Rows', columns: [{ width: 200 }, { width: 200 }],
@@ -35,7 +35,7 @@ const definition = {
 };
 fs.writeFileSync(path.join(tmp, 'package.json'), JSON.stringify({ name: 'vite-app', private: true, type: 'module' }));
 fs.writeFileSync(path.join(tmp, 'index.html'), '<!doctype html><meta charset="utf-8"><div id="r"></div><script type="module" src="/main.js"></script>');
-fs.writeFileSync(path.join(tmp, 'main.js'), `import { mountViewer } from '@reportwright/viewer';
+fs.writeFileSync(path.join(tmp, 'main.js'), `import { mountViewer } from '@reportleaf/viewer';
 mountViewer('#r', { definition: ${JSON.stringify(definition)}, data: { orders: { rows: [{ customer: 'Asha Rao', amount: 1200.5 }] } }, fontsUrl: '/pw-fonts/' });
 `);
 

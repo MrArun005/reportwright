@@ -26,14 +26,14 @@ pw render orders.pw.json -d orders=orders.json -f txt -o orders.txt
 
 ## Through the API
 
-Needs an API key. Each render's warnings come back in the `x-reportwright-warnings` response header. Check it after a render:
+Needs an API key. Each render's warnings come back in the `x-reportleaf-warnings` response header. Check it after a render:
 
 ```bash
 curl -sS -X POST http://localhost:3000/api/v1/render \
   -H "x-api-key: $PW_API_KEY" -H "content-type: application/json" \
   -d '{"template":"loan-statement","format":"pdf","parameters":{"accountId":"LN-2025-001982"}}' \
   -D headers.txt -o statement.pdf
-grep -i x-reportwright-warnings headers.txt
+grep -i x-reportleaf-warnings headers.txt
 ```
 
 The header's format is not given in `docs/API.md`. Read it as text.
@@ -43,7 +43,7 @@ The header's format is not given in `docs/API.md`. Read it as text.
 Check a definition before you render it:
 
 ```js
-import { validate } from '@reportwright/engine';
+import { validate } from '@reportleaf/engine';
 const { errors, warnings } = validate(def);   // { errors, warnings, exprErrors, checkOnly }
 ```
 

@@ -6,8 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { createUser } from '../../src/server/users.js';
 import { clientAddress, unlockLogin } from '../../src/server/limits.js';
-import { POST as login } from '../../app/api/auth/login/route.js';
-import { PATCH as userPatch } from '../../app/api/users/[email]/route.js';
+import { POST as login } from '../../src/app/api/auth/login/route.js';
+import { PATCH as userPatch } from '../../src/app/api/users/[email]/route.js';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pw-r1a-login-'));
 const ENV = { PW_AUTH: 'users', PW_SESSION_SECRET: 'r1a-secret-'.padEnd(48, 'x'), PW_STORAGE: `sqlite:${path.join(tmp, 's.db')}` };

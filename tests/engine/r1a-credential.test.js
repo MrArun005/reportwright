@@ -16,7 +16,7 @@ beforeAll(async () => {
   Object.assign(process.env, { PW_AUTH: 'users', PW_SESSION_SECRET: 'pw-cred-'.padEnd(48, 'x'), PW_STORAGE: `sqlite:${path.join(tmp, 's.db')}` });
   globalThis.__pwPeers = true;
   limits = await import('../../src/server/limits.js');
-  ({ POST: login } = await import('../../app/api/auth/login/route.js'));
+  ({ POST: login } = await import('../../src/app/api/auth/login/route.js'));
   await (await import('../../src/server/users.js')).createUser({ email: 'admin@x.test', role: 'admin', password: PW });
 });
 afterAll(() => { for (const k of Object.keys(process.env)) if (!(k in keep)) delete process.env[k]; Object.assign(process.env, keep); delete globalThis.__pwPeers; fs.rmSync(tmp, { recursive: true, force: true }); });
@@ -24,7 +24,7 @@ afterAll(() => { for (const k of Object.keys(process.env)) if (!(k in keep)) del
 // the functions that verify a presented secret, and the compare primitive
 const VERIFIERS = ['authenticate', 'verifyPassword', 'checkSecondFactor', 'enableTwoFactor', 'enrolCodeOk', 'useReset', 'proxySecretOk', 'linkOk', 'readMfa', 'useCode', 'matchStep'];
 // calls that are inside the verifiers themselves (a verifier built from another), file → names
-const INTERNAL = { 'src/server/users.js': ['verifyPassword', 'useCode', 'matchStep'], 'src/server/totp.js': ['matchStep'], 'proxy.js': ['proxySecretOk'] };
+const INTERNAL = { 'src/server/users.js': ['verifyPassword', 'useCode', 'matchStep'], 'src/server/totp.js': ['matchStep'], 'src/proxy.js': ['proxySecretOk'] };
 // where timingSafeEqual may appear: inside a verifier, or a signature check that is not a presented secret
 // (session.js readToken: the HMAC of our own session cookies, 256-bit; sso.js: IdP state values)
 const COMPARE_FILES = ['src/server/users.js', 'src/server/totp.js', 'src/server/session.js', 'src/server/auth.js', 'src/server/basicAuth.js', 'src/server/jobs.js', 'src/server/sso.js'];
@@ -40,7 +40,7 @@ function walk(d, out = []) {
 describe('the credential ratchet', () => {
   it('every call of a verifier is inside checkCredential (or inside another verifier)', () => {
     const bad = [];
-    for (const f of [...walk('app'), ...walk('src/server'), 'proxy.js']) {
+    for (const f of [...walk('src/app'), ...walk('src/server'), 'src/proxy.js']) {
       const lines = fs.readFileSync(path.join(ROOT, f), 'utf8').split('\n');
       lines.forEach((l, i) => {
         if (/^\s*(\/\/|\*)/.test(l)) return;
@@ -57,15 +57,15 @@ describe('the credential ratchet', () => {
 
   it('the paths: password, TOTP/recovery/enrolment, reset, API key, basic auth, proxy secret, download link, pending 2FA', () => {
     const uses = (f, kind) => expect(fs.readFileSync(path.join(ROOT, f), 'utf8')).toMatch(new RegExp(`checkCredential\\(\\{ kind: '${kind}'`));
-    uses('app/api/auth/login/route.js', 'password');
-    uses('app/api/account/2fa/route.js', 'password');
-    for (const f of ['app/api/auth/mfa/route.js', 'app/api/auth/mfa/setup/route.js', 'app/api/account/2fa/route.js']) uses(f, 'mfa');
-    uses('app/api/auth/mfa/route.js', 'mfa-pending');
-    uses('app/api/auth/reset/confirm/route.js', 'reset');
+    uses('src/app/api/auth/login/route.js', 'password');
+    uses('src/app/api/account/2fa/route.js', 'password');
+    for (const f of ['src/app/api/auth/mfa/route.js', 'src/app/api/auth/mfa/setup/route.js', 'src/app/api/account/2fa/route.js']) uses(f, 'mfa');
+    uses('src/app/api/auth/mfa/route.js', 'mfa-pending');
+    uses('src/app/api/auth/reset/confirm/route.js', 'reset');
     uses('src/server/auth.js', 'apikey');
     uses('src/server/basicAuth.js', 'basic');
-    uses('proxy.js', 'proxy');
-    uses('app/api/v1/batches/[id]/download/route.js', 'link');
+    uses('src/proxy.js', 'proxy');
+    uses('src/app/api/v1/batches/[id]/download/route.js', 'link');
   });
 });
 
@@ -144,7 +144,7 @@ describe('checkCredential: caps and device cookies (OWASP)', () => {
     const sessionCookie = res.headers.getSetCookie().find(c => c.startsWith('pw_session=')).split(';')[0];
     for (let i = 0; i < 10; i++) await as('sess@x.test', 'wrong', `198.21.${i}.1`);
     expect((await as('sess@x.test', PW, '192.0.2.51')).status).toBe(429); // capped for new browsers
-    const { POST: twofa } = await import('../../app/api/account/2fa/route.js');
+    const { POST: twofa } = await import('../../src/app/api/account/2fa/route.js');
     const r = await twofa(new Request(`${BASE}/api/account/2fa`, { method: 'POST', headers: { origin: BASE, 'content-type': 'application/json', 'x-pw-peer': '192.0.2.50', cookie: sessionCookie }, body: JSON.stringify({ action: 'setup', password: PW }) }));
     expect(r.status).toBe(200);
   });
@@ -169,7 +169,7 @@ describe('checkCredential: caps and device cookies (OWASP)', () => {
     expect((await as('rst@x.test', PW, '192.0.2.60')).status).toBe(429);
     const { issueReset } = users;
     const token = await issueReset('rst@x.test'); // what the mailed link holds
-    const { POST: confirm } = await import('../../app/api/auth/reset/confirm/route.js');
+    const { POST: confirm } = await import('../../src/app/api/auth/reset/confirm/route.js');
     const c = await confirm(new Request(`${BASE}/api/auth/reset/confirm`, { method: 'POST', headers: { origin: BASE, 'content-type': 'application/json', 'x-pw-peer': '192.0.2.60' }, body: JSON.stringify({ token, password: 'a brand new password 1' }) }));
     expect(c.status).toBe(200);
     const dev = device(c);

@@ -16,7 +16,7 @@ Export one report to the format your users need. The same report produces PDF, E
    - **JSON**: the laid-out pages, the same as the API's `json` format.
 3. For HTML and Excel options, click the **Export options** button (⚙, labelled "Export options"). Options are remembered in this browser.
 
-Word leaves out charts and images (see Notes). Hover over **Word** or **PowerPoint** to see the tooltip: "Text and tables, to edit in Word" and "One slide per page, to edit in PowerPoint".
+Hover over **Word** or **PowerPoint** to see the tooltip: "Text and tables, to edit in Word" and "One slide per page, to edit in PowerPoint".
 
 ## From the CLI
 
@@ -51,14 +51,16 @@ curl -sS -X POST http://localhost:3000/api/v1/render \
 - `formulas: false`: Excel totals as values instead of live `SUBTOTAL` formulas.
 - `static: true`: an HTML file without its Tables view. The API has no other HTML mode switch.
 
-Response: the file bytes, with the `x-reportwright-*` headers.
+Response: the file bytes, with the `x-reportleaf-*` headers.
 
 ## Notes
 
 - Excel, CSV, Word and interactive HTML need table data. The CLI and server pass it for you. In code, call `render(def, { exportData: true })`.
 - A CSV or Excel export of a report with one table and row-by-row expressions streams. Memory stays flat. See [large-reports-streaming](large-reports-streaming.md).
 - Excel tables over 1,048,576 rows continue on a sheet named "Name (2)".
-- Word export: charts and images are left out (`docs/FEATURES.md`, "Word `.docx` (real tables, section page sizes; charts and images are left out)").
+- Excel and CSV hold the report's tables (and Excel its charts and pictures, on sheets of their own). A title, a logo or a text box outside a table is not in them.
+- Excel cells keep the report's number formats, bold, italics, text and background colours, alignment and wrapping.
+- Word export: charts and images are pictures in the document.
 - Excel and Word draw no rounded corners.
 - The HTML "interactive" mode needs the viewer bundle. The CLI writes an error and tells you to use `--html tables` or `--html static`.
 - Default HTML mode: `PW_HTML_EXPORT` (see [html-export-settings](html-export-settings.md)).

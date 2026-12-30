@@ -20,7 +20,7 @@ beforeAll(async () => {
   srv = await new Promise(r => { const s = http.createServer((q, a) => { a.setHeader('content-type', 'application/json'); a.end('[{"v":"hello from local"}]'); }); s.listen(0, '127.0.0.1', () => r(s)); });
   base = `http://127.0.0.1:${srv.address().port}`;
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pw-guard-'));
-  fs.writeFileSync(path.join(dir, 'r.pw.json'), JSON.stringify({ $schema: 'reportwright/report@1', name: 'R', page: { size: 'A4' },
+  fs.writeFileSync(path.join(dir, 'r.pw.json'), JSON.stringify({ $schema: 'reportleaf/report@1', name: 'R', page: { size: 'A4' },
     dataSources: [{ name: 's', type: 'rest', url: '/rows' }], dataSets: [{ name: 'Rows', source: 's', path: '$' }],
     sections: { body: { items: [{ type: 'textbox', x: 0, y: 0, w: 300, h: 20, dataSet: 'Rows', value: '=First(Fields.v)' }] } } }));
 });
@@ -62,7 +62,8 @@ const walk = (d) => fs.readdirSync(path.join(ROOT, d), { withFileTypes: true }).
 
 describe('raw fetch( calls', () => {
   it('appear only in reviewed files', () => {
-    const found = [...walk('src'), ...walk('bin')].filter(f => fs.readFileSync(path.join(ROOT, f), 'utf8').split('\n').some(l => !/^\s*(\/\/|\*)/.test(l) && RAW.test(l)));
+    // src/app: pages and routes, whose browser code calls this server only (as when they lived in app/)
+    const found = [...walk('src'), ...walk('bin')].filter(f => !f.startsWith('src/app/')).filter(f => fs.readFileSync(path.join(ROOT, f), 'utf8').split('\n').some(l => !/^\s*(\/\/|\*)/.test(l) && RAW.test(l)));
     expect(found.filter(f => !REVIEWED[f])).toEqual([]);
   });
 });

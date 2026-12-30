@@ -51,6 +51,6 @@ describe('pw import', () => {
     expect(r.code).toBe(1);
     const lines = r.err.trim().split('\n');
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toMatch(/^pw: The file is not readable XML: .*, so the report is empty\.$/);
+    expect(lines[0]).toMatch(/^pw: FAILED: .*bad\.jrxml was not imported and nothing was written\. The file is not readable XML: [^\n]*$/);
   });
 });

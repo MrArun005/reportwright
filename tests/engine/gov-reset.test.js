@@ -16,12 +16,12 @@ const g = globalThis;
 
 beforeAll(async () => {
   smtp = await startSmtp();
-  const ENV = { PW_AUTH: 'users', PW_SESSION_SECRET: 'r'.repeat(40), PW_BASE_URL: BASE, PW_STORAGE: `sqlite:${path.join(tmp, 'r.db')}`, PW_SMTP_URL: `smtp://127.0.0.1:${smtp.port}`, PW_MAIL_FROM: 'ReportWright <noreply@pw.test>' };
+  const ENV = { PW_AUTH: 'users', PW_SESSION_SECRET: 'r'.repeat(40), PW_BASE_URL: BASE, PW_STORAGE: `sqlite:${path.join(tmp, 'r.db')}`, PW_SMTP_URL: `smtp://127.0.0.1:${smtp.port}`, PW_MAIL_FROM: 'ReportLeaf <noreply@pw.test>' };
   for (const [k, v] of Object.entries(ENV)) { saved[k] = process.env[k]; process.env[k] = v; }
   users = await import('../../src/server/users.js');
   session = await import('../../src/server/session.js');
   mail = await import('../../src/server/mail.js');
-  R = { request: (await import('../../app/api/auth/reset/request/route.js')).POST, confirm: (await import('../../app/api/auth/reset/confirm/route.js')).POST, login: (await import('../../app/api/auth/login/route.js')).POST };
+  R = { request: (await import('../../src/app/api/auth/reset/request/route.js')).POST, confirm: (await import('../../src/app/api/auth/reset/confirm/route.js')).POST, login: (await import('../../src/app/api/auth/login/route.js')).POST };
   await users.createUser({ email: 'pat@x.test', role: 'viewer', password: 'old password 12' });
   await users.createUser({ email: 'sso@x.test', role: 'viewer', sso: { via: 'oidc', issuer: 'i', subject: 's' } });
 });
@@ -49,7 +49,7 @@ describe('password reset by email', () => {
     expect(new Set(answers.map(a => JSON.stringify(a))).size).toBe(1);
     expect(answers[0][0]).toBe(202);
     expect(smtp.messages.map(m => m.to)).toEqual([['pat@x.test']]);
-    expect(smtp.messages[0].data).toMatch(/^Subject: Reset your ReportWright password/m);
+    expect(smtp.messages[0].data).toMatch(/^Subject: Reset your ReportLeaf password/m);
     const rec = await users.getUser('pat@x.test');
     expect(rec.reset.hash).toMatch(/^[0-9a-f]{64}$/);
     expect(JSON.stringify(rec)).not.toContain(tokenOf(smtp.messages[0]).split('.')[1]); // only the hash is stored

@@ -16,7 +16,7 @@ const ENV = {
 const saved = {};
 const BASE = 'http://pw.test';
 const P = (id) => ({ params: Promise.resolve({ id }) });
-const def = (name) => ({ $schema: 'reportwright/report@1', name, page: { size: 'A4', margins: [36, 36, 36, 36] }, dataSources: [], dataSets: [], sections: { body: { items: [{ type: 'textbox', x: 0, y: 0, w: 200, h: 16, value: name }] } } });
+const def = (name) => ({ $schema: 'reportleaf/report@1', name, page: { size: 'A4', margins: [36, 36, 36, 36] }, dataSources: [], dataSets: [], sections: { body: { items: [{ type: 'textbox', x: 0, y: 0, w: 200, h: 16, value: name }] } } });
 
 let cookie = {}, R, users, perms, store;
 const req = (p, { method = 'GET', who, key, body } = {}) => new Request(BASE + p, {
@@ -45,21 +45,21 @@ beforeAll(async () => {
   perms = await import('../../src/server/perms.js');
   const session = await import('../../src/server/session.js');
   R = {
-    list: await import('../../app/api/reports/route.js'),
-    one: await import('../../app/api/reports/[id]/route.js'),
-    versions: await import('../../app/api/reports/[id]/versions/route.js'),
-    pdf: await import('../../app/api/reports/[id]/pdf/route.js'),
-    thumb: await import('../../app/api/reports/[id]/thumb/route.js'),
-    access: await import('../../app/api/reports/[id]/access/route.js'),
-    folders: await import('../../app/api/folders/route.js'),
-    folder: await import('../../app/api/folders/[id]/route.js'),
-    render: await import('../../app/api/v1/render/route.js'),
-    templates: await import('../../app/api/v1/templates/route.js'),
-    batches: await import('../../app/api/v1/batches/route.js'),
-    batch: await import('../../app/api/v1/batches/[id]/route.js'),
-    download: await import('../../app/api/v1/batches/[id]/download/route.js'),
-    schedules: await import('../../app/api/v1/schedules/route.js'),
-    schedule: await import('../../app/api/v1/schedules/[id]/route.js'),
+    list: await import('../../src/app/api/reports/route.js'),
+    one: await import('../../src/app/api/reports/[id]/route.js'),
+    versions: await import('../../src/app/api/reports/[id]/versions/route.js'),
+    pdf: await import('../../src/app/api/reports/[id]/pdf/route.js'),
+    thumb: await import('../../src/app/api/reports/[id]/thumb/route.js'),
+    access: await import('../../src/app/api/reports/[id]/access/route.js'),
+    folders: await import('../../src/app/api/folders/route.js'),
+    folder: await import('../../src/app/api/folders/[id]/route.js'),
+    render: await import('../../src/app/api/v1/render/route.js'),
+    templates: await import('../../src/app/api/v1/templates/route.js'),
+    batches: await import('../../src/app/api/v1/batches/route.js'),
+    batch: await import('../../src/app/api/v1/batches/[id]/route.js'),
+    download: await import('../../src/app/api/v1/batches/[id]/download/route.js'),
+    schedules: await import('../../src/app/api/v1/schedules/route.js'),
+    schedule: await import('../../src/app/api/v1/schedules/[id]/route.js'),
   };
   for (const [email, role, groups] of [['admin@x.io', 'admin', []], ['amy@x.io', 'designer', []], ['ben@x.io', 'designer', []], ['val@x.io', 'viewer', []], ['gus@x.io', 'viewer', ['Sales']]]) {
     await users.createUser({ email, role, password: 'a long password', groups });

@@ -1,6 +1,6 @@
 # Configuration
 
-Every setting ReportWright reads, from `src/server/config.js` (the table there is the source; `tests/engine/r2-config.test.js` keeps this page, the table and the code in step). At boot `checkConfig()` reports unknown `PW_` names (typos), values of the wrong kind and values that weaken security; in production its errors stop the start.
+Every setting ReportLeaf reads, from `src/server/config.js` (the table there is the source; `tests/engine/r2-config.test.js` keeps this page, the table and the code in step). At boot `checkConfig()` reports unknown `PW_` names (typos), values of the wrong kind and values that weaken security; in production its errors stop the start.
 
 **Mode.** `PW_MODE=dev|prod`. Unset: development only under `next dev` (`NODE_ENV=development`) or tests; any other `NODE_ENV` (unset under a custom server, `staging`, a typo) is production, so an unknown mode never opens the server. Every development-only behaviour (keyless API, open server, base URL from the request, fetch hosts by expression) follows this one switch.
 
@@ -12,7 +12,7 @@ Every setting ReportWright reads, from `src/server/config.js` (the table there i
 | `PW_AUTH` | users / proxy | (none) | users: accounts and roles; proxy: a signing-in reverse proxy in front. Unset in prod: static files and /api/v1 only. |
 | `PW_SESSION_SECRET` | secret | (required with users) | Signs session cookies (32+ characters). |
 | `PW_BASIC_AUTH` | text | (off) | "user:password" for the whole app (no accounts). |
-| `PW_PROXY_SECRET` | secret | (off) | With PW_AUTH=proxy: the header x-reportwright-proxy-secret the proxy adds (16+ characters in prod). |
+| `PW_PROXY_SECRET` | secret | (off) | With PW_AUTH=proxy: the header x-reportleaf-proxy-secret the proxy adds (16+ characters in prod). |
 | `PW_PUBLIC_READONLY` | flag | 0 | 1: without sign-in, anyone may open and render saved reports. |
 | `PW_ALLOW_KEYLESS` | flag | 0 | 1: /api/v1 answers reads without a key in prod. |
 | `PW_API_KEYS` | list | (none) | API keys for /api/v1, comma-separated: "key" (a service key) or "user@x/key" (acts as that user). |
@@ -21,7 +21,7 @@ Every setting ReportWright reads, from `src/server/config.js` (the table there i
 | `PW_PASSWORD_LOGIN` | onoff | on | off: password sign-in off while SSO is set up. |
 | `PW_DEV_HOSTS` | list | (localhost) | More host names the dev server answers on (DNS rebinding guard). |
 | `PW_TRUSTED_PROXIES` | list | (none) | Proxy IPs or CIDRs whose X-Forwarded-For is believed. |
-| `PW_TOTP_ISSUER` | text | ReportWright | The issuer name authenticator apps show. |
+| `PW_TOTP_ISSUER` | text | ReportLeaf | The issuer name authenticator apps show. |
 | `PW_DATA_KEY` | secret | (required for two-factor in prod) | Seals TOTP secrets at rest (32+ characters). Never falls back to PW_SESSION_SECRET in prod. |
 | `PW_DATA_KEY_OLD` | list |  | Previous PW_DATA_KEY values (comma-separated) during a rotation: old seals still open. |
 | `PW_REQUEST_LOG` | flag | 1 | 0: no JSON line per request on stdout (HTTP metrics are kept either way). |

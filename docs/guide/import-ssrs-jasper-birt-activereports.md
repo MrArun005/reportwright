@@ -1,6 +1,8 @@
 # Import SSRS, JasperReports, BIRT and ActiveReports files
 
-Bring existing reports into ReportWright. Import SSRS `.rdl` or `.rdlc`, JasperReports `.jrxml`, BIRT `.rptdesign`, or ActiveReportsJS `.rdlx-json`. Each import lists every item it could not keep exactly, so you can see what to fix.
+Bring existing reports into ReportLeaf. Import SSRS `.rdl` or `.rdlc`, JasperReports `.jrxml`, BIRT `.rptdesign`, or ActiveReportsJS `.rdlx-json`. Each import lists the items it knows it could not keep exactly, so you can see what to fix.
+
+**Compare every imported report with the original before you use it.** The import is a head start, not an automatic migration: reports that calculate in JavaScript, Java or VB code of their own, and SSRS files of the 2003 format, need work by hand, and a difference can go unlisted.
 
 ## In the UI
 
@@ -66,8 +68,11 @@ Response: `201` with `{ id, warnings, stats }`. A file that is not a report answ
 - Connection strings are not imported. Set `PW_DB_<NAME>` on the server (see [data-sources](data-sources.md)).
 - Subreports and drill-through targets point at the report id that the target's file name gives. Import the target file too.
 - Custom code is never run. Simple SSRS VB functions (one `Return` expression) become report functions; any other code is kept as text, with a note.
-- The SSRS importer reads RDL 2008, 2010 and 2016. Maps become map items (embedded shapes, shapefiles from the imported folder, SQL spatial layers). Custom report items and RDL 2005 Table/Matrix/List are not converted.
-- Jasper and BIRT crosstabs become matrices.
+- The SSRS importer reads RDL 2008, 2010 and 2016. Maps become map items (embedded shapes, shapefiles from the imported folder, SQL spatial layers). Custom report items are not converted. RDL 2003 and 2005 files are named as unsupported and count as failed: open and save them in a current Report Builder first.
+- Hidden columns, rows and groups stay hidden. A date with no `Format` prints the general date of the report's `Language`, as SSRS does. Page headers and footers do not grow with their text while rendering: the importer makes the band taller where it knows the text, and rendering warns when text is cut.
+- Jasper and BIRT crosstabs become matrices. The corner, the headers, the cells and the totals keep their own styles, and an empty cell shows what the original shows (Jasper's empty sum is 0).
+- BIRT hide rules on rows, columns and items are kept. A rule for one output only (HTML, Excel) is named in the notes, not applied. Page breaks before and after an item are kept in the body; inside a grid, table or list they are named.
+- A Jasper `sortField` sorts the data set. Jasper table components become tables. An item that passes its own constants to a data set (Jasper, BIRT) gets a data set of its own; values that change per row become a filter where the query allows it, else the notes name them.
 - JasperReports 3 to 6 and the 7.x format both import.
 - The importer reads untrusted files safely: no DTDs, no entity expansion, size and depth caps.
 - Folder imports never overwrite an output you edited, unless you pass `--force`.

@@ -1,4 +1,4 @@
-# ReportWright feature guide
+# ReportLeaf feature guide
 
 One page per feature. Each page shows three ways to do it: in the UI, from the CLI (`pw`), and through the API. Where a way does not exist, the page says so.
 
@@ -6,8 +6,8 @@ Base URL in the API examples: `http://localhost:3000`. Keys are sent in the `x-a
 
 ## Start here (5 minutes)
 
-1. **Install and see a report (1 min).** Run `npm create reportwright@latest my-app -- --template node --yes`, then `npm i && npm start`. You get a PDF from the sample report. See [create-reportwright](create-reportwright.md).
-2. **Render a report from the command line (1 min).** Run `npx pw render <report.pw.json> -d <source>=data.json -f pdf -o out.pdf`. See [render-a-report](render-a-report.md) and [export-formats](export-formats.md).
+1. **Install and see a report (1 min).** Run `npm create reportleaf@latest my-app -- --template node --yes`, then `npm i && npm start`. You get a PDF from the sample report. See [create-reportleaf](create-reportleaf.md).
+2. **Render a report from the command line (1 min).** Run `npx -p @reportleaf/cli pw render <report.pw.json> -d <source>=data.json -f pdf -o out.pdf`. See [render-a-report](render-a-report.md) and [export-formats](export-formats.md).
 3. **Add a parameter (1 min).** Pass `-p accountId=LN-2025-001982` to `pw render`, or set `parameters` in an API call. See [parameters](parameters.md).
 4. **Call the API (1 min).** Set `PW_API_KEYS` on the server, then call `POST /api/v1/render` with `x-api-key`. See [api-keys-and-limits](api-keys-and-limits.md).
 5. **Make it safe for people (1 min).** Set a sign-in before production (`PW_AUTH=users` with `PW_SESSION_SECRET`, or single sign-on). See [sign-in-sso-and-2fa](sign-in-sso-and-2fa.md) and [self-hosting](self-hosting.md).
@@ -43,7 +43,7 @@ Base URL in the API examples: `http://localhost:3000`. Keys are sent in the `x-a
 | Embedding the viewer and designer | ✗ | ✗ | ✗ | [embedding-the-viewer](embedding-the-viewer.md) |
 | Self-hosting | ✗ | ✗ | ✗ | [self-hosting](self-hosting.md) |
 | Health and monitoring | ✗ | ✗ | ✓ | [health-and-monitoring](health-and-monitoring.md) |
-| Start a new app (`npm create reportwright`) | ✗ | ✓ (npm) | ✗ | [create-reportwright](create-reportwright.md) |
+| Start a new app (`npm create reportleaf`) | ✗ | ✓ (npm) | ✗ | [create-reportleaf](create-reportleaf.md) |
 | Validation and warnings | ✓ | ✓ | ✓ | [validation-and-warnings](validation-and-warnings.md) |
 | Expressions and functions | ✓ | ✗ | ✗ | [expressions-and-functions](expressions-and-functions.md) |
 | Draft a report with AI | ✓ | ✗ | ✓ (session) | [ai-report-drafting](ai-report-drafting.md) |
