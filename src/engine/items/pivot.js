@@ -283,10 +283,11 @@ export function buildPivot(item, rows, ctx, lc) {
 
   /* ---- values ---- */
   const scopeName = (g, l, axis) => g.name || `${axis === 'r' ? 'Row' : 'Column'}Group${l + 1}`;
-  const evalAgg = (expr, cellRows, scopes) => {
-    // an empty intersection: a count is 0 (SSRS); any other aggregate is blank
-    if (!cellRows.length) return /^=\s*(Count|CountDistinct|CountRows)\s*\(/i.test(String(expr)) ? 0 : null;
-    try { return evalValue(expr, { ...ctx, fields: cellRows[0], aggRows: cellRows, aggIndex: undefined, scopes }); } catch (e) { lc.warn(`${who}: ${e.message}`); return null; }
+  const evalAgg = (expr, cellRows, scopes, empty) => {
+    // an empty intersection: the value's `empty`, or a count is 0 (SSRS) and any other aggregate is blank
+    if (!cellRows.length && empty != null) expr = empty;
+    else if (!cellRows.length) return /^=\s*(Count|CountDistinct|CountRows)\s*\(/i.test(String(expr)) ? 0 : null;
+    try { return evalValue(expr, { ...ctx, fields: cellRows[0] || null, aggRows: cellRows, aggIndex: undefined, scopes }); } catch (e) { lc.warn(`${who}: ${e.message}`); return null; }
   };
   const baseScopes = { ...(ctx.scopes || {}), [who]: { rows, index: -1 } };
   const scopesFor = (re, ce) => {
@@ -385,7 +386,7 @@ export function buildPivot(item, rows, ctx, lc) {
       const v = vals[ce.v];
       const cr = cellRows(rn, ce.node);
       const scopes = scopesFor(re, ce.entry);
-      let val = evalAgg(v.value || '=Count(Fields)', cr, scopes);
+      let val = evalAgg(v.value || '=Count(Fields)', cr, scopes, v.empty);
       if (isPct(v) && val != null) {
         const d = v.show === 'percentOfTotal' ? den(ce.v, 't', rowRoot, scopes) : v.show === 'percentOfRow' ? den(ce.v, 'r', rn, scopes) : den(ce.v, 'c', ce.node, scopes);
         val = typeof val === 'number' && typeof d === 'number' && d !== 0 ? val / d : null;

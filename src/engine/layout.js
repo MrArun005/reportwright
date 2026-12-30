@@ -1,5 +1,6 @@
 // @ts-check
 import { ITEMS, withPartProps } from './items/index.js';
+import { shiftItems } from './items/paint.js';
 
 const EPS = 0.01;
 const FIGURES = new Set(['image', 'chart', 'map', 'barcode', 'shape', 'line', 'sparkline', 'databar', 'bullet', 'iconset', 'rangebar']);
@@ -28,7 +29,7 @@ function holdsSubreport(it) {
  * @returns {{ units: any[], tables: any[], height: number }}
  *   units and tables in coordinates relative to the top of this set
  */
-export function layoutItems(items, lc, { dx = 0 } = {}) {
+export function layoutItems(items, lc, { dx = 0, layered = false } = {}) {
   // items on a layer that is hidden, or not for this render's target (screen, print, export), take no part
   const shown = lc.layerOff ? (items || []).filter(it => !lc.layerOff(it)) : items || [];
   const sorted = [...shown].sort((a, b) => a.y - b.y || a.x - b.x);
@@ -43,14 +44,16 @@ export function layoutItems(items, lc, { dx = 0 } = {}) {
   });
 
   const shift = new Array(laid.length).fill(0);
-  const units = [], tables = [];
+  let units = [];
+  const tables = [];
   let height = 0;
   laid.forEach((L, i) => {
     const it = L.it;
     let s = 0;
     for (let j = 0; j < i; j++) {
       const J = laid[j].it;
-      const overlapX = J.x < it.x + Math.max(it.w, 1) - EPS && it.x < J.x + Math.max(J.w, 1) - EPS;
+      const jw = J.type === 'matrix' ? Math.max(J.w, laid[j].res.width || 0) : J.w; // a matrix grows to the right with its data
+      const overlapX = J.x < it.x + Math.max(it.w, 1) - EPS && it.x < J.x + Math.max(jw, 1) - EPS;
       if (overlapX && J.y + J.h <= it.y + EPS) {
         let delta = J.type === 'line' ? 0 : laid[j].res.height - J.h; // a line's thickness is not growth
         if (delta < 0 && !(J.canShrink || laid[j].res.units.length === 0)) delta = 0;
@@ -84,6 +87,12 @@ export function layoutItems(items, lc, { dx = 0 } = {}) {
   for (let i = 0; i < laid.length; i++) {
     const L = laid[i];
     if (L.res.units.length) height = Math.max(height, L.it.y + shift[i] + L.res.height);
+  }
+  if (layered && units.length > 1) {
+    // items that lie over each other: one unit, drawn in the order of the list (the last on top), not from the top down
+    const z = new Map(laid.map((L, i) => [L, shown.indexOf(sorted[i])]));
+    const all = [...laid].sort((a, b) => (z.get(a) || 0) - (z.get(b) || 0)).flatMap(L => L.res.units);
+    units = [{ top: 0, height, items: all.flatMap(u => shiftItems(u.items, 0, u.top)), x0: units.reduce((m, u) => Math.min(m, u.x0), Infinity), x1: units.reduce((m, u) => Math.max(m, u.x1), 0) }];
   }
   units.sort((a, b) => a.top - b.top);
   return { units, tables, height };

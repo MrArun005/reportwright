@@ -1005,7 +1005,7 @@ register('container', {
   layout(item, lc) {
     const ctx = lc.ctxFor(item);
     if (hidden(item, ctx, lc)) return { height: 0, units: [] };
-    const res = lc.layoutItems(item.items, lc, { dx: item.x });
+    const res = lc.layoutItems(item.items, lc, { dx: item.x, layered: item.layered === true });
     return frame(item, lc, ctx, res, item.keepTogether !== false ? `c:${item.name || item.type}:${lc.nextId()}` : null);
   },
 });
@@ -1470,7 +1470,8 @@ register('matrix', {
     }
     const fmtOf = (v) => v.format ?? (['percentOfTotal', 'percentOfRow', 'percentOfColumn'].includes(v.show) ? 'P1' : null);
     const vstyles = spec.values.map(v => ({ format: fmtOf(v), textAlign: 'right', ...(v.style || {}) }));
-    const vbold = vstyles.map(s => ({ ...s, fontWeight: 'bold' }));
+    const vbold = vstyles.map((s, i) => ({ ...s, ...(spec.values[i].columnTotalStyle || { fontWeight: 'bold' }) }));
+    const vtotal = vstyles.map((s, i) => ({ ...s, ...spec.values[i].totalStyle }));
     const right = { textAlign: 'right' };
     const cellStyle = item.cellStyle || { borderBottom: '0.5 solid #e5e7eb' };
     const totalStyle = item.totalStyle || { fontWeight: 'bold', borderTop: '1 solid #94a3b8' };
@@ -1484,7 +1485,9 @@ register('matrix', {
       if (c.rowSpan > 1) o.rowSpan = c.rowSpan;
       if (c.colSpan > 1) o.colSpan = c.colSpan;
       if (c.toggle) o.toggle = c.toggle;
+      const g = spec.columnGroups[c.level], own = c.role === 'corner' ? item.cornerStyle : c.role === 'group' ? g?.style : c.role === 'total' ? g?.totalStyle : null;
       if (c.role !== 'corner') o.style = spec.legacy || c.colSpan === 1 ? right : { textAlign: 'center' };
+      if (own) o.style = { ...o.style, ...own };
       return click(o, c);
     };
     const header = p.header.map(hr => {
@@ -1496,7 +1499,7 @@ register('matrix', {
       const cells = new Array(N).fill(null);
       for (const c of br.cells) {
         if (c.role === 'value') {
-          cells[c.c] = click({ raw: c.raw, style: c.colTotal && br.kind !== 'total' ? vbold[c.v] : vstyles[c.v] }, c);
+          cells[c.c] = click({ raw: c.raw, style: (br.kind === 'total' ? vtotal : c.colTotal ? vbold : vstyles)[c.v] }, c);
           continue;
         }
         const o = { raw: c.text };
@@ -1504,8 +1507,8 @@ register('matrix', {
         if (c.colSpan > 1) o.colSpan = c.colSpan;
         if (c.toggle) o.toggle = c.toggle;
         if (c.indent) o.indent = c.indent;
-        const gs = spec.rowGroups[c.level]?.style;
-        if (gs && c.role !== 'total') o.style = gs;
+        const g = spec.rowGroups[c.level], gs = c.role === 'total' ? g?.totalStyle : g?.style;
+        if (gs) o.style = gs;
         cells[c.c] = click(o, c);
       }
       const total = br.kind === 'total';
