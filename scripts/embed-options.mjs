@@ -12,6 +12,10 @@ let css = fs.readFileSync(path.join(root, 'src/app/globals.css'), 'utf8')
   .replace(/html,\s*body\s*\{[^}]*\}/g, '')
   .replace(/(^|\n)body\s*\{/g, '$1.pw-embed{');
 css += '\n.pw-embed{display:block;font:var(--fw-regular) var(--fs-base)/var(--lh) var(--ui);color:var(--ink);background:var(--desk);border:1px solid var(--line);border-radius:8px;overflow:hidden}\n';
+// inherited properties cross into a shadow root (Vite's template centres #root's text and spaces its letters): the viewer
+// and designer start from the defaults. First and with no specificity, so every rule of ours wins; what hides or
+// disables the host page's element still does
+css = `:where(.pw-embed){all:initial;color-scheme:inherit;visibility:inherit;pointer-events:inherit}\n${css}`;
 export const common = {
   entryPoints: [path.join(root, 'src/embed/index.js')],
   bundle: true, minify: true, target: ['es2020'],
@@ -27,7 +31,12 @@ export const common = {
       const src = fs.readFileSync(a.path, 'utf8');
       if (!src.includes("'../worker/engine.worker.js'")) throw new Error('engineClient.js: the worker URL changed; update build-embed.mjs');
       return { contents: src.replace("'../worker/engine.worker.js'", "'./engine.worker.js'"), loader: 'js' };
-    }) }],
+    }) },
+    // sharp is Node's rasteriser (a browser draws on a canvas): no import of it in what a site's bundler reads
+    { name: 'no-sharp', setup: (b) => {
+      b.onResolve({ filter: /^\.\/sharp\.js$/ }, () => ({ path: 'sharp', namespace: 'no-sharp' }));
+      b.onLoad({ filter: /.*/, namespace: 'no-sharp' }, () => ({ contents: "export const loadSharp = async () => { throw new Error('no rasteriser'); };", loader: 'js' }));
+    } }],
   logOverride: { 'empty-import-meta': 'silent', 'unsupported-dynamic-import': 'silent' },
 };
 // The ES modules are what @reportleaf/viewer publishes: readable (not minified, names kept) with source maps, so a

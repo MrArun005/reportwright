@@ -16,6 +16,7 @@ import { fontFaceCss } from '@/exporters/svg.js';
 import { allFontKeys, optionalMissing } from '@/engine/text/fonts.js';
 import { customFonts, fontsBase } from '@/viewer/engineClient.js';
 import { setFetchPolicy } from '@/viewer/dataFetch.js';
+import { designData } from '@/viewer/hostData.js';
 import ThemeToggle from '@/theme/ThemeToggle.jsx';
 import ChartWizard from './ChartWizard.jsx';
 import TableWizard from './TableWizard.jsx';
@@ -366,7 +367,7 @@ function HistoryDialog({ id, onClose, T, lang }) {
 
 /**
  * @param {{ id?: string, initial: object, rev?: string|null, lang?: string, embed?: { onSave?: (def: import('@reportleaf/engine/report').Report) => any, onOpen?: () => any, readOnly?: boolean,
- *   toolbox?: { hide?: string[] }, panels?: { data?: boolean, inspector?: boolean }, dataSourceTemplates?: object[], server?: string } }} props
+ *   toolbox?: { hide?: string[] }, panels?: { data?: boolean, inspector?: boolean }, dataSourceTemplates?: object[], server?: string, data?: Record<string, unknown> } }} props
  *   embed: set by mountDesigner (another site); none on ReportLeaf's own pages
  */
 export default function Designer({ store: storeIn = null, allowHosts = null, ...props }) {
@@ -406,6 +407,9 @@ function DesignerIn({ id, initial, rev = null, lang: langIn, embed = null, user 
   useEffect(() => { if (embed) declareDocumentStyles('pw-designer-fonts', fontCss); }, [embed, fontCss]);
   useEffect(() => { customFonts().then(list => api.getState().setUi({ fonts: list })); }, []);
   useEffect(() => { const z = savedZoom(); if (z != null) api.getState().setUi({ zoom: z }); }, []);
+  // mountDesigner's data: the preview reads it in place of the data sources; the definition itself never holds it
+  const hostData = useDesigner(s => s.embed?.data);
+  const previewDef = useMemo(() => designData(def, hostData), [def, hostData]);
   const canUndo = useDesigner(s => s.past.length > 0);
   const canRedo = useDesigner(s => s.future.length > 0);
   const st = api.getState;
@@ -597,7 +601,7 @@ function DesignerIn({ id, initial, rev = null, lang: langIn, embed = null, user 
       {pivotWizard && <PivotWizard />}
       {instantVisuals && <InstantVisuals />}
       {tab === 'preview' ? (
-        <main className="dpreview"><ReportViewer definition={def} reportId={id} compact lang={lang} showWarnings /></main>
+        <main className="dpreview"><ReportViewer definition={previewDef} reportId={id} compact lang={lang} showWarnings /></main>
       ) : (
         <div className="dmain" data-left={hasLeft && showLeft ? 'open' : 'closed'} data-right={hasRight && showRight ? 'open' : 'closed'}
           style={{ gridTemplateColumns: `${hasLeft && showLeft ? 'var(--left-w)' : '0px'} minmax(0, 1fr) ${hasRight && showRight ? 'var(--right-w)' : '0px'}` }}>

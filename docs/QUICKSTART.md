@@ -63,7 +63,7 @@ Or with no code: `npx -p @reportleaf/cli pw render invoice.pw.json -d orders=dat
 
 ```bash
 npm i @reportleaf/viewer
-cp -r node_modules/@reportleaf/fonts/public public/pw     # serve the fonts as static files
+node -e "require('fs').cpSync('node_modules/@reportleaf/fonts/public','public/pw',{recursive:true})"     # serve the fonts as static files
 ```
 
 ```js

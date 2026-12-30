@@ -15,10 +15,10 @@ Vue is a peer dependency; the viewer loads on mount (SSR-safe).
 
 ```bash
 npm i @reportleaf/vue @reportleaf/viewer @reportleaf/fonts
-cp -r node_modules/@reportleaf/fonts/public public/pw     # serve the fonts as static files
+node -e "require('fs').cpSync('node_modules/@reportleaf/fonts/public','public/pw',{recursive:true})"     # serve the fonts as static files
 ```
 
-Vite 7: set `worker: { format: 'es' }` in `vite.config.js` (see [`@reportleaf/viewer`'s bundler setup](https://github.com/MrArun005/reportwright/tree/main/packages/viewer#bundler-setup-read-this-first)).
+Vite's dev server needs no settings; for `vite build` with Vite 7 set `worker: { format: 'es' }` in `vite.config.js` (see [`@reportleaf/viewer`'s bundler setup](https://github.com/MrArun005/reportwright/tree/main/packages/viewer#bundler-setup-read-this-first)).
 
 ## Quick start (30 seconds)
 
