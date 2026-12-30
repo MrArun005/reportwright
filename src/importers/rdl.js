@@ -477,7 +477,7 @@ function toRdlx(root, notes, year, resolve) {
       const v = [...up, m.Visibility];
       if (!m.Children.length) { vis.set(n, v); return [n++]; }
       const out = [];
-      for (const k of m.Children) { const r = statics(k, v); if (!r) return null; out.push(...r); }
+      for (const k of m.Children) { const r = statics(k, v); if (!r) return null; for (const x of r) out.push(x); }
       return out;
     };
     const level = (list) => {

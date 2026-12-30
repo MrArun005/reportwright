@@ -108,15 +108,20 @@ function toRdlx(root, notes, charts, reportName, resolve) {
   if (A.scriptletClass || kids(root, 'scriptlet').length) note('The report uses scriptlets (Java code that runs while it fills); ReportLeaf does not run them, so values they set are missing.');
   if (A.resourceBundle) note(`Texts come from the resource bundle "${A.resourceBundle}"; ReportLeaf shows the keys instead (put the texts in the report or in parameters).`);
 
-  const fieldKinds = new Map(), paramKinds = new Map(), ints = new Set(); // ints: 'F:name' / 'P:name' of an integral class
+  // what $F{}, $P{} and $V{} mean: the report's, or a sub data set's while a component that reads it is converted (inSet)
+  let fieldKinds = new Map(), ints = new Set(); // ints: 'F:name' / 'P:name' of an integral class
+  const paramKinds = new Map();
+  let curSet = MAIN, region = DETAILS; // the data set, and the scope of its totals
+  /** @type {((n: string) => any) | null} a sub data set's parameter: what the component passes for it */
+  let paramOf = null;
   const fields = kids(root, 'field');
   for (const f of fields) { fieldKinds.set(f.attrs.name, kindOf(f.attrs.class)); if (integral(f.attrs.class)) ints.add(`F:${f.attrs.name}`); }
   const params = kids(root, 'parameter');
   for (const p of params) { paramKinds.set(p.attrs.name, kindOf(p.attrs.class)); if (integral(p.attrs.class)) ints.add(`P:${p.attrs.name}`); }
   const intDivision = lang === 'java'; // Groovy divides integers exactly (7 / 2 is 3.5)
-  const vars = new Map(kids(root, 'variable').map(v => [v.attrs.name, v]));
-  const groups = kids(root, 'group');
-  const groupNames = new Set(groups.map(g => g.attrs.name));
+  let vars = new Map(kids(root, 'variable').map(v => [v.attrs.name, v]));
+  let groups = kids(root, 'group');
+  let groupNames = new Set(groups.map(g => g.attrs.name));
 
   /** an expression element's text: JR7 <expression>, JR6 <…Expression> */
   const exprOf = (e, ...names) => { for (const n of names) { const t = txt(e, n); if (t != null && t.trim() !== '') return t; } return undefined; };
@@ -132,12 +137,19 @@ function toRdlx(root, notes, charts, reportName, resolve) {
     if (src.length > MAX_EXPR) throw new Untranslatable(`an expression of ${src.length} characters`);
     const env = {
       notes: [], intDivision,
-      field: (n) => { if (c.page) throw new Untranslatable(`$F{${n}} in a page header or footer (ReportLeaf page bands show no row values)`); return fieldRef(n, fieldKinds.get(n)); },
+      field: (n) => {
+        const f = fieldRef(n, fieldKinds.get(n));
+        if (!c.page) return f;
+        firstRow = true; // a page band has no current row in ReportLeaf
+        return { ...f, s: `First(${f.s}, "${curSet}")` };
+      },
       param: (n) => paramRef(n),
       variable: (n) => varRef(n, c, 0),
       resource: (k) => { note('Texts from the resource bundle ($R{…}, str(…)) show their keys.'); return { s: `"${String(k).replace(/"/g, '""')}"`, t: 'str', p: 9 }; },
     };
+    let firstRow = false;
     const v = javaToVb(src, env);
+    if (firstRow) v.firstRow = true;
     if (v.s.length > MAX_EXPR) throw new Untranslatable('an expression that grows too long once its variables are filled in');
     budget(v.s);
     return v;
@@ -145,6 +157,8 @@ function toRdlx(root, notes, charts, reportName, resolve) {
   const fieldRef = (n, k) => ({ s: /^[A-Za-z_]\w*$/.test(n) ? `Fields!${n}.Value` : `Fields("${n.replace(/"/g, '""')}").Value`, t: k || 'any', p: 9, i: ints.has(`F:${n}`) });
   function paramRef(n) {
     if (n === 'REPORT_LOCALE' || n === 'REPORT_TIME_ZONE' || n === 'REPORT_CONNECTION' || n === 'REPORT_DATA_SOURCE' || n === 'REPORT_PARAMETERS_MAP' || n === 'REPORT_SCRIPTLET' || n === 'REPORT_RESOURCE_BUNDLE' || n === 'JASPER_REPORT' || n === 'REPORT_CONTEXT') throw new Untranslatable(`the built-in parameter ${n}`);
+    const own = paramOf?.(n);
+    if (own) return own;
     return { s: /^[A-Za-z_]\w*$/.test(n) ? `Parameters!${n}.Value` : `Parameters("${n.replace(/"/g, '""')}").Value`, t: paramKinds.get(n) || 'any', p: 9, i: ints.has(`P:${n}`) };
   }
   const CALC = { Sum: 'Sum', Count: 'Count', DistinctCount: 'CountDistinct', Average: 'Avg', Lowest: 'Min', Highest: 'Max', StandardDeviation: 'StDev', Variance: 'Var', First: 'First' };
@@ -152,7 +166,7 @@ function toRdlx(root, notes, charts, reportName, resolve) {
     const rt = v.attrs.resetType || 'Report';
     if (rt === 'Group' && groupNames.has(v.attrs.resetGroup)) return v.attrs.resetGroup;
     if (rt === 'Page' || rt === 'Column') note(`Variables that restart on each ${rt.toLowerCase()} (${v.attrs.name}) add up over their band's rows instead: ReportLeaf has no page totals over data rows.`);
-    return rt === 'Report' ? DETAILS : null;
+    return rt === 'Report' ? region : null;
   };
   /** the groups' keys as VB, outermost first (JasperValue reads them to find where groups break); null if one cannot be read */
   let keysVb;
@@ -168,13 +182,13 @@ function toRdlx(root, notes, charts, reportName, resolve) {
    */
   function jasper(calc, inner, reset, c) {
     const at = BAND_AT[c.band];
-    const keys = at && reset != null ? groupKeys() : null;
+    const keys = at && reset != null && !c.perRow ? groupKeys() : null;
     if (!keys) return null;
     let end = -1;
     if (c.evalTime === 'Report') end = 0;
     else if (c.evalTime === 'Group') { const k = groups.findIndex(g => g.attrs.name === c.evalGroup); end = k >= 0 ? k + 1 : -1; }
     else if (c.evalTime === 'Auto') end = reset;
-    return `JasperValue("${MAIN}", "${calc}", ${inner}, "${at}", ${reset}, ${end}${keys.map(k => `, ${k}`).join('')})`;
+    return `JasperValue("${curSet}", "${calc}", ${inner}, "${at}", ${reset}, ${end}${keys.map(k => `, ${k}`).join('')})`;
   }
   /** @type {Map<string, any> | null} the bucket and measure variables of the crosstab being converted */
   let xtab = null;
@@ -193,9 +207,9 @@ function toRdlx(root, notes, charts, reportName, resolve) {
     if (n === 'REPORT_COUNT') {
       const j = jasper('Rows', '1', 0, c);
       if (j) return { s: j, t: 'num', p: 9, i: true };
-      if (!(c.inDetail && !c.evalLater)) return { s: `CountRows("${DETAILS}")`, t: 'num', p: 9, i: true };
-      if (groups.length) note('Row numbers and running totals over the whole report restart at each group here (REPORT_COUNT, report-wide sums in the detail band).');
-      return { s: `RowNumber("${DETAILS}")`, t: 'num', p: 9, i: true };
+      if (!(c.inDetail && !c.evalLater)) return { s: `CountRows("${region}")`, t: 'num', p: 9, i: true };
+      if (groups.length && !c.table) note('Row numbers and running totals over the whole report restart at each group here (REPORT_COUNT, report-wide sums in the detail band).');
+      return { s: `RowNumber("${region}")`, t: 'num', p: 9, i: true };
     }
     const gc = /^(.+)_COUNT$/.exec(n);
     if (gc && groupNames.has(gc[1]) && !vars.has(n) && jasper('Rows', '1', depthOf(gc[1]), c)) return { s: jasper('Rows', '1', depthOf(gc[1]), c), t: 'num', p: 9, i: true };
@@ -231,8 +245,8 @@ function toRdlx(root, notes, charts, reportName, resolve) {
     const sc = scope ? `, "${scope}"` : '';
     if (c.inDetail && !c.evalLater) {
       // the detail rows of a group are their own region in ReportLeaf: a report-wide running total restarts per group
-      if (scope === DETAILS && groups.length) note('Row numbers and running totals over the whole report restart at each group here (REPORT_COUNT, report-wide sums in the detail band).');
-      return { s: `RunningValue(${inner.s}, ${agg}${sc || `, "${DETAILS}"`})`, t: 'num', p: 9, i: ik };
+      if (scope === region && groups.length && !c.table) note('Row numbers and running totals over the whole report restart at each group here (REPORT_COUNT, report-wide sums in the detail band).');
+      return { s: `RunningValue(${inner.s}, ${agg}${sc || `, "${region}"`})`, t: 'num', p: 9, i: ik };
     }
     return { s: `${agg}(${inner.s}${sc})`, t: agg === 'First' ? inner.t : 'num', p: 9, i: ik };
   }
@@ -253,7 +267,7 @@ function toRdlx(root, notes, charts, reportName, resolve) {
     const s = String(src).trim();
     const lit = /^"((?:[^"\\]|\\.)*)"$/.exec(s);
     if (lit && !/\\u|\$\{/.test(lit[1])) { const t = lit[1].replace(/\\n/g, '\n').replace(/\\t/g, '\t').replace(/\\(.)/g, '$1'); return t.startsWith('=') ? `="${t.replace(/"/g, '""')}"` : t; }
-    try { const v = vbT(s, c); item.__kind = v; return '=' + v.s; } catch (e) {
+    try { const v = vbT(s, c); item.__kind = v; if (v.firstRow) (item.__notes ||= []).push('it shows a value of the page\'s current row in JasperReports; page headers and footers have no rows here, so it shows the first row\'s on every page.'); return '=' + v.s; } catch (e) {
       if (!(e instanceof Untranslatable)) throw e;
       (item.__exprs ||= []).push(s);
       (item.__notes ||= []).push(`${e.message} has no ReportLeaf equivalent, so the expression ${s.length > 200 ? s.slice(0, 200) + '…' : s} is shown as text.`);
@@ -427,15 +441,35 @@ function toRdlx(root, notes, charts, reportName, resolve) {
    * @param {any} container @param {{ inDetail?: boolean, page?: boolean, depth?: number, dataSet?: string }} c
    */
   function items(container, c = {}) {
-    const out = [];
+    const out = [], fixed = new Set();
     for (const e of elementsOf(container)) {
       const n = norm(e);
       if (!n) continue;
       if (n.kind === 'elementGroup') { out.push(...items(e, c)); continue; }
       const it = guarded(() => item(n, c), (why) => ({ __pos: e.pos, Type: n.kind, Name: nameFor(n, n.kind), __drop: `it could not be converted (${why}), so it was left out.` }));
-      if (it) { if (!it.__drop) printing(n, it, c); out.push(it); }
+      if (it) {
+        if (!it.__drop) printing(n, it, c);
+        if ((it.Type === 'line' || it.Type === 'shape') && n.a.positionType !== 'Float') fixed.add(it);
+        out.push(it);
+      }
     }
-    return out;
+    return behindTables(out, fixed);
+  }
+  /**
+   * Lines and shapes under a table that are not set to float: JasperReports keeps them where they are while the table
+   * grows over them (a ruled form behind it). Here a growing table moves what is under it, so they go in a box that
+   * starts at the table's top, which nothing moves.
+   */
+  function behindTables(list, fixed) {
+    const tb = fixed.size ? list.find(i => i.Type === 'table' && !i.__drop) : null;
+    if (!tb) return list;
+    const num = (v) => parseFloat(v) || 0;
+    const y0 = num(tb.Top), under = list.filter(i => fixed.has(i) && num(i.Top) >= y0 + num(tb.Height) - 0.5);
+    if (!under.length) return list;
+    const right = under.reduce((m, i) => Math.max(m, num(i.Left) + num(i.Width)), 1), bottom = under.reduce((m, i) => Math.max(m, num(i.Top) + num(i.Height)), y0 + 1);
+    const form = { __own: true, Type: 'rectangle', Name: `Lines${++seq}`, Left: '0pt', Top: pt(y0), Width: pt(right), Height: pt(bottom - y0), ReportItems: under.map(i => shift(i, -y0)) };
+    const gone = new Set(under);
+    return [form].concat(list.filter(i => !gone.has(i)));
   }
 
   const orElse = (list) => (list.length === 1 ? list[0] : list.map(x => `(${x})`).join(' OrElse '));
@@ -660,10 +694,13 @@ function toRdlx(root, notes, charts, reportName, resolve) {
    * a value. Inside the crosstab $V{group} is the bucket value and $V{measure} (and $V{measure_group_ALL}) the aggregate.
    */
   function crosstab(n, it, c) {
-    const e = n.el, notes = (it.__notes ||= []);
+    const e = n.el;
     const run = kid(kid(kid(e, 'crosstabDataset'), 'dataset') || kid(e, 'dataset'), 'datasetRun');
-    const ds = run?.attrs.subDataset || MAIN;
-    if (run && kids(run, 'datasetParameter').length) notes.push('the crosstab passes parameters to its data set; ReportLeaf reads that data set as it is.');
+    const R = runOf(run, it, c, false);
+    return inSet(R, it.Name, () => crosstabOf(e, it, c, R.name));
+  }
+  function crosstabOf(e, it, c, ds) {
+    const notes = (it.__notes ||= []);
     if (kids(e, 'crosstabParameter').length || kids(e, 'parameter').length) notes.push('its crosstab parameters are read as report parameters.');
     // an untrusted file: only what the matrix can show is expanded (8 group levels a side, 16 measures): the measure × group
     // totals below stay small whatever the file holds
@@ -763,7 +800,7 @@ function toRdlx(root, notes, charts, reportName, resolve) {
       const widths = values.map(v => parseFloat(v.Width) || 0);
       const tx = crosstabTablix({
         dataSet: ds, repeatHeaders: !(e.attrs.isRepeatColumnHeaders === 'false' || e.attrs.repeatColumnHeaders === 'false'),
-        rowHeight: pt(Number(base.attrs.height) || 16), columnWidth: pt(values.length > 1 ? Math.max(...widths) || 60 : Number(base.attrs.width) || 60),
+        rowHeight: pt(Number(base.attrs.height) || 16), columnWidth: pt(values.length > 1 ? widths.reduce((a, b) => Math.max(a, b), 0) || 60 : Number(base.attrs.width) || 60),
         rows, columns, values: values.map((v, k) => ({ label: labelOf(v, k) })),
         cell: (r, cl, k) => { const t = cellTexts(r, cl); return t.find(i => i.Value === values[k].Value) || (t.length === values.length ? t[k] : null) || t[0] || values[k]; },
         cornerAt: Math.max(0, rowGs.findIndex(g => g.attrs.width !== '0')),
@@ -773,7 +810,6 @@ function toRdlx(root, notes, charts, reportName, resolve) {
       if (unused.size) notes.push(`${unused.size === 1 ? 'a text' : `${unused.size} texts`} of its headers ${unused.size === 1 ? 'is' : 'are'} not shown (a matrix has one text per header): ${[...unused.keys()].slice(0, 6).map(i => `"${words(i).slice(0, 60)}"`).join(', ')}${unused.size > 6 ? ', …' : ''}.`);
       if (extra) notes.push(`${extra} shapes or other elements in its cells are not shown: a ReportLeaf matrix shows group headers, values and totals.`);
       Object.assign(it, tx, { Name: it.Name, __notes: [...notes, ...tx.__notes] });
-      if (ds !== MAIN && !kids(root, 'subDataset').some(s => s.attrs.name === ds)) notes.push(`its data set "${ds}" is not in the file.`);
       return it;
     } finally { xtab = saved; }
   }
@@ -801,8 +837,10 @@ function toRdlx(root, notes, charts, reportName, resolve) {
     const dsEl = e.children.find(x => /Dataset$/.test(x.name)) || kid(e, 'dataset');
     const inner = kid(dsEl, 'dataset') || dsEl;
     const run = kid(inner, 'datasetRun');
-    const dataSet = run?.attrs.subDataset || MAIN;
-    if (run && kids(run, 'datasetParameter').length) (it.__notes ||= []).push('the chart passes parameters to its data set; ReportLeaf reads that data set as it is.');
+    const R = runOf(run, it, c, false);
+    return inSet(R, chartName, () => chartOf(e, it, { type, pwType, key, chartName, plot, dsEl, dataSet: R.name }));
+  }
+  function chartOf(e, it, { type, pwType, key, chartName, plot, dsEl, dataSet }) {
     const seriesEls = dsEl ? dsEl.children.filter(x => /^(categorySeries|xySeries|xyzSeries|timeSeries|timePeriodSeries|ganttSeries|series)$/.test(x.name)) : [];
     if (!seriesEls.length && dsEl) seriesEls.push(dsEl); // a pie: key and value on the dataset itself
     const cc = { chart: true };
@@ -855,7 +893,273 @@ function toRdlx(root, notes, charts, reportName, resolve) {
     return it;
   }
 
-  /* ---------------------------------------------------------------- components: list, barcodes; tables are noted */
+  /* ---------------------------------------------------------------- data set runs: a component's own rows */
+
+  /** @type {Map<string, any>} data sets by name, in the order they are needed: { sd, key, bind, relation?, blank?, main?, by } */
+  const runs = new Map();
+  const subSets = new Map(kids(root, 'subDataset').map(d => [d.attrs.name, d]));
+  const only = (src, k) => new RegExp(`^\\s*\\$${k}\\{([^}]+)\\}\\s*$`).exec(src || '')?.[1];
+  const literalOf = (src) => { const m = /^\s*(?:new\s+(?:java\.\w+\.)?\w+\s*\(\s*)?(?:"([^"\\]*)"|(-?\d+(?:\.\d+)?)[dDfFlL]?)\s*\)?\s*$/.exec(src || ''); return m ? m[1] ?? Number(m[2]) : undefined; };
+  const reEsc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  /**
+   * What a component passes for each parameter of its data set: { param } (a report parameter), { lit } (a constant),
+   * { map } (all parameters), { row } (a value of the row around it), { expr } or null (nothing).
+   */
+  function bindingsOf(sd, run) {
+    const given = new Map(kids(run, 'datasetParameter').concat(kids(run, 'parameter')).map(p => [p.attrs.name, exprOf(p, 'datasetParameterExpression', 'expression')]));
+    const mapAll = only(exprOf(run, 'parametersMapExpression'), 'P') === 'REPORT_PARAMETERS_MAP';
+    const own = new Map(kids(sd, 'parameter').map(p => [p.attrs.name, p]));
+    const known = (n) => params.some(p => p.attrs.name === n);
+    const out = new Map();
+    const fromMap = (src) => /^\s*(?:\([\w.]+\)\s*)?\$P\{([^}]+)\}\.get\(\s*"([^"]+)"\s*\)\s*$/.exec(src || '');
+    const read = (n, depth) => {
+      if (out.has(n)) return out.get(n);
+      let v = null;
+      const src = given.get(n);
+      if (src != null) {
+        const p = only(src, 'P'), l = literalOf(src), got = fromMap(src);
+        v = p === 'REPORT_PARAMETERS_MAP' ? { map: true } : p ? { param: p } : got?.[1] === 'REPORT_PARAMETERS_MAP' ? { param: got[2] } : l !== undefined ? { lit: l } : /\$[FV]\{/.test(src) ? { row: src } : { expr: src };
+      } else if (mapAll && known(n)) v = { param: n };
+      else if (depth < 8) {
+        const d = exprOf(own.get(n), 'defaultValueExpression'), l = literalOf(d), q = only(d, 'P'), got = fromMap(d);
+        if (l !== undefined) v = { lit: l };
+        else if (got && read(got[1], depth + 1)?.map) v = { param: got[2] };
+        else if (q && q !== n) v = read(q, depth + 1);
+        else if (d) v = { expr: d };
+      }
+      out.set(n, v);
+      return v;
+    };
+    for (const n of own.keys()) read(n, 0);
+    for (const n of given.keys()) read(n, 0);
+    return out;
+  }
+  const ROW_BANDS = new Set(['detail', 'gh', 'gf']);
+  /** The collection a data source expression wraps: new JRBeanCollectionDataSource((List)$F{x}, false) → $F{x}. */
+  const wrapped = (ds) => {
+    const m = /^new\s+[\w.]*(?:JRBeanCollection|JRBeanArray|JRMapCollection|JRMapArray)DataSource\s*\(([\s\S]*)\)$/.exec(ds);
+    return /^\s*(?:\(\s*)?(?:\([\w.<>?, ]+\)\s*)?(\$[FP]\{[^}]+\})\s*\)?\s*(?:,\s*(?:true|false)\s*)?$/.exec(m ? m[1] : ds)?.[1] ?? '';
+  };
+  /**
+   * The ReportLeaf data set of a component's datasetRun. A data set runs once in ReportLeaf, so each distinct set of
+   * values passed to it is a data set of its own; rows held by a field (a collection of beans) are a nested data set;
+   * a value of the row around it filters the component's rows where the query allows it.
+   * filters: can the component filter its rows by the row around it (a table, a list)?
+   */
+  function runOf(run, it, c, filters) {
+    const say = (m) => (it.__notes ||= []).push(m), tell = (m) => (it.__info ||= []).push(m);
+    const name = run?.attrs.subDataset, sd = subSets.get(name);
+    if (!run || !name || !sd) { if (name) say(`its data set "${name}" is not in the file, so it shows no rows.`); return { name: name || MAIN, perRow: false }; }
+    const bind = bindingsOf(sd, run);
+    /** @type {any} */
+    const R = { sd, bind, by: [] };
+    const ds = exprOf(run, 'dataSourceExpression')?.trim() || '';
+    const field = only(wrapped(ds), 'F'), blank = /^new\s+[\w.]*JREmptyDataSource\s*\(\s*(\d*)\s*\)$/.exec(ds);
+    if (field) {
+      R.relation = { parent: curSet, path: /^[A-Za-z_]\w*$/.test(field) ? `$.${field}` : `$['${field.replace(/'/g, '')}']` };
+      tell(`its rows are the list in the field "${field}" of the row around it (a nested data set), so the data holds them there.`);
+    } else if (blank) R.blank = Math.min(1000, Number(blank[1] || 1));
+    else if (only(ds, 'P') === 'REPORT_DATA_SOURCE') { R.main = true; tell("it reads the report's own data source; JasperReports reads those rows once, here the report and it both read all of them."); }
+    else if (ds) tell(`its rows come from Java code (${ds.slice(0, 120)}); give them to its data source in ReportLeaf.`);
+    /** @type {any[]} */
+    const by = [];
+    for (const [p, b] of bind) {
+      if (!b?.row || !queryUses(sd, p)) continue;
+      const col = filters && ROW_BANDS.has(c.band) && !field && correlated(queryOf(sd)?.text || '', p);
+      let v;
+      if (col) { try { v = translateExpression(`=${vb(b.row, c)}`, { fields: 'Parent' }); } catch (e) { if (!(e instanceof Untranslatable)) throw e; } }
+      if (col && v?.ok) {
+        R.by.push({ p, col });
+        by.push({ expr: `=Fields.${safeName(col.name)}`, op: '=', value: v.value });
+        tell(`JasperReports runs its query once per row, with ${p} = ${b.row.trim()}. Here the query runs once: the condition on ${p} is taken out, it also selects ${col.ref}, and the rows are filtered by it.`);
+      } else say(`JasperReports runs its data set "${name}" once per row, with ${p} = ${b.row.trim().slice(0, 120)}; ReportLeaf runs a data set once, so it shows the same rows every time and @${safeName(p)} has no value. Select that column in the query, drop the condition and filter by it.`);
+    }
+    if (by.length) it.__parentFilters = by;
+    const perRow = !!field || by.length > 0;
+    R.key = JSON.stringify([[...bind].filter(([p]) => queryUses(sd, p)), R.relation, R.blank, R.main, R.by]);
+    for (const [k, x] of runs) if (x.sd === sd && x.key === R.key) return { name: k, sd, bind, perRow };
+    let nm = name, k = 2;
+    while (runs.has(nm) || (nm !== name && subSets.has(nm)) || nm === MAIN) nm = `${name}_${k++}`;
+    runs.set(nm, R);
+    if (nm !== name) tell(`its data set is "${nm}": "${name}" with the values passed here.`);
+    return { name: nm, sd, bind, perRow };
+  }
+  const queryOf = (ds) => kid(ds, 'queryString') || kid(ds, 'query');
+  const queryUses = (sd, p) => new RegExp(`\\$P!?\\{${reEsc(p)}\\}|\\$X\\{[^}]*\\b${reEsc(p)}\\s*\\}`).test(queryOf(sd)?.text || '');
+  /**
+   * A query with one plain condition column = $P{p}: the condition to take out and the column to select.
+   * null for anything the change could alter (grouping, limits, OR, subqueries…).
+   */
+  function correlated(sql, p) {
+    if (/\b(union|group\s+by|distinct|having|limit|top|fetch|offset|with|over|or|intersect|except|minus|rownum)\b|--|\/\*|\b(count|sum|min|max|avg)\s*\(/i.test(sql) || (sql.match(/\bselect\b/gi) || []).length !== 1 || !/^\s*select\s/i.test(sql)) return null;
+    const m = new RegExp(`\\b(where|and)(\\s+)((?:\\w+\\.)?(\\w+))\\s*=\\s*\\$P\\{${reEsc(p)}\\}(?=\\s*(?:$|;|and\\b|order\\s+by\\b))`, 'i').exec(sql);
+    if (!m || sql.split(`$P{${p}}`).length !== 2 || !/\bwhere\b/i.test(sql.slice(0, m.index + 5))) return null;
+    const before = sql.slice(0, m.index);
+    if ((before.match(/\(/g) || []).length !== (before.match(/\)/g) || []).length || (before.match(/'/g) || []).length % 2) return null;
+    return { ref: m[3], name: m[4], cond: m[0], as: `${m[1]}${m[2]}1 = 1` };
+  }
+  /** Convert with a sub data set's fields, variables, groups and parameters. */
+  function inSet(R, scope, fn) {
+    if (!R.sd) return fn();
+    const saved = [fieldKinds, ints, vars, groups, groupNames, keysVb, curSet, region, paramOf];
+    fieldKinds = new Map(); ints = new Set([...ints].filter(x => x.startsWith('P:')));
+    for (const f of kids(R.sd, 'field')) { fieldKinds.set(f.attrs.name, kindOf(f.attrs.class)); if (integral(f.attrs.class)) ints.add(`F:${f.attrs.name}`); }
+    vars = new Map(kids(R.sd, 'variable').map(v => [v.attrs.name, v]));
+    groups = kids(R.sd, 'group'); groupNames = new Set(groups.map(g => g.attrs.name));
+    keysVb = undefined; curSet = R.name; region = scope;
+    const reading = new Set();
+    /** The report's own parameter, whatever the sub data set calls it. */
+    const report = (n) => { const was = paramOf; paramOf = null; try { return paramRef(n); } finally { paramOf = was; } };
+    paramOf = (n) => {
+      if (n.startsWith('REPORT_') || !R.bind.has(n)) return null;
+      const b = R.bind.get(n);
+      if (b?.param) return report(b.param);
+      if (b?.lit !== undefined) return typeof b.lit === 'number' ? { s: String(b.lit), t: 'num', p: 9, i: Number.isInteger(b.lit) } : { s: `"${b.lit}"`, t: 'str', p: 9 };
+      if (b?.expr && !reading.has(n)) { reading.add(n); try { return sub(b.expr, {}, 0); } finally { reading.delete(n); } }
+      throw new Untranslatable(b?.row ? `the parameter ${n}, which holds ${b.row.trim().slice(0, 80)} of the row around it` : `the parameter ${n} of the data set "${R.name}", which nothing sets`);
+    };
+    try { return fn(); } finally { [fieldKinds, ints, vars, groups, groupNames, keysVb, curSet, region, paramOf] = saved; }
+  }
+
+  /* ---------------------------------------------------------------- components: tables, lists, barcodes */
+
+  const SIDES = ['Top', 'Left', 'Bottom', 'Right'];
+  const side = (st, k) => st[`${k}Border`] ?? st.Border;
+  const isGroupCol = (e) => e.name === 'columnGroup' || (e.name === 'column' && e.attrs.kind === 'group');
+  const total = (list) => list.reduce((t, x) => t + x, 0);
+  /**
+   * A table component → an RDLX table. Its columns are a tree (column groups hold columns); each part of the table is a
+   * grid of the tree's cells: a group's header stands over its columns, its footer under them.
+   */
+  function tableComponent(comp, n, it, c) {
+    const R = runOf(kid(comp, 'datasetRun'), it, c, true);
+    const name = it.Name, say = (m) => { if (!(it.__notes ||= []).includes(m)) it.__notes.push(m); }, tell = (m) => (it.__info ||= []).push(m);
+    /** @type {{ width: number, path: any[] }[]} */
+    const leaves = [];
+    const walk = (e, path) => {
+      if (path.length > 16) throw new Untranslatable('column groups nested more than 16 deep');
+      for (const col of e.children) {
+        if (isGroupCol(col)) walk(col, path.concat(col));
+        else if (col.name === 'column') leaves.push({ width: Number(col.attrs.width) || 0, path: path.concat(col) });
+      }
+    };
+    walk(comp, []);
+    if (leaves.length > 512) throw new Untranslatable(`a table of ${leaves.length} columns`);
+    it.Type = 'table';
+    if (!leaves.length) { it.__drop = 'the table has no columns, so it was left out.'; return it; }
+    return inSet(R, name, () => tableParts(comp, n, it, { ...c, page: false, when: undefined, table: true, perRow: R.perRow, depth: (c.depth || 0) + 1 }, { R, leaves, name, say, tell }));
+  }
+  /** One table cell: its text, or a box with its elements. */
+  function tableCell(el, w, h, cc, Name, say) {
+    const holder = {}, style = el.attrs.style;
+    if (style && !styles.has(style)) say(`a cell's style "${style}" is not in the file (a style template?), so it has the default style.`);
+    const all = rdlxStyle({ ...(style ? styleAttrs(style) : {}), ...boxAttrs(kid(el, 'box')) }, 'cell', holder, cc);
+    const its = items(el, cc);
+    for (const i of its) delete i.__blank;
+    for (const m of holder.__notes || []) say(`a cell: ${m}`);
+    const P = (k) => parseFloat(all[`Padding${k}`]) || 0;
+    /** @type {Record<string, any>} */
+    const look = { BackgroundColor: all.BackgroundColor, PaddingTop: '0pt', PaddingRight: '0pt', PaddingBottom: '0pt', PaddingLeft: '0pt' };
+    for (const k of SIDES) look[`${k}Border`] = side(all, k);
+    if (!its.length) return { Item: { __own: true, Type: 'textbox', Name, Value: '', Style: stripUndef(look) } };
+    const one = its.length === 1 && its[0].Type === 'textbox' && !its[0].__drop && !its[0].Angle ? its[0] : null;
+    if (!one) {
+      const l = P('Left'), right = (o) => (o ? { ...o, X: pt((parseFloat(o.X) || 0) + l) } : o);
+      const inside = its.map(i => { const o = shift(i, P('Top')); return l ? stripUndef({ ...o, Left: pt((parseFloat(o.Left) || 0) + l), StartPoint: right(o.StartPoint), EndPoint: right(o.EndPoint) }) : o; });
+      return { CellStyle: stripUndef(look), Item: { __own: true, Type: 'rectangle', Name, Width: pt(w), Height: pt(h), ReportItems: inside } };
+    }
+    // the text's place in the cell becomes the cell's padding; the cell's lines win over the text's
+    const st = { ...one.Style }, tp = (k) => parseFloat(st[`Padding${k}`]) || 0, up = (v) => pt(Math.max(0, Math.round(v * 100) / 100));
+    const x = parseFloat(one.Left) || 0, y = parseFloat(one.Top) || 0, tw = parseFloat(one.Width) || w, th = parseFloat(one.Height) || h;
+    const own = { ...st, PaddingLeft: up(P('Left') + x + tp('Left')), PaddingTop: up(P('Top') + y + tp('Top')), PaddingRight: up(w - P('Left') - x - tw + tp('Right')), PaddingBottom: up(h - P('Top') - y - th + tp('Bottom')), BackgroundColor: st.BackgroundColor ?? all.BackgroundColor };
+    for (const k of SIDES) { const b = side(all, k); own[`${k}Border`] = b && b.Style !== 'None' ? b : side(st, k) ?? b; }
+    delete own.Border;
+    one.Style = stripUndef(own);
+    return { Item: one };
+  }
+  function tableParts(comp, n, it, tc, { R, leaves, name, say, tell }) {
+    let cellNo = 0;
+    /** The rows of one part of the table. pick: a column's (or column group's) cell in it. */
+    const grid = (pick, cc, footer) => {
+      const seen = new Map(); // a column or column group → where its cell stands: { el, r (row), k (column), rs, cs }
+      let rows = 0;
+      leaves.forEach((leaf, k) => {
+        let r = 0;
+        for (const node of leaf.path) {
+          let p = seen.get(node);
+          if (p) p.cs = k - p.k + 1;
+          else {
+            const el = pick(node);
+            if (!el) continue;
+            p = { el, r, k, cs: 1, rs: Math.min(32, Math.max(1, Math.floor(Number(el.attrs.rowSpan)) || 1)) };
+            seen.set(node, p);
+          }
+          r = p.r + p.rs;
+        }
+        rows = Math.max(rows, r);
+      });
+      const placed = [...seen.values()], H = new Array(rows).fill(0), tall = (p) => Number(p.el.attrs.height) || 0;
+      if (footer) for (const p of placed) p.r = rows - p.r - p.rs;
+      for (const p of placed) if (p.rs === 1) H[p.r] = Math.max(H[p.r], tall(p));
+      for (const p of placed) if (p.rs > 1) { // the height a cell over several rows still needs: its empty rows, else its last one
+        const span = H.slice(p.r, p.r + p.rs), left = tall(p) - total(span), open = span.filter(x => !x).length;
+        if (left > 0.01) for (let i = p.r; i < p.r + p.rs; i++) if (open ? !H[i] : i === p.r + p.rs - 1) H[i] += left / (open || 1);
+      }
+      const out = H.map(h => ({ Height: pt(h), TableCells: new Array(leaves.length).fill(null) }));
+      for (const p of placed) {
+        const w = total(leaves.slice(p.k, p.k + p.cs).map(l => l.width)), h = total(H.slice(p.r, p.r + p.rs));
+        out[p.r].TableCells[p.k] = { ...tableCell(p.el, w, h, cc, `${name}_Cell${++cellNo}`, say), ColSpan: p.cs, RowSpan: p.rs };
+      }
+      return out;
+    };
+    const part = (nm) => (node) => kid(node, nm);
+    const ofGroup = (nm, g) => (node) => { const x = kids(node, nm).find(y => y.attrs.groupName === g || kid(y, 'groupName')?.text.trim() === g); return x && (kid(x, 'cell') || x); };
+    it.__cells = true;
+    it.DataSetName = R.name;
+    const wide = total(leaves.map(l => l.width)), room = colW - (parseFloat(it.Left) || 0);
+    it.Width = pt(wide);
+    if (tc.depth === 1 && wide > room + 1 && wide <= room * 1.1) { it.__shrink = true; tell(`it is ${Math.round((wide - room) * 10) / 10}pt wider than the page has room for; its columns are narrowed to fit.`); }
+    it.TableColumns = leaves.map(l => {
+      const when = l.path.map(x => exprOf(x, 'printWhenExpression')).filter(Boolean).map(x => setting(x, it, 'the condition that prints a column', { band: 'start', table: true })).filter(Boolean);
+      return { Width: pt(l.width), ...(when.length ? { Visibility: { Hidden: `=${when.map(w => `Not (${w.slice(1)})`).join(' OrElse ')}` } } : {}) };
+    });
+    const top = grid(part('tableHeader'), { ...tc, band: 'start' }), heads = grid(part('columnHeader'), { ...tc, band: undefined });
+    it.Header = { TableRows: top.concat(heads), RepeatOnNewPage: heads.length > 0 };
+    if (top.length && heads.length) tell('its table header repeats on each page with the column headers; JasperReports prints it once.');
+    it.TableGroups = groups.map((g, gi) => {
+      /** @type {Record<string, any>} */
+      const G = { Group: { Name: g.attrs.name, GroupExpressions: [] } };
+      const key = exprOf(g, 'expression', 'groupExpression'), v = key && setting(key, it, `the group "${g.attrs.name}"`, { table: true });
+      if (v) G.Group.GroupExpressions.push(v);
+      G.Header = { TableRows: grid(ofGroup('groupHeader', g.attrs.name), { ...tc, band: 'gh', gi: gi + 1 }) };
+      G.Footer = { TableRows: grid(ofGroup('groupFooter', g.attrs.name), { ...tc, band: 'gf', gi: gi + 1 }, true) };
+      if (g.attrs.isStartNewPage === 'true' || g.attrs.startNewPage === 'true') G.Group.PageBreak = { BreakLocation: 'Between' };
+      if (g.attrs.isReprintHeaderOnEachPage === 'true' || g.attrs.reprintHeaderOnEachPage === 'true') G.Header.RepeatOnNewPage = true;
+      if (g.attrs.keepTogether === 'true') G.KeepTogether = true;
+      return G;
+    }).filter(G => G.Header.TableRows.length || G.Footer.TableRows.length || G.Group.PageBreak);
+    if (it.TableGroups.length) tell('its groups collect all rows with the same key; JasperReports starts a new group at every change, which is the same when the rows are sorted by it.');
+    it.Details = { TableRows: grid(part('detailCell'), { ...tc, band: 'detail', inDetail: true }) };
+    const colFoot = grid(part('columnFooter'), { ...tc, band: 'end' }, true);
+    it.Footer = { TableRows: colFoot.concat(grid(part('tableFooter'), { ...tc, band: 'end' }, true)) };
+    if (colFoot.length) tell('its column footer is printed once, after the last row; JasperReports prints it on each page.');
+    const none = comp.attrs.whenNoDataType, noData = kid(comp, 'noData');
+    if (noData && none === 'NoDataCell') {
+      const its = items(noData, { ...tc, band: 'start' }), t = its.filter(i => i.Type === 'textbox');
+      if (t.length === 1) it.NoRowsMessage = t[0].Value;
+      if (its.length !== 1 || !t.length) say(`its "no data" cell holds more than one text; ${t.length === 1 ? 'only the text is kept' : 'it is left out'}.`);
+    } else if (noData) tell('its "no data" cell is not used in JasperReports either (whenNoDataType).');
+    if (!/^(AllSectionsNoDetail|NoDataCell)$/.test(none || '')) {
+      if (R.perRow) tell('JasperReports prints nothing of it for a row without data; here its headers print.');
+      else { // a table without rows prints nothing in JasperReports
+        const h = `CountRows("${R.name}") = 0`, was = it.Visibility?.Hidden;
+        it.Visibility = { Hidden: typeof was === 'string' ? `=(${was.slice(1)}) OrElse ${h}` : `=${h}` };
+      }
+    }
+    const frame = n.a.style ? styleAttrs(n.a.style) : {};
+    if (Object.keys(frame).some(k => /pen$/i.test(k) && Number(frame[k].w ?? 1) > 0)) say('the border around the table as a whole is not drawn; its cells keep theirs.');
+    return it;
+  }
 
   function component(n, it, c) {
     const e = n.el;
@@ -865,9 +1169,9 @@ function toRdlx(root, notes, charts, reportName, resolve) {
       const run = kid(comp, 'datasetRun');
       const contents = kid(comp, 'listContents') || kid(comp, 'contents') || comp;
       it.Type = 'list';
-      it.DataSetName = run?.attrs.subDataset || MAIN;
-      it.ReportItems = items(contents, { ...c, inDetail: true, depth: (c.depth || 0) + 1 });
-      if (run && kids(run, 'datasetParameter').length) (it.__notes ||= []).push('the list passes parameters to its data set; ReportLeaf reads that data set as it is (add a filter if it should show related rows only).');
+      const R = runOf(run, it, c, true);
+      it.DataSetName = R.name;
+      it.ReportItems = inSet(R, it.Name, () => items(contents, { ...c, page: false, inDetail: true, band: R.sd ? 'detail' : c.band, perRow: R.perRow, table: true, depth: (c.depth || 0) + 1 }));
       if (comp.attrs.printOrder === 'Horizontal') (it.__notes ||= []).push('its rows go across in JasperReports; here they go down.');
       return it;
     }
@@ -878,10 +1182,9 @@ function toRdlx(root, notes, charts, reportName, resolve) {
       it.Value = value(exprOf(comp, 'codeExpression', 'expression') ?? '', it, c);
       return it;
     }
+    if (kind === 'table') return tableComponent(comp, n, it, c);
     it.Type = kind || 'component';
-    it.__drop = kind === 'table'
-      ? 'a table component is not converted; rebuild it as a ReportLeaf table (its columns and cells are in the design).'
-      : `the component "${kind || '?'}" has no ReportLeaf equivalent, so it was left out.`;
+    it.__drop = `the component "${kind || '?'}" has no ReportLeaf equivalent, so it was left out.`;
     return it;
   }
 
@@ -908,7 +1211,7 @@ function toRdlx(root, notes, charts, reportName, resolve) {
         y += NO_HEIGHT;
         return;
       }
-      if (moving) { if (p.h > 0) out.push(box(y, p.h, p.items)); else out.push(...p.items.map(i => shift(i, y))); } // a box keeps the space below its last item
+      if (moving) { if (p.h > 0) out.push(box(y, p.h, p.items)); else for (const i of p.items) out.push(shift(i, y)); } // a box keeps the space below its last item
       else for (const i of p.items) out.push(shift(i, y));
       y += p.h;
     });
@@ -922,7 +1225,7 @@ function toRdlx(root, notes, charts, reportName, resolve) {
     let at = 0, group = [], end = 0;
     const flush = () => {
       if (!group.length) return;
-      const t = Math.min(...group.map(top));
+      const t = group.reduce((m, i) => Math.min(m, top(i)), Infinity);
       const goes = group.every(i => i.__blank);
       if (!goes) for (const i of group) if (i.__blank) (i.__notes ||= []).push('JasperReports removes its line when nothing on it prints; other items share the line, so here it stays.');
       const hidden = goes ? `=${group.map(i => `(${i.__blank})`).join(' AndAlso ')}` : undefined;
@@ -961,7 +1264,7 @@ function toRdlx(root, notes, charts, reportName, resolve) {
     let y = 0;
     const out = [];
     for (const p of parts) {
-      if (p.hidden) { const o = box(y, p.h, p.items, p.hidden); o.__info = ['its band leaves its space empty when it does not print.']; out.push(o); } else out.push(...p.items.map(i => shift(i, y)));
+      if (p.hidden) { const o = box(y, p.h, p.items, p.hidden); o.__info = ['its band leaves its space empty when it does not print.']; out.push(o); } else for (const i of p.items) out.push(shift(i, y));
       y += p.h;
     }
     return { h: y, items: out, full: y };
@@ -1052,9 +1355,8 @@ function toRdlx(root, notes, charts, reportName, resolve) {
   /* ---------------------------------------------------------------- data sources and sets */
 
   const DataSources = [], DataSets = [];
-  const queryOf = (ds) => kid(ds, 'queryString') || kid(ds, 'query');
-  const addSet = (name, ds) => {
-    const q = queryOf(ds);
+  const addSet = (name, ds, R) => {
+    const q = queryOf(R?.main ? root : ds);
     const ql = String(q?.attrs.language || 'sql').toLowerCase();
     const sql = q && q.text.trim() && (ql === 'sql' || ql === 'hql' || ql === 'plsql');
     const xpath = ql === 'xpath' || ql === 'xpath2'; // an XML data source: the query picks the rows, fieldDescription the fields
@@ -1067,8 +1369,29 @@ function toRdlx(root, notes, charts, reportName, resolve) {
       const t = { num: /Integer|Long|Short|Byte/.test(f.attrs.class || '') ? 'Integer' : 'Float', date: 'Date', bool: 'Boolean', str: 'String' }[k];
       return { Name: f.attrs.name, DataField: (!sql && desc ? desc.trim() : f.attrs.name) + (t ? `[${t}]` : '') };
     }), Query: { DataSourceName: srcName, CommandText: '' } };
-    if (sql) {
+    if (R?.relation) {
+      set.Query.DataSourceName = '';
+      set.Relation = R.relation;
+    } else if (R?.blank != null) {
+      DataSources.push({ Name: srcName, ConnectionProperties: { DataProvider: 'JSON', ConnectString: `jsondata=${JSON.stringify(Array.from({ length: R.blank }, () => ({})))}` } });
+    } else if (R?.main && !sql && !xpath) {
+      set.Query.DataSourceName = 'JasperDataSource';
+    } else if (sql) {
       let text = q.text.trim();
+      for (const { col } of R?.by || []) {
+        text = text.replace(col.cond, () => col.as);
+        if (set.Fields.some(f => f.Name.toLowerCase() === col.name.toLowerCase())) continue;
+        text = text.replace(/^\s*select\s+/i, (m) => `${m}${col.ref}, `);
+        set.Fields.push({ Name: col.name, DataField: col.name });
+      }
+      for (const [p, b] of R?.bind || []) {
+        const here = `$P{${p}}`;
+        if (!text.includes(here) || b?.row) continue;
+        if (b?.param) text = text.split(here).join(`$P{${b.param}}`);
+        else if (typeof b?.lit === 'number') text = text.split(here).join(String(b.lit));
+        else if (typeof b?.lit === 'string' && !/[\\\x00-\x1f?:@$]/.test(b.lit)) text = text.split(here).join(`'${b.lit.replace(/'/g, "''")}'`);
+        else note(`Data set "${name}": its query parameter ${p} ${b ? `is ${String(b.expr ?? b.lit ?? 'a map').trim().slice(0, 120)}` : 'is not passed a value'}; ReportLeaf binds @${safeName(p)} to the report parameter of that name, so add one.`);
+      }
       if (/\$P!\{/.test(text)) note(`Data set "${name}": its SQL pastes parameters in as text ($P!{…}); ReportLeaf binds @parameters only, so check the query.`);
       if (/\$X\{/.test(text)) note(`Data set "${name}": its SQL uses $X{…} clauses; rewrite them with @parameters.`);
       text = text.replace(/\$P\{([^}]+)\}/g, (_, p) => `@${safeName(p)}`);
@@ -1096,9 +1419,11 @@ function toRdlx(root, notes, charts, reportName, resolve) {
     if (sorts.length) set.SortExpressions = sorts;
     DataSets.push(set);
   };
-  const safeSet = (name, ds) => guarded(() => addSet(name, ds), (why) => note(`Data set "${name}": it could not be read (${why}); set its source and fields.`));
+  const safeSet = (name, ds, R) => guarded(() => addSet(name, ds, R), (why) => note(`Data set "${name}": it could not be read (${why}); set its source and fields.`));
   safeSet(MAIN, root);
-  for (const sd of kids(root, 'subDataset')) if (sd.attrs.name) safeSet(sd.attrs.name, sd);
+  const used = new Set();
+  for (const [nm, R] of runs) { used.add(R.sd); safeSet(nm, R.sd, R); }
+  for (const sd of kids(root, 'subDataset')) if (sd.attrs.name && !used.has(sd)) safeSet(sd.attrs.name, sd);
 
   /* ---------------------------------------------------------------- parameters */
 
