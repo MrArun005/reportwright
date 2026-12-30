@@ -18,12 +18,28 @@ const keyOf = (v) => {
 };
 /** What the viewer shows: every option but callbacks. */
 const viewerKey = (o) => Object.keys(o).sort().map(k => (typeof o[k] === 'function' ? '' : `${k}=${keyOf(o[k])}`)).join('\u0000');
-/** The designer keeps its edits: it remounts only for another server, report, read-only state or definition content. */
+/** The designer keeps its edits: it remounts only for another server, report, read-only state or definition (by content). */
 const designerKey = (o) => [o.server, o.report, o.readOnly, keyOf(o.definition)].join('\u0000');
+/**
+ * The definitions the designer handed to onSave: the app giving one of them back (setDef(d) in onSave, at once or when
+ * the request ends) is the report on screen, not another one, so the designer stays, with its undo and what was typed since.
+ */
+const savedOnes = () => {
+  let own = [];
+  return {
+    /** the options of a new designer, with onSave wrapped to note what it was given (what an earlier one saved no longer counts) */
+    watch: (o) => {
+      own = [];
+      return typeof o.onSave !== 'function' ? o : { ...o, onSave: (d) => { own = [...own.slice(-19), designerKey({ ...o, definition: d })]; return o.onSave(d); } };
+    },
+    has: (key) => { const i = own.indexOf(key); if (i >= 0) own = own.slice(i + 1); return i >= 0; },
+  };
+};
 /** The error a viewer that did not load shows in its element. */
 const showError = (el, e) => {
   if (!el) return;
-  el.textContent = `ReportLeaf did not load: ${e?.message || e}`;
+  const text = `ReportLeaf did not load: ${e?.message || e}`;
+  if (el.shadowRoot) el.shadowRoot.textContent = text; else el.textContent = text; // an element with a shadow root shows only that
   el.setAttribute('role', 'alert');
 };
 
@@ -34,6 +50,8 @@ function element(load, isDesigner) {
     #handle = null;
     #gen = 0;
     #key = '';
+    #data = '';
+    #saved = isDesigner ? savedOnes() : null;
     constructor() {
       super();
       // a property set before the element was defined (Angular can do this) shadows the setter: take it over
@@ -55,13 +73,20 @@ function element(load, isDesigner) {
       if (isDesigner && !o.onSave) o.onSave = (definition) => { this.dispatchEvent(new CustomEvent('pw-save', { detail: definition })); };
       // the designer keeps its edits: it remounts only for another report or a new definition object
       const key = isDesigner ? designerKey(o) : viewerKey(o);
-      if (this.#handle && key === this.#key) return;
+      const data = isDesigner ? keyOf(o.data) : '';
+      if (this.#handle && (key === this.#key || this.#saved?.has(key))) {
+        this.#key = key;
+        if (data !== this.#data) { this.#data = data; this.#handle.setData?.(o.data); } // other rows: no remount
+        return;
+      }
       this.#key = key;
+      this.#data = data;
       const g = ++this.#gen;
       this.#handle?.unmount(); this.#handle = null;
       load().then(fn => {
         if (g !== this.#gen) return;
-        this.#handle = fn(this, o);
+        this.removeAttribute('role'); // of an earlier message
+        this.#handle = fn(this, this.#saved ? this.#saved.watch(o) : o);
         this.dispatchEvent(new CustomEvent('pw-ready', { detail: this.#handle }));
       }).catch(e => { if (g === this.#gen) { showError(this, e); this.dispatchEvent(new CustomEvent('pw-error', { detail: e })); } });
     }
