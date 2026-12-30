@@ -16,7 +16,7 @@ import { makeLoader, resolveReuse, resolveTheme, flattenNamed } from './reuse.js
 import { layerFilter } from './layout.js';
 import { resolvePage } from './units.js';
 import { baseContext, resolveParameters, ReportError } from './index.js';
-import { validTimeZone, isoDate } from './expr/format.js';
+import { validTimeZone, isoDate, numberFromText } from './expr/format.js';
 import { BASE_STYLE, resolveStyle } from './style.js';
 import { evalValue, evaluate, streamable, streamableAst, FOLDS, aggregator, compile, groupKeyText, isDynamic, functionTable } from './expr/evaluate.js';
 import { coerce, badValues, detectFields, jsonPath, jsonPathRows, rowFilter, SET_OPS, sortKeys, compareKeys, parseCsv, sourceResponse, csvChar } from './data/index.js';
@@ -193,6 +193,7 @@ export async function planStream(def0, opts) {
       const st = resolveStyle([rst, named?.[cell.styleName], cell.style], ctx);
       let v;
       try { const f = fold && fold(row, ci); v = f ? f.v : evalValue(cell.value ?? '', ctx); } catch (e) { warn(`${item.name || item.type} cell: ${e.message}`); v = '#Error'; }
+      v = numberFromText(v, st.format, cell.value);
       const plain = textOf(v, st, ctx, lc);
       cells.push({ col: Math.round((colX[ci] - item.x) * 100), value: v instanceof Date || typeof v === 'boolean' ? v : typeof v === 'number' ? roundFor(v, st.format) : plain, format: st.format || null, bold: st.fontWeight === 'bold' || Number(st.fontWeight) >= 600, span, colIndex: colIdx[ci] });
     }

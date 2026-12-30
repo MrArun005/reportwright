@@ -1,10 +1,11 @@
 // @ts-check
 import { mergedRegions, textRows, needsTableData } from './regions.js';
-import { formatValue, isoDate, roundHalfAway } from '../engine/expr/format.js';
+import { formatValue, formatDate, toWall, isoDate, roundHalfAway } from '../engine/expr/format.js';
 
 const q = (v) => { const s = v == null ? '' : String(v); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 // Text starting with = + - @ (or tab / CR) runs as a formula in a spreadsheet; a leading ' keeps it text.
-const text = (s) => (/^[=+\-@\t\r]/.test(s) ? `'${s}` : s);
+// (a negative number is no formula)
+const text = (s) => (/^[=+\-@\t\r]/.test(s) && !/^-\d+(\.\d+)?$/.test(s) ? `'${s}` : s);
 
 /**
  * A number as the page shows it: rounded to the decimals of its format (N2, C0, P1 keeps 3), half away from zero as
@@ -55,7 +56,9 @@ export function exportCsv(model, { all = true, layout = false, locale, currency 
  * @param {{ timeZone?: string|null, locale?: string, currency?: string }} o
  */
 export function csvLine({ timeZone, locale, currency }) {
-  const cell = (c) => (c.value instanceof Date ? isoDate(c.value, timeZone || undefined) : typeof c.value === 'number' ? shown(c.value, c.format) : c.value === true || c.value === false ? String(c.value) : text(formatValue(c.value, null, { locale, currency })));
+  // a date's time of day goes out when the page shows it: a format with hours, or no format and a time that is not midnight
+  const showsTime = (c) => { const f = String(c.format || '').replace(/^\w+:/, '').replace(/'[^']*'/g, ''); return f ? /^[tTgGfFsRru]$|[Hhs]/.test(f) : toWall(c.value, timeZone || undefined) % 86400000 !== 0; };
+  const cell = (c) => (c.value instanceof Date ? (showsTime(c) ? formatDate(c.value, 'yyyy-MM-dd HH:mm:ss', undefined, timeZone || undefined) : isoDate(c.value, timeZone || undefined)) : typeof c.value === 'number' ? shown(c.value, c.format) : c.value === true || c.value === false ? String(c.value) : text(formatValue(c.value, null, { locale, currency })));
   return (ncols, row) => {
     const out = new Array(ncols).fill('');
     for (const c of row.cells) if (c.colIndex >= 0) out[c.colIndex] = q(cell(c));

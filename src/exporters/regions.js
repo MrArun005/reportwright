@@ -35,6 +35,19 @@ export function visualLines(it) {
   return [...rows.keys()].sort((a, b) => a - b).map(y => rows.get(y).sort((a, b) => a.x - b.x).map(l => l.text).join(' '));
 }
 
+/**
+ * A text item's text as its author wrote it: a line break stays one, and lines the layout wrapped join with a space, or
+ * with nothing where it broke inside a word or between CJK characters (a line's j, set by the layout: measure.js).
+ * @param {{ lines: { x: number, y: number, text: string, j?: string }[] }} it
+ * @returns {string}
+ */
+export function itemText(it) {
+  const j = new Map();
+  for (const l of it.lines) if (l.j != null) j.set(l.y, l.j);
+  const ys = [...new Set(it.lines.map(l => l.y))].sort((a, b) => a - b);
+  return visualLines(it).map((t, i) => (i ? j.get(ys[i]) ?? ' ' : '') + t).join('');
+}
+
 /** True when a text item is justified: some visual line has several runs. */
 export const isJustified = (it) => new Set(it.lines.map(l => l.y)).size < it.lines.length;
 

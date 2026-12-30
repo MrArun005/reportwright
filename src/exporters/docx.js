@@ -6,7 +6,7 @@
 // become pictures: an SVG with a PNG fallback (Word 2016+ draws the SVG, older Word and other readers the PNG), or the
 // picture's own PNG/JPEG. Written by hand with fflate (WordprocessingML is small), no Word library.
 import { Zip, ZipDeflate, strToU8 } from '@reportwright/pdf/fflate';
-import { visualLines, isJustified, needsTableData } from './regions.js';
+import { itemText, isJustified, needsTableData } from './regions.js';
 import { withDeadline } from './deadline.js';
 import { officeFamily } from '../engine/text/fonts.js';
 import { figures, figurePicture, boxOf, figureSvg, rasterize, cellVisuals, boxDecor, hexOrNull, altOf } from './figures.js';
@@ -31,7 +31,8 @@ export function slices(s, max) {
   out.push(s.slice(i));
   return out;
 }
-const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+/** XML text, without the characters XML 1.0 cannot hold (a vertical tab in pasted text made a file Word refuses). */
+const esc = (s) => String(s).replace(/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const hex = (c) => { const m = /^#?([0-9a-f]{6})$/i.exec(String(c || '').trim()); return m ? m[1].toUpperCase() : '000000'; };
 
 /** Run properties from a page-model text item. */
@@ -39,11 +40,11 @@ function rPr(it) {
   const f = String(it.font || '');
   const family = officeFamily(f); // Helvetica → Arial, Times-Roman → Times New Roman, Courier → Courier New
   const deco = String(it.deco || '');
-  // element order follows the schema: rFonts, b, i, strike, color, sz, u
+  // element order follows the schema: rFonts, b, bCs, i, iCs, strike, color, sz, szCs, u (…Cs: Hindi, Arabic and other complex scripts)
   // rich text superscript and subscript: Word shrinks them itself, so give it the size of the line
   const script = it.rich?.s ? `<w:vertAlign w:val="${it.rich.s === 'sup' ? 'superscript' : 'subscript'}"/>` : '';
   const size = it.rich?.s ? it.rich.z : it.size;
-  return `<w:rPr><w:rFonts w:ascii="${esc(family)}" w:hAnsi="${esc(family)}" w:cs="${esc(family)}"/>${/bold/i.test(f) ? '<w:b/>' : ''}${/italic|oblique/i.test(f) ? '<w:i/>' : ''}${deco.includes('line-through') ? '<w:strike/>' : ''}<w:color w:val="${hex(it.color)}"/><w:sz w:val="${Math.round((size || 9) * 2)}"/>${deco.includes('underline') ? '<w:u w:val="single"/>' : ''}${script}</w:rPr>`;
+  return `<w:rPr><w:rFonts w:ascii="${esc(family)}" w:hAnsi="${esc(family)}" w:cs="${esc(family)}"/>${/bold/i.test(f) ? '<w:b/><w:bCs/>' : ''}${/italic|oblique/i.test(f) ? '<w:i/><w:iCs/>' : ''}${deco.includes('line-through') ? '<w:strike/>' : ''}<w:color w:val="${hex(it.color)}"/><w:sz w:val="${Math.round((size || 9) * 2)}"/><w:szCs w:val="${Math.round((size || 9) * 2)}"/>${deco.includes('underline') ? '<w:u w:val="single"/>' : ''}${script}</w:rPr>`;
 }
 
 /** Left, right or centre, from where the lines sit in their box. */
@@ -71,10 +72,11 @@ const pBorders = (d) => {
 };
 const shading = (fill) => (fill ? `<w:shd w:val="clear" w:color="auto" w:fill="${fill}"/>` : '');
 
-const textOf = (it) => visualLines(it).join(' ');
+/** The item's text in a run's w:t: the author's line breaks as Word breaks, lines the layout wrapped joined again. */
+const wText = (it) => `<w:t xml:space="preserve">${esc(itemText(it)).replace(/\n/g, '</w:t><w:br/><w:t xml:space="preserve">')}</w:t>`;
 /** A heading item (headingLevel, tagged by the engine) is a Heading 1..6 paragraph: the outline and the navigation pane. */
 const headingStyle = (it) => (it.tag?.h >= 1 ? `<w:pStyle w:val="Heading${Math.min(6, Math.round(it.tag.h))}"/>` : '');
-const para = (it, indentPt, decor) => `<w:p><w:pPr>${headingStyle(it)}${pBorders(decor)}${shading(decor?.fill)}<w:spacing w:before="0" w:after="${Math.round((it.size || 9) * 4)}"/>${indentPt > 0 ? `<w:ind w:left="${Math.round(indentPt * TW)}"/>` : ''}<w:jc w:val="${alignOf(it)}"/></w:pPr><w:r>${rPr(it)}<w:t xml:space="preserve">${esc(textOf(it))}</w:t></w:r></w:p>`;
+const para = (it, indentPt, decor) => `<w:p><w:pPr>${headingStyle(it)}${pBorders(decor)}${shading(decor?.fill)}<w:spacing w:before="0" w:after="${Math.round((it.size || 9) * 4)}"/>${indentPt > 0 ? `<w:ind w:left="${Math.round(indentPt * TW)}"/>` : ''}<w:jc w:val="${alignOf(it)}"/></w:pPr><w:r>${rPr(it)}${wText(it)}</w:r></w:p>`;
 
 /** One paragraph of rich text: its fragments as runs, a <br> as a Word break, a wrapped line as a space. */
 function richPara(items, indentPt) {
@@ -150,7 +152,7 @@ function table(cells, indentPt, pics) {
       const w = cols.slice(c, c + span).reduce((s, x) => s + x, 0);
       const bg = it?.cell.bg && /^#?[0-9a-f]{6}$/i.test(it.cell.bg) ? hex(it.cell.bg) : it?.decor?.fill || null;
       const pic = pics.get(`${r.id}|${c}`) || '';
-      const text = it ? `<w:r>${rPr(it)}<w:t xml:space="preserve">${esc(textOf(it))}</w:t></w:r>` : '';
+      const text = it ? `<w:r>${rPr(it)}${wText(it)}</w:r>` : '';
       const p = it || pic ? `<w:p><w:pPr><w:spacing w:before="0" w:after="0"/><w:jc w:val="${it ? alignOf(it) : 'left'}"/></w:pPr>${pic}${text}</w:p>` : '<w:p/>';
       tcs.push(`<w:tc><w:tcPr><w:tcW w:w="${Math.round(w * TW)}" w:type="dxa"/>${span > 1 ? `<w:gridSpan w:val="${span}"/>` : ''}${rs > 1 ? '<w:vMerge w:val="restart"/>' : ''}${cellB(it?.decor)}${shading(bg)}</w:tcPr>${p}</w:tc>`);
       c += span;
@@ -170,7 +172,7 @@ function layoutRow(row, margin) {
     cols.push(c.w);
     const d = r.decor;
     const bdr = d && Object.keys(d.sides).length ? `<w:tcBorders>${['top', 'left', 'bottom', 'right'].map(sd => (d.sides[sd] ? edge(sd, d.sides[sd]) : '')).join('')}</w:tcBorders>` : '';
-    cells.push(`<w:tc><w:tcPr><w:tcW w:w="${Math.round(c.w * TW)}" w:type="dxa"/>${bdr}${shading(d?.fill)}</w:tcPr><w:p><w:pPr><w:spacing w:before="0" w:after="0"/><w:jc w:val="${alignOf(r.it)}"/></w:pPr><w:r>${rPr(r.it)}<w:t xml:space="preserve">${esc(textOf(r.it))}</w:t></w:r></w:p></w:tc>`);
+    cells.push(`<w:tc><w:tcPr><w:tcW w:w="${Math.round(c.w * TW)}" w:type="dxa"/>${bdr}${shading(d?.fill)}</w:tcPr><w:p><w:pPr><w:spacing w:before="0" w:after="0"/><w:jc w:val="${alignOf(r.it)}"/></w:pPr><w:r>${rPr(r.it)}${wText(r.it)}</w:r></w:p></w:tc>`);
     x = c.x + c.w;
   }
   const ind = row[0].it.clip.x - margin;

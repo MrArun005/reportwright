@@ -286,7 +286,8 @@ export class TextMeasurer {
    * character), exactly as before. Others also break between CJK characters (kinsoku applied), never
    * inside a grapheme cluster (a conjunct, a letter and its marks), and remember their direction.
    * @param {string} text @param {string} key @param {number} size @param {number} maxWidth
-   * @returns {{text: string, width: number, dir?: 'ltr'|'rtl', end?: boolean}[]}
+   * @returns {{text: string, width: number, dir?: 'ltr'|'rtl', end?: boolean, j?: string}[]} j: how the line joins the one
+   *   before, when not with a space: '\n' the text's own break, '' a break inside a word
    */
   wrap(text, key, size, maxWidth) {
     if (text === '') return [{ text: '', width: 0, end: true }]; // an empty cell: no font needed (a standard-fonts-only report then loads no Inter)
@@ -294,7 +295,12 @@ export class TextMeasurer {
     const k = this.usable(key);
     const sp = this.width(' ', k, size);
     const str = String(text);
-    for (const para of str.includes('\n') ? str.split(/\r?\n/) : [str]) {
+    let from = 0; // the first line of this paragraph in out
+    const paras = str.includes('\n') ? str.split(/\r?\n/) : [str];
+    for (let pi = 0; pi < paras.length; pi++) {
+      if (pi && out[from]) out[from].j = '\n';
+      from = out.length;
+      const para = paras[pi];
       const dir = this.direction(para, k);
       if (dir) { this.wrapComplex(para, k, size, maxWidth, dir, sp, out); continue; }
       if (!para.includes(' ')) { // one word (most cells): what the loop below does for it, without splitting
@@ -303,7 +309,8 @@ export class TextMeasurer {
       }
       const words = para.split(/ +/);
       let line = '', lw = 0;
-      const push = () => { out.push({ text: line, width: lw }); line = ''; lw = 0; };
+      let cut = false; // the line being filled carries on a word broken before it
+      const push = (mid = false) => { out.push(cut ? { text: line, width: lw, j: '' } : { text: line, width: lw }); cut = mid; line = ''; lw = 0; };
       for (let wi = 0; wi < words.length; wi++) {
         const w = words[wi];
         if (w === '' && wi > 0) continue;
@@ -324,9 +331,9 @@ export class TextMeasurer {
             if (after > 0 && after < line.length) {
               const rest = line.slice(after);
               line = line.slice(0, after); lw = this.width(line, k, size);
-              push();
+              push(true);
               line = rest; lw = this.width(rest, k, size);
-            } else push();
+            } else push(true);
             after = -1;
           }
           line += ch; lw += cw;
@@ -336,6 +343,7 @@ export class TextMeasurer {
       push();
       out[out.length - 1].end = true; // the last line of a paragraph: justify leaves it ragged
     }
+    if (paras.length > 1 && out[from]) out[from].j = '\n';
     return out;
   }
 
@@ -358,18 +366,19 @@ export class TextMeasurer {
     }
     if (cur) tokens.push({ text: cur, space });
     let line = '', lw = 0;
-    const push = () => { out.push({ text: line, width: this.width(line, key, size, dir), dir }); line = ''; lw = 0; };
+    let cut = false; // as in wrap()
+    const push = (mid = false) => { const width = this.width(line, key, size, dir); out.push(cut ? { text: line, width, dir, j: '' } : { text: line, width, dir }); cut = mid; line = ''; lw = 0; };
     for (const t of tokens) {
       const tw = this.width(t.text, key, size, dir);
       const gap = line && t.space ? sp : 0;
       if (line === '' ? tw <= maxWidth || maxWidth <= 0 : lw + gap + tw <= maxWidth) {
         line += (line && t.space ? ' ' : '') + t.text; lw += gap + tw; continue;
       }
-      if (line) push();
+      if (line) push(!t.space);
       if (tw <= maxWidth) { line = t.text; lw = tw; continue; }
       for (const g of graphemes(t.text)) {
         const gw = this.width(g, key, size, dir);
-        if (lw + gw > maxWidth && line !== '') push();
+        if (lw + gw > maxWidth && line !== '') push(true);
         line += g; lw += gw;
       }
     }

@@ -1,7 +1,7 @@
 // @ts-check
 import { evalValue, toText, isDynamic, truthy } from '../expr/evaluate.js';
 import { ExprError } from '../expr/parser.js';
-import { isoDate } from '../expr/format.js';
+import { isoDate, numberFromText } from '../expr/format.js';
 import { resolveStyle, padding, borders } from '../style.js';
 import { layoutTextLines, paintBox, paintBoxAt, OWNED } from './paint.js';
 import { applyFilters, applySort, related } from '../data/index.js';
@@ -80,6 +80,7 @@ function rotationOf(item) {
 function paintTextbox(item, lc, ctx, forcedH) {
   let st = resolveStyle([lc.base, lc.named?.[item.styleName], item.style], ctx);
   const r = evalSafe(item.value ?? '', ctx, lc, item.name || 'TextBox');
+  r.v = numberFromText(r.v, st.format, item.value);
   const text = textOf(r.v, st, ctx, lc);
   const rot = rotationOf(item);
   // a box turned on its side lays its text out along its height
@@ -501,6 +502,7 @@ register('table', {
         let v; // evalSafe without its result object: this runs for every cell
         if ('raw' in cell) v = cell.raw;
         else try { v = evalValue(cell.value ?? '', cctx); } catch (e) { lc.warn(`${item.name || item.type} cell: ${e.message}`); v = '#Error'; }
+        v = numberFromText(v, st.format, cell.value);
         let text = textOf(v, st, cctx, lc);
         const plain = text;
         const toggle = cell.toggle || (extra?.toggle && ci === 0 ? extra.toggle : null);

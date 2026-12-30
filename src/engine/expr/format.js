@@ -302,6 +302,17 @@ export function formatValue(value, fmt, opt = {}) {
   return String(value);
 }
 /**
+ * A field's number that came as text (what database drivers give for a decimal column), in a cell with a number format,
+ * is that number: "1234.50" with C2 prints 1.234,50 € and is a number in Excel. "007", digits past a double's precision
+ * and text typed into the report (a header "2024") stay text.
+ * @param {any} v @param {string|undefined|null} fmt @param {any} source the property's own value (an expression or not)
+ */
+export function numberFromText(v, fmt, source) {
+  if (typeof v !== 'string' || !fmt || !v || v.length > 17 || typeof source !== 'string' || !source.startsWith('=')) return v;
+  return PLAIN_NUMBER.test(v) && v.replace(/\D/g, '').length <= 15 && (/^[CNFPE]\d{0,2}$/i.test(fmt) || /^(?!\w+:).*[#0]/.test(fmt)) ? Number(v) : v;
+}
+const PLAIN_NUMBER = /^-?(0|[1-9]\d*)(\.\d+)?$/;
+/**
  * A value from data as text, without JavaScript's own spellings: a number in plain digits (1e21 →
  * 1000000000000000000000, 1e-7 → 0.0000001), an array as its items joined by ", ", an object as compact JSON
  * ({"nested":true}), never "[object Object]". Strings and booleans as String() gives them.

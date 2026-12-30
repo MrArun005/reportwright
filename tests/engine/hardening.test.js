@@ -131,9 +131,9 @@ describe('CSV export', () => {
       columns: [{ width: 200 }],
       detail: [{ height: 20, cells: [{ value: '=Fields.s' }] }],
     };
-    const out = await render(report([table], { data: { rows: [{ s: '=HYPERLINK("http://x","c")' }, { s: '@SUM(A1)' }, { s: '+1' }, { s: '-1' }, { s: 'ok' }] } }), { exportData: true, fontStore });
+    const out = await render(report([table], { data: { rows: [{ s: '=HYPERLINK("http://x","c")' }, { s: '@SUM(A1)' }, { s: '+1' }, { s: '-1' }, { s: '-1+1' }, { s: 'ok' }] } }), { exportData: true, fontStore });
     const lines = exportCsv(out).replace('﻿', '').split('\r\n').filter(Boolean).slice(1);
-    expect(lines).toEqual([`"'=HYPERLINK(""http://x"",""c"")"`, "'@SUM(A1)", "'+1", "'-1", 'ok']);
+    expect(lines).toEqual([`"'=HYPERLINK(""http://x"",""c"")"`, "'@SUM(A1)", "'+1", '-1', "'-1+1", 'ok']); // -1 is a number, no formula
   });
 });
 

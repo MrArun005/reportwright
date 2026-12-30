@@ -1,5 +1,5 @@
 // @ts-check
-import { evalValue, evaluate, compile, parseValue, toText, functionTable, cmpVal, sortCompare, ROW_PARENT } from '../expr/evaluate.js';
+import { evalValue, evaluate, compile, parseValue, toText, functionTable, cmpVal, alignDates, sortCompare, ROW_PARENT } from '../expr/evaluate.js';
 import { toDate, isoDate, parseNumber, plainText } from '../expr/format.js';
 import { guardedFetch, boundedFetch, redactUrl } from './guard.js';
 import { xmlDocument, soapBody, xmlEscape, isXmlDoc, xmlRows, xmlValue } from './xml.js';
@@ -127,13 +127,28 @@ export function detectFields(rows, { dates = true } = {}) {
     for (const [k, v] of Object.entries(r)) {
       // an array of plain values is a list field (an array of objects is rows: a nested data set)
       const list = Array.isArray(v) && v.every(x => x == null || typeof x !== 'object');
-      if (v != null && typeof v === 'object' && !(v instanceof Date) && !list) continue;
-      const t = list ? 'list' : guessType(v, dates);
-      if (!out.has(k) || out.get(k) === 'null') out.set(k, t);
-      else if (out.get(k) !== t && t !== 'null') out.set(k, 'string');
+      if (Array.isArray(v) && !list) continue;
+      // a nested object is a field too: =Fields.customer.name
+      const t = list ? 'list' : v != null && typeof v === 'object' && !(v instanceof Date) ? 'object' : guessType(v, dates);
+      let kinds = out.get(k);
+      if (!kinds) out.set(k, kinds = new Set());
+      if (t !== 'null') kinds.add(t === 'string' && PLAIN_NUMBER.test(v) && v.length <= 16 ? 'numtext' : t === 'number' && (v === 0 || v === 1) ? 'bit' : t);
     }
   }
-  return [...out].map(([name, type]) => ({ name, type: type === 'null' ? 'string' : type }));
+  return [...out].map(([name, kinds]) => ({ name, type: typeOf(kinds) }));
+}
+const PLAIN_NUMBER = /^-?(0|[1-9]\d*)(\.\d+)?$/;
+/**
+ * One type for a column's kinds of value. Numbers with some written as text are numbers (9, 100, "10": a database driver's
+ * decimals), true/false with 1 and 0 is yes or no; any other mix is text. All numbers as text stays text (codes, phones).
+ * @param {Set<string>} kinds
+ */
+function typeOf(kinds) {
+  const only = (...ks) => [...kinds].every(k => ks.includes(k));
+  if (!kinds.size || only('numtext', 'string')) return 'string';
+  if (only('number', 'bit', 'numtext')) return 'number';
+  if (only('boolean', 'bit')) return 'boolean';
+  return kinds.size === 1 ? [...kinds][0] : 'string';
 }
 function guessType(v, dates = true) {
   if (v == null) return 'null';
@@ -652,13 +667,14 @@ const PARAM_ONLY = /^=\s*Parameters\s*[.!]\s*\w+(\.Value)?\s*$/i;
 const blank = (v) => v == null || v === '' || (Array.isArray(v) && !v.length);
 
 export function rowFilter(f, c) {
-  const b = evalValue(f.value, c);
+  const want = evalValue(f.value, c);
   // skipBlank: a blank value (an optional parameter left empty) turns the filter off; Between: either bound blank
-  if (f.skipBlank && (blank(b) || ((f.op === 'between' || f.op === 'Between') && !Array.isArray(b) && blank(evalValue(f.value2, c))))) return true;
-  const a = evalValue(f.expr, c);
+  if (f.skipBlank && (blank(want) || ((f.op === 'between' || f.op === 'Between') && !Array.isArray(want) && blank(evalValue(f.value2, c))))) return true;
+  const x = evalValue(f.expr, c);
+  const [a, b] = Array.isArray(want) ? [x, want] : alignDates(x, want, c); // a date against text: two dates
   switch (f.op || '=') {
-    case '=': return looseEq(a, b);
-    case '<>': return !looseEq(a, b);
+    case '=': return looseEq(a, b, c);
+    case '<>': return !looseEq(a, b, c);
     case '>': return a > b;
     case '>=': return a >= b;
     case '<': return a < b;
@@ -667,16 +683,16 @@ export function rowFilter(f, c) {
       // an empty list matches nothing (an empty LookupSet, a blank value), except nothing picked in a parameter the
       // filter reads directly (=Parameters.Region): that means "all", so a report opens unfiltered
       // a single value is a one-item list: "Smith, John" is one name, not two (N24); a multi-value parameter is a list
-      const list = Array.isArray(b) ? b : b == null || b === '' ? [] : [b];
+      const list = Array.isArray(want) ? want : want == null || want === '' ? [] : [want];
       if (!list.length) return PARAM_ONLY.test(String(f.value ?? ''));
-      return list.some(x => looseEq(a, x));
+      return list.some(x => looseEq(a, x, c));
     }
-    case 'like': return like(String(a ?? ''), String(b ?? ''));
-    case 'contains': return String(a ?? '').toLowerCase().includes(String(b ?? '').toLowerCase());
+    case 'like': return like(String(x ?? ''), String(want ?? ''));
+    case 'contains': return String(x ?? '').toLowerCase().includes(String(want ?? '').toLowerCase());
     case 'between': case 'Between': {
       // inclusive at both ends; value may be a [low, high] pair instead of value + value2
-      const [lo, hi] = Array.isArray(b) ? b : [b, evalValue(f.value2, c)];
-      return a != null && lo != null && hi != null && cmpVal(a, lo) >= 0 && cmpVal(a, hi) <= 0;
+      const [lo, hi] = Array.isArray(want) ? want : [want, evalValue(f.value2, c)];
+      return a != null && lo != null && hi != null && cmpVal(a, lo, c) >= 0 && cmpVal(a, hi, c) <= 0;
     }
     default: throw new Error(`Unknown filter operator "${f.op}"`);
   }
@@ -700,7 +716,8 @@ function rankFilter(rows, f, c) {
   const edge = ranked[Math.ceil(count) - 1];
   return rows.filter((_, i) => keys[i] != null && keys[i] !== '' && (top ? cmpVal(keys[i], edge) >= 0 : cmpVal(keys[i], edge) <= 0));
 }
-function looseEq(a, b) {
+function looseEq(a, b, c) {
+  [a, b] = alignDates(a, b, c);
   if (a instanceof Date) a = a.getTime();
   if (b instanceof Date) b = b.getTime();
   // eslint-disable-next-line eqeqeq

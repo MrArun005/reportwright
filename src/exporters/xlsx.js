@@ -97,8 +97,8 @@ export function colStats() {
  * @param {{ value: any, format?: string }} c @param {ReturnType<typeof colStats>} st
  */
 export function subtotalFn(c, st) {
-  const d = decimalsOf(c.format);
-  const tol = d == null ? 1e-9 * Math.max(1, Math.abs(c.value)) : 0.5 * 10 ** -d + 1e-9;
+  // the value itself, not as it is shown: Sum(a) / Sum(b) is near the average of the rows' ratios, and is not it
+  const tol = 1e-9 * Math.max(1, Math.abs(c.value));
   const same = (v) => Math.abs(v - c.value) <= tol;
   if (st.nums && same(st.sum)) return 9;
   if (same(st.vals)) return st.nums === st.vals ? 2 : 3; // COUNT, or COUNTA when there is text

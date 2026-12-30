@@ -225,6 +225,7 @@ function member(o, prop, ctx) {
     for (const k of Object.keys(src)) if (k.toLowerCase() === lower) return src[k];
     if (o.__root === 'Fields' && ctx.fields && Object.keys(ctx.fields).length) throw new ExprError(`The field "${prop}" does not exist; check the spelling, or the data set that has it`);
     if (o.__root === 'Parameters') throw new ExprError(noParam(prop, Object.keys(src)));
+    if (o.__root === 'Globals') { const g = didYouMean(prop, Object.keys(src)); if (g) throw new ExprError(`Globals has no "${prop}" (did you mean "${g}"?)`); }
     return null;
   }
   if (o == null) return null;
@@ -312,7 +313,22 @@ export function decMul(a, b) {
 }
 /** a + b: on decimal values (decAdd), or as IEEE doubles when the report computes as Java and JavaScript do (ctx.doubles) */
 const add = (a, b, ctx) => (ctx?.doubles ? a + b : decAdd(a, b));
-export function cmpVal(a, b) {
+/**
+ * A date next to text compares as two dates (Fields.d > "2024-01-15"), the text read in the report's locale and zone.
+ * Text that is no date gives NaN: equal to nothing, before nothing.
+ * @param {any} a @param {any} b @param {any} [ctx] @returns {[any, any]}
+ */
+export function alignDates(a, b, ctx) {
+  if (a instanceof Date && typeof b === 'string') return [a, readDate(b, ctx) ?? NaN];
+  if (b instanceof Date && typeof a === 'string') return [readDate(a, ctx) ?? NaN, b];
+  return [a, b];
+}
+/** @param {any} a @param {any} b @param {any} [ctx] the locale and zone to read a date in text with */
+export function cmpVal(a, b, ctx) {
+  if ((a instanceof Date) !== (b instanceof Date)) {
+    [a, b] = alignDates(a, b, ctx);
+    if (Number.isNaN(a) || Number.isNaN(b)) return Number.isNaN(b) ? -1 : 1; // a date and text that is none: never equal, the date first
+  }
   if (a instanceof Date) a = a.getTime();
   if (b instanceof Date) b = b.getTime();
   if (typeof a === 'number' && typeof b === 'string' && b.trim() !== '' && !Number.isNaN(Number(b))) b = Number(b);
@@ -383,13 +399,16 @@ export function groupKeyText(key, ctx) {
   return String(key);
 }
 
+const ARITH = new Set(['-', '*', '/', '%', 'mod', '^', '\\']);
+/** A date plus a number is that many days later on the report's clock (Today() + 30), as in a spreadsheet. */
+const addDays = (d, n, ctx) => fromWall(wall(d, ctx) + msOf(Number(n), DAY), ctx);
 function binary(n, ctx) {
   const op = n.op;
   if (op === 'and' || op === '&&' || op === 'andalso') return truthy(evaluate(n.a, ctx)) && truthy(evaluate(n.b, ctx));
   if (op === 'or' || op === '||' || op === 'orelse') return truthy(evaluate(n.a, ctx)) || truthy(evaluate(n.b, ctx));
   let a = evaluate(n.a, ctx), b = evaluate(n.b, ctx);
   // Is / IsNot: x Is Nothing tests for null (and "" is not Nothing here); two values: the same value
-  if (op === 'is' || op === 'isnot') { const same = a == null || b == null ? a == null && b == null : a === b || cmpVal(a, b) === 0; return op === 'is' ? same : !same; }
+  if (op === 'is' || op === 'isnot') { const same = a == null || b == null ? a == null && b == null : a === b || cmpVal(a, b, ctx) === 0; return op === 'is' ? same : !same; }
   if (op === 'xor') return truthy(a) !== truthy(b);
   if (op === '&') { const x = toText(a, null, ctx), y = toText(b, null, ctx); capText('&', x.length + y.length); return x + y; }
   const sql = ctx.nullPropagation === true;
@@ -399,6 +418,9 @@ function binary(n, ctx) {
   }
   if (!sql && (typeof a === 'boolean' || typeof b === 'boolean') && '+-*/%'.includes(op) && typeof a !== 'string' && typeof b !== 'string') {
     a = vbNum(a); b = vbNum(b); // VB True is -1 in arithmetic (True + 1 = 0)
+  }
+  if (!sql && !ctx.doubles && ARITH.has(op)) for (const v of [a, b]) {
+    if (typeof v === 'string' && v !== '' && Number.isNaN(Number(v))) throw new ExprError(`"${v.slice(0, 40)}" ${op} a number: the text is not a number`);
   }
   switch (op) {
     case '+':
@@ -413,10 +435,12 @@ function binary(n, ctx) {
       if (a == null || b == null) return null;
       if (a instanceof Date && b === 0) return a;
       if (b instanceof Date && a === 0) return b;
+      if ((a instanceof Date) !== (b instanceof Date) && !ctx.doubles) return a instanceof Date ? addDays(a, b, ctx) : addDays(b, a, ctx);
       if (a instanceof Date || b instanceof Date) return Number(a) + Number(b);
       return add(Number(a), Number(b), ctx);
     case '-':
       if (a == null || b == null) return null;
+      if (a instanceof Date && typeof b === 'number' && !ctx.doubles) return addDays(a, -b, ctx);
       return a instanceof Date || b instanceof Date ? num(a) - num(b) : add(num(a), -num(b), ctx);
     case '*': return a == null || b == null ? null : ctx.doubles ? num(a) * num(b) : decMul(num(a), num(b));
     case '/': {
@@ -434,14 +458,14 @@ function binary(n, ctx) {
     }
     case '=': case '==':
       if (a == null || b == null) return a == null && b == null;
-      return cmpVal(a, b) === 0;
+      return cmpVal(a, b, ctx) === 0;
     case '<>': case '!=':
       if (a == null || b == null) return !(a == null && b == null);
-      return cmpVal(a, b) !== 0;
-    case '<': return a != null && b != null && cmpVal(a, b) < 0;
-    case '<=': return a != null && b != null && cmpVal(a, b) <= 0;
-    case '>': return a != null && b != null && cmpVal(a, b) > 0;
-    case '>=': return a != null && b != null && cmpVal(a, b) >= 0;
+      return cmpVal(a, b, ctx) !== 0;
+    case '<': return a != null && b != null && cmpVal(a, b, ctx) < 0;
+    case '<=': return a != null && b != null && cmpVal(a, b, ctx) <= 0;
+    case '>': return a != null && b != null && cmpVal(a, b, ctx) > 0;
+    case '>=': return a != null && b != null && cmpVal(a, b, ctx) >= 0;
   }
   throw new ExprError(`Unknown operator "${op}"`);
 }
@@ -564,10 +588,10 @@ export function aggregator(name, ctx) {
   let s = 0, c = 0, m = null, bad = null;
   const one = (v) => {
     if (name === 'count') { if (v != null) c++; return; }
-    if (name === 'min' || name === 'max') { if (v != null && (m == null || (name === 'min' ? cmpVal(v, m) < 0 : cmpVal(v, m) > 0))) m = v; return; }
+    if (name === 'min' || name === 'max') { if (v != null && (m == null || (name === 'min' ? cmpNum(v, m) < 0 : cmpNum(v, m) > 0))) m = v; return; }
     if (v == null || v === '') return;
     const x = Number(v);
-    if (name === 'sum' && Number.isNaN(x) && typeof v === 'string') { bad ||= new ExprError(`Sum: "${v.slice(0, 40)}" is not a number`); return; }
+    if (Number.isNaN(x) && typeof v === 'string') { bad ||= new ExprError(`${name === 'sum' ? 'Sum' : 'Avg'}: "${v.slice(0, 40)}" is not a number`); return; }
     s = add(s, x, ctx); c++;
   };
   return {
@@ -599,16 +623,19 @@ function mapRows(rows, ast, ctx) {
   for (let i = 0; i < rows.length; i++) { c.fields = rows[i]; out[i] = evaluate(ast, c); }
   return out;
 }
+/** Min and Max: two numbers that both came as text compare as numbers, as Sum and Avg read them ("9" < "100"). */
+const PLAIN = /^-?(0|[1-9]\d*)(\.\d+)?$/;
+const cmpNum = (a, b) => (typeof a === 'string' && typeof b === 'string' && PLAIN.test(a) && PLAIN.test(b) ? Number(a) - Number(b) : cmpVal(a, b));
 /** Is this (lower-case) function name an aggregate over rows (Sum, Count, First...)? */
 export const isAggregate = (name) => Object.hasOwn(AGG, name);
 const AGG = {
   // text that is not a number is #Error, as in SSRS (it printed NaN)
   sum: (vals, ctx) => { let s = 0; for (const v of vals) if (v != null && v !== '') { const x = Number(v); if (Number.isNaN(x) && typeof v === 'string') throw new ExprError(`Sum: "${v.slice(0, 40)}" is not a number`); s = add(s, x, ctx); } return s; },
-  avg: (vals, ctx) => { let s = 0, c = 0; for (const v of vals) if (v != null && v !== '') { s = add(s, Number(v), ctx); c++; } return c ? s / c : null; },
+  avg: (vals, ctx) => { let s = 0, c = 0; for (const v of vals) if (v != null && v !== '') { const x = Number(v); if (Number.isNaN(x) && typeof v === 'string') throw new ExprError(`Avg: "${v.slice(0, 40)}" is not a number`); s = add(s, x, ctx); c++; } return c ? s / c : null; },
   count: (vals) => vals.filter(v => v != null).length,
   countdistinct: (vals) => new Set(vals.filter(v => v != null).map(v => (v instanceof Date ? v.getTime() : v))).size,
-  min: (vals) => { let m = null; for (const v of vals) if (v != null && (m == null || cmpVal(v, m) < 0)) m = v; return m; },
-  max: (vals) => { let m = null; for (const v of vals) if (v != null && (m == null || cmpVal(v, m) > 0)) m = v; return m; },
+  min: (vals) => { let m = null; for (const v of vals) if (v != null && (m == null || cmpNum(v, m) < 0)) m = v; return m; },
+  max: (vals) => { let m = null; for (const v of vals) if (v != null && (m == null || cmpNum(v, m) > 0)) m = v; return m; },
   first: (vals) => (vals.length ? vals[0] : null),
   last: (vals) => (vals.length ? vals[vals.length - 1] : null),
   median: (vals) => {
@@ -796,6 +823,7 @@ export const FUNCTIONS = {
   monthname: (ctx, m, abbr) => {
     // English (the default) keeps the fixed names; another report locale gets its own month names
     if (!english(ctx.locale)) return formatDate(new Date(Date.UTC(2000, Number(m) - 1, 1)), truthy(abbr) ? 'MMM' : 'MMMM', ctx.locale, 'UTC');
+    if (!MONTH_NAMES[Number(m) - 1]) throw new ExprError(`MonthName: the month is 1 to 12, not ${String(m).slice(0, 40)}`);
     const s = MONTH_NAMES[Number(m) - 1] ?? new Date(2000, Number(m) - 1, 1).toLocaleString('en', { month: 'long' }); return truthy(abbr) ? s.slice(0, 3) : s;
   },
 };
