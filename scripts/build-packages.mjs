@@ -34,7 +34,7 @@ const meta = (dir, keywords) => ({
   keywords: ['reportwright', 'report', 'reporting', ...keywords],
 });
 /** README.md stays the package's own; CHANGELOG.md is the repository's (one version for all packages). */
-const docs = (dir) => fs.copyFileSync(path.join(root, 'CHANGELOG.md'), path.join(root, dir, 'CHANGELOG.md'));
+const docs = (dir) => fs.copyFileSync(path.join(root, 'docs/CHANGELOG.md'), path.join(root, dir, 'CHANGELOG.md'));
 const write = (f, s) => fs.writeFileSync(path.join(root, f), typeof s === 'string' ? s : JSON.stringify(s, null, 2) + '\n');
 
 /* engine */
@@ -66,7 +66,7 @@ write(`${E}/package.json`, {
   peerDependencies: { '@reportwright/fonts': pkg.version },
   peerDependenciesMeta: { '@reportwright/fonts': { optional: true } },
 });
-fs.copyFileSync(path.join(root, 'LICENSE'), path.join(root, E, 'LICENSE')); fs.copyFileSync(path.join(root, 'THIRD-PARTY-NOTICES.md'), path.join(root, E, 'THIRD-PARTY-NOTICES.md')); docs(E);
+fs.copyFileSync(path.join(root, 'LICENSE'), path.join(root, E, 'LICENSE')); fs.copyFileSync(path.join(root, 'docs/legal/THIRD-PARTY-NOTICES.md'), path.join(root, E, 'THIRD-PARTY-NOTICES.md')); docs(E);
 // the report JSON Schema (report.d.ts is generated from it: scripts/gen-report-types.mjs)
 write(`${E}/schema.json`, (await import('../src/engine/schema/report.schema.js')).REPORT_SCHEMA);
 
@@ -94,7 +94,7 @@ export const subsetWasmUrl = new URL('./public/harfbuzz-subset.wasm', import.met
 export const iccUrl = new URL('./public/icc/sRGB-v2-magic.icc', import.meta.url).href;
 `);
 write(`${F}/index.d.ts`, 'export declare const fontsUrl: string;\nexport declare const subsetWasmUrl: string;\nexport declare const iccUrl: string;\n');
-fs.copyFileSync(path.join(root, 'LICENSE'), path.join(root, F, 'LICENSE')); fs.copyFileSync(path.join(root, 'THIRD-PARTY-NOTICES.md'), path.join(root, F, 'THIRD-PARTY-NOTICES.md')); docs(F); // MIT; each font's OFL is in public/fonts
+fs.copyFileSync(path.join(root, 'LICENSE'), path.join(root, F, 'LICENSE')); fs.copyFileSync(path.join(root, 'docs/legal/THIRD-PARTY-NOTICES.md'), path.join(root, F, 'THIRD-PARTY-NOTICES.md')); docs(F); // MIT; each font's OFL is in public/fonts
 
 /* fonts-cjk: a downloader for the CJK and emoji fonts (pinned commit, SHA-256 checked); the fonts are not in the tarball */
 const K = 'packages/fonts-cjk';
@@ -109,7 +109,7 @@ write(`${K}/package.json`, {
   engines: { node: '>=20.16' },
   sideEffects: false,
 });
-fs.copyFileSync(path.join(root, 'LICENSE'), path.join(root, K, 'LICENSE')); fs.copyFileSync(path.join(root, 'THIRD-PARTY-NOTICES.md'), path.join(root, K, 'THIRD-PARTY-NOTICES.md')); docs(K);
+fs.copyFileSync(path.join(root, 'LICENSE'), path.join(root, K, 'LICENSE')); fs.copyFileSync(path.join(root, 'docs/legal/THIRD-PARTY-NOTICES.md'), path.join(root, K, 'THIRD-PARTY-NOTICES.md')); docs(K);
 
 /* cli: the pw command (bundled engine), fonts from @reportwright/fonts */
 const C = 'packages/cli';
@@ -138,7 +138,7 @@ write(`${C}/package.json`, {
   engines: { node: '>=20.16' },
   dependencies: { ...deps(external), '@reportwright/fonts': pkg.version },
 });
-fs.copyFileSync(path.join(root, 'LICENSE'), path.join(root, C, 'LICENSE')); fs.copyFileSync(path.join(root, 'THIRD-PARTY-NOTICES.md'), path.join(root, C, 'THIRD-PARTY-NOTICES.md')); docs(C);
+fs.copyFileSync(path.join(root, 'LICENSE'), path.join(root, C, 'LICENSE')); fs.copyFileSync(path.join(root, 'docs/legal/THIRD-PARTY-NOTICES.md'), path.join(root, C, 'THIRD-PARTY-NOTICES.md')); docs(C);
 
 // the API's types, from the JSDoc of everything entry.js exports (index.d.ts re-exports them with report.d.ts)
 tsc([`${E}/entry.js`, '--rootDir', '.', '--outDir', `${E}/dist/types`]);
@@ -200,7 +200,7 @@ write(`${V}/package.json`, {
   peerDependenciesMeta: { react: { optional: true }, 'react-dom': { optional: true } },
   sideEffects: true,
 });
-fs.copyFileSync(path.join(root, 'LICENSE'), path.join(root, V, 'LICENSE')); fs.copyFileSync(path.join(root, 'THIRD-PARTY-NOTICES.md'), path.join(root, V, 'THIRD-PARTY-NOTICES.md')); docs(V);
+fs.copyFileSync(path.join(root, 'LICENSE'), path.join(root, V, 'LICENSE')); fs.copyFileSync(path.join(root, 'docs/legal/THIRD-PARTY-NOTICES.md'), path.join(root, V, 'THIRD-PARTY-NOTICES.md')); docs(V);
 
 /* framework wrappers: plain JavaScript, the framework and the viewer as peer dependencies (nothing bundled) */
 const WRAPPERS = {
@@ -224,7 +224,7 @@ for (const [name, w] of Object.entries(WRAPPERS)) {
     peerDependencies: { ...w.peers, '@reportwright/viewer': pkg.version },
     ...(w.optional ? { peerDependenciesMeta: Object.fromEntries(w.optional.map(n => [n, { optional: true }])) } : {}),
   });
-  fs.copyFileSync(path.join(root, 'LICENSE'), path.join(root, P, 'LICENSE')); fs.copyFileSync(path.join(root, 'THIRD-PARTY-NOTICES.md'), path.join(root, P, 'THIRD-PARTY-NOTICES.md')); docs(P);
+  fs.copyFileSync(path.join(root, 'LICENSE'), path.join(root, P, 'LICENSE')); fs.copyFileSync(path.join(root, 'docs/legal/THIRD-PARTY-NOTICES.md'), path.join(root, P, 'THIRD-PARTY-NOTICES.md')); docs(P);
 }
 // E10: the CLI and viewer bundles hold the engine, so they name ./pdfstreamworker.js too; webpack and Next.js resolve
 // every new URL('./x', import.meta.url) at build time and fail when the file is missing. The parallel paint worker

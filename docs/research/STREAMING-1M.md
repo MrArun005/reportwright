@@ -55,7 +55,7 @@ Each stage holds everything the stage before it produced:
 | 5 | layout | `render()` src/engine/index.js:267-412: the whole body is laid out as one strip of units, then `paginate()` (:286) | every unit and its painted items |
 | 6 | model | pages[] + `regions` (with `exportData`/`dataOnly`) index.js:459-484 | **~2.2 KB/row** (pages), +1.2 KB/row (regions) |
 | 7 | export | pdf.js:49-389, xlsx.js:155-249 + xlsxwriter.js, csv.js:24-58 | the model **plus** the output |
-| 8 | reply | worker transfers `bytes` (render-worker.mjs:21,31); route answers `new Response(r.bytes)` (app/api/v1/render/route.js:39) | the whole file, once (moved, not copied) |
+| 8 | reply | worker transfers `bytes` (render-worker.mjs:21,31); route answers `new Response(r.bytes)` (src/app/api/v1/render/route.js:39) | the whole file, once (moved, not copied) |
 
 The data CSV (`dataOnly`, renderer.js:203-216 → index.js:283/293/459) skips text layout and pages, but it still
 builds `regions` (one object per cell) for every table. Then `exportCsv` builds an `out[]` array of lines and

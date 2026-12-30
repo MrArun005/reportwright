@@ -81,7 +81,7 @@ describe('S-3: secure permission defaults', () => {
 
   it('review: a designer cannot become the owner of a legacy report by saving it first', async () => {
     await store().put('reports', 'legacy', JSON.stringify({ name: 'legacy' }));
-    const { PUT } = await import('../../app/api/reports/[id]/route.js');
+    const { PUT } = await import('../../src/app/api/reports/[id]/route.js');
     const session = await import('../../src/server/session.js');
     const cookie = session.sessionCookie(new Request('http://pw.test'), await users.getUser('bob@x.test')).split(';')[0];
     const put = (id, body) => PUT(new Request(`http://pw.test/api/reports/${id}`, { method: 'PUT', headers: { origin: 'http://pw.test', cookie, 'content-type': 'application/json' }, body: JSON.stringify(body) }), { params: Promise.resolve({ id }) });

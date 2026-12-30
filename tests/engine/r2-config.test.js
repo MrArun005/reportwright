@@ -11,7 +11,7 @@ it('every PW_ setting the code reads is in the table, and the table is in docs/C
   const names = new Set(SETTINGS.map(s => s[0]));
   const doc = fs.readFileSync(path.join(ROOT, 'docs/CONFIG.md'), 'utf8');
   const missing = new Set();
-  for (const f of [...files('src'), ...files('app'), ...files('scripts'), ...files('bin'), 'proxy.js', 'instrumentation.js', 'next.config.mjs']) {
+  for (const f of [...files('src'), ...files('scripts'), ...files('bin'), 'next.config.mjs']) {
     for (const m of fs.readFileSync(path.join(ROOT, f), 'utf8').matchAll(/(?<![_A-Za-z])PW_[A-Z0-9_]*[A-Z0-9](?![A-Za-z0-9_])/g)) {
       if (!names.has(m[0]) && !/^PW_DB_/.test(m[0])) missing.add(`${m[0]} (${f})`);
     }

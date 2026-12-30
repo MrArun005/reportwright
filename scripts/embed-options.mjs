@@ -5,7 +5,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 export const root = path.join(import.meta.dirname, '..');
 // viewer styles, scoped to the shadow root
-let css = fs.readFileSync(path.join(root, 'app/globals.css'), 'utf8')
+let css = fs.readFileSync(path.join(root, 'src/app/globals.css'), 'utf8')
   .replace(/@font-face\s*\{[^}]*\}/g, '')
   .replace(/:root\[data-theme="dark"\]/g, ':host([data-theme="dark"])') // dark theme: data-theme on the host element
   .replace(/:root\b/g, ':host')

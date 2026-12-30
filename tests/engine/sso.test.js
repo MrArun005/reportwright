@@ -32,13 +32,13 @@ beforeAll(async () => {
   users = await import('../../src/server/users.js');
   session = await import('../../src/server/session.js');
   routes = {
-    oidcStart: (await import('../../app/api/auth/oidc/start/route.js')).GET,
-    oidcCallback: (await import('../../app/api/auth/oidc/callback/route.js')).GET,
-    samlLogin: (await import('../../app/api/auth/saml/login/route.js')).GET,
-    acs: (await import('../../app/api/auth/saml/acs/route.js')).POST,
-    finish: (await import('../../app/api/auth/saml/finish/route.js')).GET,
-    metadata: (await import('../../app/api/auth/saml/metadata/route.js')).GET,
-    login: (await import('../../app/api/auth/login/route.js')).POST,
+    oidcStart: (await import('../../src/app/api/auth/oidc/start/route.js')).GET,
+    oidcCallback: (await import('../../src/app/api/auth/oidc/callback/route.js')).GET,
+    samlLogin: (await import('../../src/app/api/auth/saml/login/route.js')).GET,
+    acs: (await import('../../src/app/api/auth/saml/acs/route.js')).POST,
+    finish: (await import('../../src/app/api/auth/saml/finish/route.js')).GET,
+    metadata: (await import('../../src/app/api/auth/saml/metadata/route.js')).GET,
+    login: (await import('../../src/app/api/auth/login/route.js')).POST,
   };
 });
 afterAll(async () => {

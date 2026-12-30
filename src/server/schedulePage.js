@@ -1,5 +1,5 @@
 // @ts-check
-// Helpers for the Schedules page's API (app/api/schedules).
+// Helpers for the Schedules page's API (src/app/api/schedules).
 import { principalOf, canDesign } from './perms.js';
 
 const json = (o, status = 200) => Response.json(o, { status, headers: { 'cache-control': 'no-store' } });

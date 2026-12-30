@@ -19,7 +19,7 @@ beforeAll(async () => {
   users = await import('../../src/server/users.js');
   session = await import('../../src/server/session.js');
   perms = await import('../../src/server/perms.js');
-  route = await import('../../app/api/reports/[id]/route.js');
+  route = await import('../../src/app/api/reports/[id]/route.js');
   ({ store } = await import('../../src/server/storage/index.js'));
   for (const e of ['alice@x.test', 'bob@x.test']) await users.createUser({ email: e, role: 'designer', password: 'a long password 1' });
 });

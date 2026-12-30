@@ -21,7 +21,7 @@ beforeAll(async () => {
   users = await import('../../src/server/users.js');
   session = await import('../../src/server/session.js');
   mail = await import('../../src/server/mail.js');
-  R = { request: (await import('../../app/api/auth/reset/request/route.js')).POST, confirm: (await import('../../app/api/auth/reset/confirm/route.js')).POST, login: (await import('../../app/api/auth/login/route.js')).POST };
+  R = { request: (await import('../../src/app/api/auth/reset/request/route.js')).POST, confirm: (await import('../../src/app/api/auth/reset/confirm/route.js')).POST, login: (await import('../../src/app/api/auth/login/route.js')).POST };
   await users.createUser({ email: 'pat@x.test', role: 'viewer', password: 'old password 12' });
   await users.createUser({ email: 'sso@x.test', role: 'viewer', sso: { via: 'oidc', issuer: 'i', subject: 's' } });
 });

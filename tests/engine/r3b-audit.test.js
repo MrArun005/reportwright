@@ -30,8 +30,8 @@ const wipe = () => store().pruneAudit('9999-01-01T00:00:00.000Z');
 describe('unauthenticated events are rate-limited, counted, never lost', () => {
   it('PoC p3: 300 keyless /api/v1 calls + 300 malformed sign-ins from one address write a few dozen rows, all counted', async () => {
     await wipe();
-    const { GET: templates } = await import('../../app/api/v1/templates/route.js');
-    const { POST: login } = await import('../../app/api/auth/login/route.js');
+    const { GET: templates } = await import('../../src/app/api/v1/templates/route.js');
+    const { POST: login } = await import('../../src/app/api/auth/login/route.js');
     const h = { origin: BASE, 'content-type': 'application/json', 'x-pw-peer': '203.0.113.9' };
     const codes = new Set();
     for (let i = 0; i < 300; i++) {
@@ -79,7 +79,7 @@ describe('an API render writes one compact event', () => {
   it('one report.render (it names the caller: no second api.call event), well under the 1.5 KB of before', async () => {
     await wipe();
     await store().put('reports', 'inv', JSON.stringify(report([{ type: 'text', x: 0, y: 0, w: 100, h: 20, value: 'Hi' }], { def: { parameters: [{ name: 'a', type: 'number' }] } })));
-    const { POST } = await import('../../app/api/v1/render/route.js');
+    const { POST } = await import('../../src/app/api/v1/render/route.js');
     const before = (await rows()).length;
     const r = await POST(new Request(`${BASE}/api/v1/render`, { method: 'POST', headers: { authorization: 'Bearer svc-secret-key-123', 'content-type': 'application/json', 'x-pw-peer': '192.0.2.5' }, body: JSON.stringify({ template: 'inv', format: 'pdf', parameters: { a: 1 } }) }));
     expect(r.status).toBe(200);
@@ -110,7 +110,7 @@ describe('every path that renders, exports or reads data writes an audit event (
   const LIBS = new Set(['src/server/pool.js', 'src/server/renderer.js', 'src/server/sql.js', 'src/server/sql/schema.js', 'src/server/thumbs.js', 'src/server/safeFetch.js',
     'src/server/sso.js', 'src/server/siem.js', 'src/server/render-worker.mjs', 'src/server/snapshots.js', 'src/server/schedulePage.js', 'src/server/ai.js']);
   it('lists them all', () => {
-    const files = [...walk('app/api'), ...walk('src/server')].filter(f => !LIBS.has(f) && RENDERS.test(fs.readFileSync(path.join(ROOT, f), 'utf8')));
+    const files = [...walk('src/app/api'), ...walk('src/server')].filter(f => !LIBS.has(f) && RENDERS.test(fs.readFileSync(path.join(ROOT, f), 'utf8')));
     const silent = files.filter(f => !/\baudit\(/.test(fs.readFileSync(path.join(ROOT, f), 'utf8')));
     expect(files.length).toBeGreaterThanOrEqual(6);
     expect(silent).toEqual([]);

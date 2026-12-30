@@ -14,7 +14,7 @@ Page 1 of three reports from the repository's `reports/`, rendered to PDF by thi
 
 <img src="https://raw.githubusercontent.com/MrArun005/reportwright/main/docs/screenshots/sales-dashboard.png" alt="Sales dashboard" width="32%"> <img src="https://raw.githubusercontent.com/MrArun005/reportwright/main/docs/screenshots/charts-showcase.png" alt="Charts showcase" width="32%"> <img src="https://raw.githubusercontent.com/MrArun005/reportwright/main/docs/screenshots/loan-statement-hindi.png" alt="Loan statement in Hindi" width="32%">
 
-More in the [repository README](https://github.com/MrArun005/reportwright#screenshots).
+More in the [repository README](https://github.com/MrArun005/reportwright/blob/main/docs/OVERVIEW.md#screenshots).
 
 ## How it works
 

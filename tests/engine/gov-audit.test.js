@@ -242,7 +242,7 @@ describe('the head moves only after a durable write', () => {
       const session = await import('../../src/server/session.js');
       await users.createUser({ email: 'adm@x.test', role: 'admin', password: 'admin pass 123' });
       const cookie = session.sessionCookie(new Request('http://pw.test'), await users.getUser('adm@x.test')).split(';')[0];
-      const route = (await import('../../app/api/audit/verify/route.js')).GET;
+      const route = (await import('../../src/app/api/audit/verify/route.js')).GET;
       const r = await (await route(new Request('http://pw.test/api/audit/verify', { headers: { cookie } }))).json();
       expect(['ok', 'unverified', 'tampered', 'error']).toContain(r.status);
       expect(r.ok).toBe(r.status === 'ok');

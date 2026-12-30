@@ -10,13 +10,13 @@ import { currentUser, signSession, sameOrigin, ROLE_RANK, COOKIE } from '../../s
 import { decide, guard } from '../../src/server/access.js';
 import { serverFetch } from '../../src/server/safeFetch.js';
 import { store } from '../../src/server/storage/index.js';
-import { proxy } from '../../proxy.js';
-import { POST as login } from '../../app/api/auth/login/route.js';
-import { POST as logout } from '../../app/api/auth/logout/route.js';
-import { GET as me } from '../../app/api/auth/me/route.js';
-import { GET as usersGet, POST as usersPost } from '../../app/api/users/route.js';
-import { PATCH as userPatch, DELETE as userDelete } from '../../app/api/users/[email]/route.js';
-import { POST as sqlPost } from '../../app/api/data/sql/route.js';
+import { proxy } from '../../src/proxy.js';
+import { POST as login } from '../../src/app/api/auth/login/route.js';
+import { POST as logout } from '../../src/app/api/auth/logout/route.js';
+import { GET as me } from '../../src/app/api/auth/me/route.js';
+import { GET as usersGet, POST as usersPost } from '../../src/app/api/users/route.js';
+import { PATCH as userPatch, DELETE as userDelete } from '../../src/app/api/users/[email]/route.js';
+import { POST as sqlPost } from '../../src/app/api/data/sql/route.js';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pw-users-'));
 const SECRET = 'test-secret-'.padEnd(48, 'x');

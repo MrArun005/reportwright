@@ -78,7 +78,7 @@ Engine, expressions, data sources, text box / image / line / shape / table, pagi
 | 7c | npm packages | Published to npm: `@reportwright/engine`, `viewer`, `cli`, `fonts` and the framework wrappers (`latest` 1.0.0); `@reportwright/pdf` 1.0.0. `npm run build:packages` makes `@reportwright/engine` (engine, exporters, `pw` CLI, OFL fonts; 1.3 MB packed) and `@reportwright/viewer` (the viewer as ES modules). Proof: a fresh `npm create vite` app shows the loan statement with 3 lines (`import`, a div, `mountViewer`), checked in a browser; a fresh Node project renders PDF and Word with `npx pw` and the library API. Licence: MIT (`LICENSE`), fonts OFL. |
 | 1 | Any font; Hindi, Arabic, Hebrew, CJK | Done. HarfBuzz shaping and Unicode bidi in measurement, SVG and PDF; bundled Noto Devanagari/Arabic/Hebrew as fallback; upload TTF/OTF/WOFF/WOFF2 (designer role). Proof: `reports/loan-statement-hindi.pw.json`, checked visually (PDF raster vs viewer: 0.10% ink difference). Gaps: other Indic scripts and Thai need an uploaded font; Hindi inside PDF form fields shows boxes; perf +9% on 50k rows. |
 | 5–6 | ActiveReports importer | Done. `.rdlx-json` (both layouts, FixedPage, tablix, banded lists, charts, expressions) → 40 real files (9 MESCIUS samples + 30 from GitHub) import, validate and render; 100% of items kept, notes list what changed. Not done: SSRS/XML `.rdl`, repeating group headers, custom `Code.`. Proof: `reports/imported-regional-sales.pw.json`. |
-| 10 | Queue and scheduler across servers | Done (database leases instead of Redis). Proof: `tests/e2e/replicas.mjs`. OIDC sign-in is built (`app/api/auth/oidc`). |
+| 10 | Queue and scheduler across servers | Done (database leases instead of Redis). Proof: `tests/e2e/replicas.mjs`. OIDC sign-in is built (`src/app/api/auth/oidc`). |
 
 ## Honest gaps
 
@@ -96,7 +96,7 @@ Engine, expressions, data sources, text box / image / line / shape / table, pagi
 
 ## Snapshot of 5 Oct 2026 (before 1.0, moved from the README)
 
-Earlier numbers from a local harness (`~/pw-bench`, not in this repository, so not reproducible from here); the [GitHub-run benchmark in the README](../README.md#benchmarks) is the reference.
+Earlier numbers from a local harness (`~/pw-bench`, not in this repository, so not reproducible from here); the [GitHub-run benchmark](BENCHMARKS.md) is the reference.
 
 **Measured against other engines** (same reports, same data, same Apple M2 laptop; harness in `~/pw-bench`, numbers indicative, not a published benchmark):
 

@@ -71,7 +71,7 @@ jobs:
       - run: npm i -g npm@11.21.0 # exact version; trusted publishing needs npm 11.5 or later
       - run: npm ci --no-audit --no-fund
       - run: npm run build:packages
-      - run: npx vitest run tests/engine/packages.test.js
+      - run: npm test -- tests/engine/packages.test.js
       - run: npm run scan:packages
       - id: v
         run: echo "version=$(node -p "require('./packages/engine/package.json').version")" >> "$GITHUB_OUTPUT"

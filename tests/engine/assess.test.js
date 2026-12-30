@@ -168,7 +168,7 @@ describe('no writes and hostile folders', () => {
 
 describe('POST /api/reports/assess', () => {
   it('multipart files and a zip answer the assessment; nothing else; a non-multipart body is refused', async () => {
-    const route = await import('../../app/api/reports/assess/route.js');
+    const route = await import('../../src/app/api/reports/assess/route.js');
     const { zipSync, strToU8 } = await import('fflate');
     const fd = new FormData();
     fd.append('files', new File([fs.readFileSync(fixture('rdl/kitchen-sink.rdl'))], 'kitchen-sink.rdl'));
@@ -191,7 +191,7 @@ describe('POST /api/reports/assess', () => {
 });
 
 describe('POST /api/reports/assess: untrusted uploads stay bounded', () => {
-  const post = async (body, headers = {}) => (await import('../../app/api/reports/assess/route.js')).POST(
+  const post = async (body, headers = {}) => (await import('../../src/app/api/reports/assess/route.js')).POST(
     new Request('http://localhost/api/reports/assess', { method: 'POST', body, headers, duplex: 'half' }));
 
   it('a zip whose headers understate an entry is refused by the bytes actually inflated', async () => {

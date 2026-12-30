@@ -62,7 +62,8 @@ const walk = (d) => fs.readdirSync(path.join(ROOT, d), { withFileTypes: true }).
 
 describe('raw fetch( calls', () => {
   it('appear only in reviewed files', () => {
-    const found = [...walk('src'), ...walk('bin')].filter(f => fs.readFileSync(path.join(ROOT, f), 'utf8').split('\n').some(l => !/^\s*(\/\/|\*)/.test(l) && RAW.test(l)));
+    // src/app: pages and routes, whose browser code calls this server only (as when they lived in app/)
+    const found = [...walk('src'), ...walk('bin')].filter(f => !f.startsWith('src/app/')).filter(f => fs.readFileSync(path.join(ROOT, f), 'utf8').split('\n').some(l => !/^\s*(\/\/|\*)/.test(l) && RAW.test(l)));
     expect(found.filter(f => !REVIEWED[f])).toEqual([]);
   });
 });

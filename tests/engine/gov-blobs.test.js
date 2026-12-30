@@ -92,7 +92,7 @@ describe('batch output is shared', () => {
         // a signed link opens this job's output only, until it expires
         const link = new URL(jobs.downloadLink(await jobs.getJob(job.id)));
         expect(link.origin).toBe('https://pw.example');
-        const route = (await import('../../app/api/v1/batches/[id]/download/route.js')).GET;
+        const route = (await import('../../src/app/api/v1/batches/[id]/download/route.js')).GET;
         const get = (id, q) => route(new Request(`https://pw.example/api/v1/batches/${id}/download?${q}`), { params: Promise.resolve({ id }) });
         expect((await get(job.id, link.search.slice(1))).status).toBe(200);
         expect((await get(job.id, link.search.slice(1).replace(/sig=(.)/, (_, c) => `sig=${c === 'A' ? 'B' : 'A'}`))).status).toBe(403);

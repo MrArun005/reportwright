@@ -12,7 +12,7 @@ beforeAll(async () => {
   process.chdir(dir);
   for (const k of ['PW_AUTH', 'PW_STORAGE', 'PW_BASIC_AUTH']) delete process.env[k];
   process.env.NODE_ENV = 'development';
-  ({ PUT } = await import('../../app/api/reports/[id]/route.js'));
+  ({ PUT } = await import('../../src/app/api/reports/[id]/route.js'));
 });
 afterAll(() => { process.chdir(cwd); for (const k of Object.keys(process.env)) if (!(k in keep)) delete process.env[k]; Object.assign(process.env, keep); fs.rmSync(dir, { recursive: true, force: true }); });
 
