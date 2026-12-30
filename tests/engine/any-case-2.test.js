@@ -1,5 +1,6 @@
 // What a first-time user writes, and what they are told: sizes with units, missing arguments, dropped content.
 import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
 import { unzipSync, strFromU8 } from 'fflate';
 import { render } from '../../src/engine/index.js';
 import { validate } from '../../src/engine/schema/validate.js';
@@ -113,5 +114,20 @@ describe('totals stay together', () => {
     const d = invoice(10, { y: 700, keepTogether: true }); d.sections.body.items.unshift(box('ABOVE'));
     const p = await pages(d); expect(p[0]).toEqual(['ABOVE']); expect(p[1]).toHaveLength(26); expect(p).toHaveLength(2);
     expect(await pages(invoice(60, { keepTogether: true }))).toEqual(await pages(invoice(60)));
+  });
+});
+
+// the emoji font is optional (npm run fonts:cjk), so is this
+describe.skipIf(!fs.existsSync('public/fonts/cjk/NotoEmoji.ttf'))('emoji of several code points are one picture', () => {
+  it.each(['👍🏽', '❤️', '👨‍👩‍👧', '👩‍💻', '🇮🇳', '🏴󠁧󠁢󠁥󠁮󠁧󠁿', '1️⃣', '©️'])('%s', async (e) => {
+    const m = await render(def([box(`a ${e} b`)]), { fontStore });
+    const run = m.pages[0].items.flatMap(i => (i.lines || []).flatMap(l => l.runs || [])).filter(r => r.font === 'NotoEmoji');
+    expect(run).toHaveLength(1); expect(run[0].glyphs.filter((g, i) => i % 4 === 0 && g !== 3)).toHaveLength(1); // 3: the font's invisible space (VS16)
+    expect(run[0].glyphs[0]).not.toBe(0);
+    expect(m.warnings).toEqual([]);
+  });
+  it('a digit, # and © alone stay in the text font', async () => {
+    const m = await render(def([box('1 2 # © 😀')]), { fontStore });
+    expect(m.pages[0].items.flatMap(i => (i.lines || []).flatMap(l => l.runs || [])).filter(r => r.font === 'NotoEmoji').map(r => r.text)).toEqual(['😀']);
   });
 });

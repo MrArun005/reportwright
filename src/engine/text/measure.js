@@ -44,6 +44,9 @@ const SCRIPTS = ['Latin', 'Greek', 'Cyrillic', 'Armenian', 'Hebrew', 'Arabic', '
 const SIMPLE = new Set(['Latin', 'Greek', 'Cyrillic', 'Armenian', 'Georgian', 'Hangul', 'Han', 'Hiragana', 'Katakana', 'Bopomofo', 'Common']);
 const STICKY = /[\p{M}\p{Cf}]/u; // marks, joiners, bidi controls: stay in the font of the character before
 const SPACE = /\s/u;
+/** Several code points that are one emoji: a skin tone, ❤ + VS16, a family (ZWJ), a flag, a keycap (1️⃣). */
+const EMOJI = /\p{RI}\p{RI}|[0-9#*]\ufe0f?\u20e3|\p{Extended_Pictographic}(?:\ufe0f|\p{Emoji_Modifier})?[\u{e0020}-\u{e007f}]*(?:\u200d\p{Extended_Pictographic}(?:\ufe0f|\p{Emoji_Modifier})?)*/uy;
+const EMOJI_PARTS = /[\ufe0f\u20e3\u{1f3fb}-\u{1f3ff}\u{1f1e6}-\u{1f1ff}\u{e0020}-\u{e007f}]|\u200d\p{Extended_Pictographic}/u;
 /** @type {Map<number, string>} */
 const scriptCache = new Map();
 function scriptOf(cp) {
@@ -409,6 +412,14 @@ export class TextMeasurer {
     return h;
   }
 
+  /** The emoji face when it is there and draws the sequence's first character, else null. @param {string} seq @param {string} key */
+  emojiFace(seq, key) {
+    const fb = fallbackKey(0x1f600, key);
+    if (!fb || this.store.failed.has(fb)) return null;
+    if (!this.store.has(fb)) { this.missing.add(fb); return null; }
+    return this.has(fb, /** @type {number} */ (seq.codePointAt(0))) ? fb : null;
+  }
+
   /** The font for one character: the chosen one, else the bundled fallback for its script, else the one before. */
   pick(cp, key, prev) {
     // a format character (RLM, LRE, ZWJ, soft hyphen...) is drawn as nothing: it needs no glyph in any face
@@ -457,9 +468,23 @@ export class TextMeasurer {
     /** @type {{ start: number, end: number, font: string, level: number, script: string, ws: boolean }[]} */
     const segs = [];
     let cur = null, prevFont = '';
+    const emoji = EMOJI_PARTS.test(text);
     for (let i = 0; i < text.length;) {
       const cp = /** @type {number} */ (text.codePointAt(i));
       const n = cp > 0xffff ? 2 : 1;
+      if (emoji) {
+        // one emoji of several code points: shaped whole, in the emoji face
+        EMOJI.lastIndex = i;
+        const seq = EMOJI.exec(text)?.[0];
+        const face = seq && seq.length > n ? this.emojiFace(seq, key) : null;
+        if (seq && face) {
+          cur = { start: i, end: i + seq.length, font: face, level: levels ? levels[i] : 0, script: 'Emoji', ws: false };
+          segs.push(cur);
+          prevFont = face;
+          i += seq.length;
+          continue;
+        }
+      }
       const ch = text.slice(i, i + n);
       const font = STICKY.test(ch) && prevFont ? prevFont : this.pick(cp, key, prevFont);
       const level = levels ? levels[i] : 0;
@@ -521,8 +546,8 @@ export class TextMeasurer {
     const list = [];
     for (let i = 0; i < text.length;) {
       const cp = /** @type {number} */ (text.codePointAt(i));
-      const g = f.glyphForCodePoint(cp);
-      list.push([g.id, g.advanceWidth || 0, i]);
+      // a variation selector with no glyph asks for a look this font lacks: nothing to draw (it was a box)
+      if (cp < 0xfe00 || cp > 0xfe0f || this.has(key, cp)) { const g = f.glyphForCodePoint(cp); list.push([g.id, g.advanceWidth || 0, i]); }
       i += cp > 0xffff ? 2 : 1;
     }
     if (rtl) list.reverse();

@@ -224,7 +224,7 @@ export function fallbackKey(cp, key) {
   return null;
 }
 
-const SIMPLE_FALLBACK = new Set(['Noto Sans JP', 'Noto Sans KR', 'Noto Emoji']); // scripts drawn without the shaper
+const SIMPLE_FALLBACK = new Set(['Noto Sans JP', 'Noto Sans KR', 'Noto Emoji']); // scripts drawn without the shaper (an emoji of several code points asks for it itself)
 const BEYOND_LATIN = /[^\u0000-\u024f\u1e00-\u1eff\u2000-\u20cf\u2100-\u218f]/;
 /**
  * The fallback faces (regular and bold, one per script) and the shaper that text in these strings will need. render()

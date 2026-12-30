@@ -41,6 +41,7 @@ Other products use the name ReportWright, so the project has a new one. Nothing 
 - `keepTogether` on a table; the rows of a footer (subtotal, tax, total) stay on one page.
 - `vbCrLf`, `vbLf`, `vbCr`, `vbNewLine`, `vbTab`; a locale written `en_US`.
 - `docs/FUNCTIONS.md` lists every function's arguments.
+- Emoji made of several characters (families, flags, keycaps, hearts, skin tones) print as one picture; the font has no colours.
 
 ## 1.0.2 — 2026-12-30
 
