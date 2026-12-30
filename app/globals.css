@@ -770,6 +770,7 @@ a.cell-name:hover { color: var(--accent); }
 /* the Export menu */
 .vdrop-wrap { position: relative; display: inline-flex; }
 .vdrop { position: absolute; inset-inline-end: 0; top: calc(100% + 8px); z-index: 25; min-width: 248px; display: grid; gap: 2px; padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow-dialog); animation: pw-pop .12s ease-out; }
+.vdrop.from-start { inset-inline: 0 auto; }
 .vdrop[hidden] { display: none; }
 .vdrop .titem { display: block; }
 .vdrop-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 6px; background: none; color: var(--ink); text-align: start; cursor: pointer; }
