@@ -37,6 +37,25 @@ describe('items with their own data set', () => {
     const { notes } = await run(`<data>${H}${p}${bound({ title: ['dataSetRow["title"]', 'string'] })}<property name="resultSetColumn">title</property></data>`);
     expect(notes.join()).toMatch(/runs its data set "Header" for it alone, with key = 'Sales\.title'.*every other item/);
   });
+  it('each distinct constant passed to a data set is a data set of its own; a value of the row is named', () => {
+    const q = (v) => `<list-property name="paramBindings"><structure><property name="paramName">key</property><simple-property-list name="expression"><value>${v}</value></simple-property-list></structure></list-property>`;
+    const T = `<oda-data-set extensionID="x.jdbc" name="Tr"><structure name="cachedMetaData"><list-property name="resultSet"><structure><property name="name">t</property><property name="dataType">string</property></structure></list-property></structure><property name="dataSource">DB</property><list-property name="parameters"><structure><property name="name">key</property><property name="dataType">string</property><property name="position">1</property><property name="isInput">true</property></structure></list-property><xml-property name="queryText">select t from tr where k = ?</xml-property></oda-data-set>`;
+    const label = (v) => `<data><property name="dataSet">Tr</property>${q(v)}${bound({ t: ['dataSetRow["t"]', 'string'] })}<property name="resultSetColumn">t</property></data>`;
+    const go = (body) => importBirt(report(body, T), { name: 'x' });
+    const r = go(label("'a.b'") + label('"it\'s"') + label("'a.b'"));
+    expect(r.definition.dataSets.map(s => s.name)).toEqual(['Tr_1', 'Tr_2']);
+    const sql = JSON.stringify(r.definition.dataSources);
+    expect(sql).toContain("select t from tr where k = 'a.b'");
+    expect(sql).toContain("select t from tr where k = 'it''s'");
+    expect(r.warnings.join()).not.toMatch(/not linked/);
+    expect(go(label('row["x"]')).warnings.join()).toMatch(/runs its data set "Tr" for it alone, with key = row\["x"\]/);
+  });
+  it('if/else as a value, a plain regular expression in replace, and HTML values', async () => {
+    const b = bound({ v: ['if (dataSetRow["n"] == 1) { "one" } else { "other" }', 'string'], w: ['dataSetRow["title"].replace(/i/g, "y")', 'string'] });
+    const { text, notes } = await run(`<data>${H}${b}<property name="resultSetColumn">v</property></data><data>${H}${b}<property name="resultSetColumn">w</property></data><text>${H}${b}<property name="contentType">html</property><text-property name="content"><![CDATA[<VALUE-OF format="HTML">"<b>" + row["w"] + "</b>"</VALUE-OF>]]></text-property></text>`);
+    expect(text).toBe('one Fyrst Fyrst');
+    expect(notes.join()).toMatch(/htmlFromData/);
+  });
   it('JavaScript a || b is a value, and a number + a text joins them', async () => {
     const { text } = await run(`<grid>${H}${bound({ t: ['dataSetRow["blank"] || dataSetRow["title"]', 'string'], n: ['dataSetRow["n"]', 'integer'], u: ['dataSetRow["title"]', 'string'], j: ['row["n"] + row["u"]', 'string'] })}<column/><row><cell>${data('t')}</cell></row><row><cell>${data('j')}</cell></row></grid>`);
     expect(text).toBe('First 1First');

@@ -52,7 +52,7 @@ export function layoutItems(items, lc, { dx = 0 } = {}) {
       const J = laid[j].it;
       const overlapX = J.x < it.x + Math.max(it.w, 1) - EPS && it.x < J.x + Math.max(J.w, 1) - EPS;
       if (overlapX && J.y + J.h <= it.y + EPS) {
-        let delta = laid[j].res.height - J.h;
+        let delta = J.type === 'line' ? 0 : laid[j].res.height - J.h; // a line's thickness is not growth
         if (delta < 0 && !(J.canShrink || laid[j].res.units.length === 0)) delta = 0;
         s = Math.max(s, shift[j] + delta);
       }

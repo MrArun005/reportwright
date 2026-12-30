@@ -17,7 +17,14 @@ Sort fields, crosstabs (values, headers and totals by position), `isPrintRepeate
 that print nothing are carried over. Read the notes for what is not: Java formatters such as `Currency.getInstance(...)`
 show as text, and a crosstab keeps one header text per level, so further texts in a header cell are named and left out.
 Typical follow-ups: point the data source at your data (Jasper gets rows from Java code), replace relative image paths
-with URLs, and rebuild `jr:table` components as ReportLeaf tables.
+with URLs.
+
+A table component (`jr:table`) becomes a table: columns and column groups, table and column headers and footers, group
+headers and footers, cell styles, `printWhenExpression` of a column, the no-data cell. A component's data set runs once in
+ReportLeaf, so each distinct set of values passed to it is a data set of its own; rows from a bean collection in a field
+(`new JRBeanCollectionDataSource($F{lines})`) are a nested data set, so the data holds them in that field; a value of the
+row around it (`$P{id}` = `$F{id}`) becomes a filter when the query has one plain `column = $P{id}` condition, else a note
+names it.
 
 ## Concepts side by side
 

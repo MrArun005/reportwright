@@ -334,7 +334,10 @@ function emBin(n, o) {
   const A = () => em(n.a, o), B = () => em(n.b, o);
   switch (n.op) {
     case '&': return { s: `${wrap(joined(n.a, o), 5)} & ${wrap(joined(n.b, o), 6)}`, p: 5 };
-    case '+': case '-': return { s: `${wrap(A(), 6)} ${n.op} ${wrap(B(), 7)}`, p: 6 };
+    case '+': // text + a date or a number joins them (VB with Option Strict off); two literals or fields: +, which joins texts too
+      if (n.a.k === 'str' || n.b.k === 'str') return { s: `${wrap(joined(n.a, o), 5)} & ${wrap(joined(n.b, o), 6)}`, p: 5 };
+      // falls through
+    case '-': return { s: `${wrap(A(), 6)} ${n.op} ${wrap(B(), 7)}`, p: 6 };
     case '*': case '/': return { s: `${wrap(A(), 7)} ${n.op} ${wrap(B(), 8)}`, p: 7 };
     case 'mod': return { s: `${wrap(A(), 7)} % ${wrap(B(), 8)}`, p: 7 };
     // VB \ rounds both sides to Long (half to even), then truncates the quotient
@@ -408,6 +411,7 @@ function emMember(n, o) {
     if (root === 'parameters') {
       if (prop === 'value') return em(obj, o);
       if (prop === 'label') { o.notes.push(`Parameters!${obj.name}.Label gives the value, not the label, in ReportLeaf`); return em(obj, o); }
+      if (prop === 'count') return fn('IIF', [atom(`IsArray(Parameters.${safeName(obj.name)})`), atom(`Parameters.${safeName(obj.name)}.length`), atom('1')]); // a parameter with one value: 1
       return no(`Parameters!${obj.name}.${n.name}`);
     }
     if (prop === 'value') return em(obj, o);
@@ -1145,7 +1149,7 @@ function richtext(ar, cx, ctx) {
     if (e !== undefined) {
       it.value = e;
       it.htmlFromData = true;
-      t.approx('its HTML comes from an expression, as in ActiveReports, so "htmlFromData" is set: field values are read as HTML. Turn it off unless that data is trusted.');
+      t.approx('its HTML comes from an expression, as in the original, so "htmlFromData" is set: field values are read as HTML. Turn it off unless that data is trusted.');
     }
   } else {
     let v = String(raw).replace(/\{/g, '{{').replace(/\}/g, '}}');
@@ -1432,6 +1436,7 @@ function cellOf(c, cx, tt, ctx, kind, opt = {}) {
     // an image, chart, table, list or rectangle in a cell: ReportLeaf lays it out inside the cell, in the row's scope
     const inner = convertItem({ ...ar, Left: '0pt', Top: '0pt' }, cx, { ...ctx, top: false });
     if (inner) cell.item = inner;
+    if (c.CellStyle && inner) { const st = textStyle(c.CellStyle, cx, tt, ctx, { box: true }); if (Object.keys(st).length) cell.style = st; }
   } else if (ar && typeof ar === 'object') {
     const type = String(ar.Type || '').toLowerCase();
     const t = track(cx, ar);
@@ -1614,7 +1619,7 @@ function table(ar, cx, ctx) {
   if (Array.isArray(ar.TableColumns) && rowCount * ar.TableColumns.length > OUTPUT_LIMITS.cellsPerTable) return tooBig(ar, cx, rowCount, ar.TableColumns.length);
   const allCells = [ar.Header, ar.Details, ar.Footer, ...(Array.isArray(ar.TableGroups) ? ar.TableGroups.flatMap(g => [g?.Header, g?.Footer]) : [])]
     .flatMap(p => (Array.isArray(p?.TableRows) ? p.TableRows : [])).flatMap(r => r?.TableCells || r?.Cells || []);
-  if (Array.isArray(ar.TableColumns) && ar.TableColumns.length && !allCells.every(c => TEXT_CELL(c?.Item))) return bandedlist(tableAsBands(ar), cx, ctx);
+  if (Array.isArray(ar.TableColumns) && ar.TableColumns.length && !ar.__cells && !allCells.every(c => TEXT_CELL(c?.Item))) return bandedlist(tableAsBands(ar), cx, ctx);
   const t = track(cx, ar);
   const cols = Array.isArray(ar.TableColumns) ? ar.TableColumns.filter(Boolean) : [];
   if (!cols.length) { t.drop('the table has no columns, so it was left out.'); dropInside(ar, cx); return finish(cx, t, null); }
@@ -1641,7 +1646,7 @@ function table(ar, cx, ctx) {
     const out = { name: G.Name || uniq(cx, `${it.name}_Group${i + 1}`, true), expr: keys.length ? joinKeys(keys) : '=""' };
     out.header = tableRows(g.Header?.TableRows, N, cx, t, rctx, 'groupHeader', [...above, ...own]);
     out.footer = tableRows(g.Footer?.TableRows, N, cx, t, rctx, 'groupFooter', [...above, ...own]);
-    above.push(...own.map(o => ({ ...o, inScope: out.name })));
+    for (const o of own) above.push({ ...o, inScope: out.name });
     const gs = groupSort(g.SortExpressions ?? G.SortExpressions, out.expr, cx, t, rctx, `the group "${out.name}"`, it.dataSet);
     if (gs.dir) out.sort = gs.dir;
     if (gs.rows) sorts.splice(i, 0, gs.rows);
@@ -1649,7 +1654,7 @@ function table(ar, cx, ctx) {
     if (pb.between) out.pageBreak = String(G.PageBreak?.BreakLocation ?? G.PageBreak).toLowerCase() === 'end' ? 'after' : 'between';
     if (isTrue(g.KeepTogether ?? G.KeepTogether)) out.keepTogether = true;
     if (Array.isArray(G.Filters) && G.Filters.length) t.approx(`the group "${out.name}" has filters, which ReportLeaf groups do not support, so all its rows show.`);
-    if (isTrue(g.Header?.RepeatOnNewPage)) t.approx(`the header of the group "${out.name}" does not repeat on each new page in ReportLeaf.`);
+    if (isTrue(g.Header?.RepeatOnNewPage)) out.repeatHeader = true;
     const label = G.DocumentMapLabel ?? G.Label;
     const first = out.header[0]?.cells.find(Boolean);
     if (label && first && first.bookmark == null) first.bookmark = ex(cx, t, label, rctx, { text: true });
@@ -1663,6 +1668,7 @@ function table(ar, cx, ctx) {
   regionData(ar, it, cx, t, rctx, ctx);
   if (sorts.length) it.sort = sorts;
   it.noRowsText = ar.NoRowsMessage ? ex(cx, t, ar.NoRowsMessage, rctx, { text: true }) : '';
+  if (ar.__shrink === true) it.overflow = 'shrink';
   it.w = widthOf(it.columns);
   return finish(cx, t, it);
 }
@@ -1677,6 +1683,7 @@ function regionData(ar, it, cx, t, rctx, ctx) {
     if (ctx.parentFilters?.length) f.unshift(...ctx.parentFilters);
     else if (ctx.listDataSet) t.approx('it uses the same data as the list around it; ReportLeaf shows all of its rows in every list row.');
   }
+  if (Array.isArray(ar.__parentFilters)) for (const x of ar.__parentFilters) f.push(x); // the .jrxml front end: the rows of the row around it
   if (f.length) it.filters = f;
 }
 
@@ -2577,6 +2584,13 @@ function dataPart(ar, cx) {
     // RDL's CaseSensitivity="True": its groups, sorts and filters tell "a" from "A" (the default, Auto/False, does not)
     if (/^true$/i.test(String(d.CaseSensitivity ?? ''))) out.caseSensitive = true;
     const m = /^\$dataset:(.+)$/i.exec(srcRef);
+    if (d.Relation) { // rows held by a field of the parent data set's rows (the .jrxml front end)
+      const parent = sets.find(s => s.name === d.Relation.parent);
+      out.source = parent?.source ?? addSource({ name: `${name}_source`, type: 'json', data: [] });
+      out.relation = { parent: d.Relation.parent, path: d.Relation.path };
+      sets.push(out);
+      return;
+    }
     if (m) { nested.push({ out, chain: m[1].split('/') }); sets.push(out); return; }
     const src = info.get(srcRef);
     const pathOf = (jp) => {
@@ -2860,7 +2874,7 @@ function growInBand(items, height, cx, where) {
     if (lines < 2 || more <= 1) continue;
     for (const o of items) if (o !== it && o.y >= it.y + it.h / 2 && o.x < it.x + it.w && it.x < o.x + o.w) o.y = r2(o.y + more);
     it.h = need;
-    const bottom = r2(Math.max(...items.map(o => o.y + (o.h || 0))));
+    const bottom = r2(items.reduce((m, o) => Math.max(m, o.y + (o.h || 0)), 0));
     if (bottom > tall + 0.5) { tall = bottom; cx.warn(`${it.name}: its ${lines} lines do not fit in the ${where}, so the ${where} is made ${Math.round(tall)}pt tall.`); }
   }
   return tall;

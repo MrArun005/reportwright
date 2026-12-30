@@ -649,9 +649,13 @@ register('table', {
       const kind = s.kind;
       const H = s.units.reduce((t, u) => t + u.height, 0);
       const n = s.units.length;
+      // text that reaches below the first row would be covered by the next row's background: the first row paints it for all
+      const reaches = s.tl.needed > s.units[0].height + GROW_TOLERANCE || (s.st.verticalAlign && s.st.verticalAlign !== 'top');
+      const oneFill = n > 1 && reaches && s.st.backgroundColor && !s.st.backgroundImage && H <= (lc.maxUnitHeight ?? Infinity);
       s.units.forEach((u, k) => {
         const st = k === 0 && n === 1 ? s.st : { ...s.st, ...(k > 0 ? { borderTop: 'none' } : {}), ...(k < n - 1 ? { borderBottom: 'none' } : {}) };
-        const add = paintBox({ x: s.x, y: 0, w: s.w, h: u.height, st, tl: null, m: lc.m });
+        const add = paintBox({ x: s.x, y: 0, w: s.w, h: u.height, st: oneFill ? { ...st, backgroundColor: null } : st, tl: null, m: lc.m });
+        if (oneFill && k === 0) add.unshift(...paintBox({ x: s.x, y: 0, w: s.w, h: H, st: { ...s.st, ...NO_BOX, backgroundColor: s.st.backgroundColor }, tl: null, m: lc.m }));
         if (k === 0) {
           const tag = lc.regions ? { table: item.name, row: u.rowId, col: colX.indexOf(s.x), span: s.cols, rowSpan: n, kind, cols: colWidths, bg: s.st.backgroundColor || null } : null;
           const text = paintBox({ x: s.x, y: 0, w: s.w, h: H, st: { ...s.st, ...NO_BOX }, tl: s.tl, numeric: s.numeric, m: lc.m, cell: tag });
@@ -664,7 +668,7 @@ register('table', {
         u.items.splice(at < 0 ? u.items.length : at, 0, ...add);
       });
       // text that reaches below the first row (more lines, or centred): keep the rows on one page when they fit
-      if (s.tl.needed > s.units[0].height + GROW_TOLERANCE || (s.st.verticalAlign && s.st.verticalAlign !== 'top')) {
+      if (reaches) {
         const id = `${item.name || item.type}:span:${lc.nextId()}`;
         for (const u of s.units) u.block ||= id;
       } else {
