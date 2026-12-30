@@ -128,3 +128,9 @@ describe('hidden rows and columns (.rdlx-json tables)', () => {
     }
   });
 });
+
+it('a chart series hidden by an expression is drawn, and named in the notes', () => {
+  const chart = (hidden) => importRdl(`<Report xmlns="http://schemas.microsoft.com/sqlserver/reporting/2016/01/reportdefinition"><DataSets><DataSet Name="DS"><Query><DataSourceName>DB</DataSourceName><CommandText>x</CommandText></Query><Fields><Field Name="c"><DataField>c</DataField></Field><Field Name="v"><DataField>v</DataField></Field></Fields></DataSet></DataSets><ReportSections><ReportSection><Body><ReportItems><Chart Name="Ch"><ChartCategoryHierarchy><ChartMembers><ChartMember><Group Name="G"><GroupExpressions><GroupExpression>=Fields!c.Value</GroupExpression></GroupExpressions></Group><Label>=Fields!c.Value</Label></ChartMember></ChartMembers></ChartCategoryHierarchy><ChartSeriesHierarchy><ChartMembers><ChartMember><Label>V</Label></ChartMember></ChartMembers></ChartSeriesHierarchy><ChartData><ChartSeriesCollection><ChartSeries Name="Sales"><Hidden>${hidden}</Hidden><ChartDataPoints><ChartDataPoint><ChartDataPointValues><Y>=Sum(Fields!v.Value)</Y></ChartDataPointValues></ChartDataPoint></ChartDataPoints><Type>Column</Type></ChartSeries></ChartSeriesCollection></ChartData><DataSetName>DS</DataSetName><Height>2in</Height><Width>3in</Width></Chart></ReportItems><Height>3in</Height></Body><Width>6in</Width><Page/></ReportSection></ReportSections></Report>`).warnings.join('\n');
+  expect(chart('=Parameters!Hide.Value')).toMatch(/its series "Sales" is hidden by an expression in SSRS; ReportLeaf always draws it/);
+  expect(chart('false')).not.toMatch(/hidden by an expression/);
+});

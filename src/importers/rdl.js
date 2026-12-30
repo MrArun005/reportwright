@@ -777,6 +777,7 @@ function toRdlx(root, notes, year, resolve) {
       const plots = new Map();
       list(kid(e, 'ChartData'), 'ChartSeriesCollection', 'ChartSeries').forEach((s, i) => {
         if (/^true$/i.test(raw(s, 'Hidden') || '')) return;
+        if (raw(s, 'Hidden')?.trimStart().startsWith('=')) note(`its series "${s.attrs.Name || i + 1}" is hidden by an expression in SSRS; ReportLeaf always draws it.`);
         const pt = plotType(raw(s, 'Type'), raw(s, 'Subtype'));
         const axis = secondName && raw(s, 'ValueAxisName') === secondName ? 'secondary' : 'primary';
         const k = `${pt.type}|${pt.sub || ''}|${axis}`;
