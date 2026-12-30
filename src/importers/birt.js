@@ -23,6 +23,8 @@ const BIRT_NS = /^http:\/\/www\.eclipse\.org\/birt\/2005\/design$/;
 const MAX_EXPR = 20_000;
 const MAX_DEPTH = 32;
 
+const JDBC = /jdbc|sampledb/i;
+
 /**
  * Convert a BIRT report design.
  * @param {string} input the .rptdesign text
@@ -247,6 +249,13 @@ function toRdlx(root, notes, reportName, charts) {
         if (n.obj && n.name === 'toFixed') return { s: `JsStr(${E(n.obj).s}, ${n.args[0] ? E(n.args[0]).s : '0'})`, t: 'str', p: 9, nn: true };
         // String.replace with a text pattern changes the first match only
         if (n.obj && n.name === 'replace' && n.args.length === 2 && n.args[0].k === 'str') { const o = E(n.obj), x = a(); return { s: `Replace(${o.s}, ${x[0].s}, ${x[1].s}, 1, 1)`, t: 'str', p: 9 }; }
+        // …and with a pattern of plain characters: every match with the flag g, the first one without
+        if (n.obj && n.name === 'replace' && n.args.length === 2 && n.args[0].k === 're') {
+          const plain = { '\\n': '\n', '\\r': '\r', '\\t': '\t' }, re = n.args[0];
+          const lit = /^(?:[^\\^$.*+?()[\]{}|]|\\[nrt^$.*+?()[\]{}|\/\\])+$/.test(re.v) && /^g?$/.test(re.flags) && n.args[1].k === 'str' && !n.args[1].v.includes('$') ? re.v.replace(/\\./g, (x) => plain[x] ?? x[1]) : null;
+          if (lit == null) throw new Untranslatable(`the regular expression /${re.v}/${re.flags}`);
+          return { s: `Replace(${E(n.obj).s}, ${E({ k: 'str', v: lit }).s}, ${E(n.args[1]).s}${re.flags ? '' : ', 1, 1'})`, t: 'str', p: 9 };
+        }
         if (n.obj && /^(getFullYear|getMonth|getDate)$/.test(n.name)) { const v = E(n.obj); return n.name === 'getMonth' ? { s: `Month(${v.s}) - 1`, t: 'num', p: 6 } : f(n.name === 'getFullYear' ? 'Year' : 'Day', [v], 'num'); }
         return undefined;
       },
@@ -262,7 +271,7 @@ function toRdlx(root, notes, reportName, charts) {
    * its own: BIRT runs the data set for the item and shows its first row, whatever the data set around it.
    */
   function ownSet(e, it, c) {
-    const own = bindingsOf(e), set = prop(e, 'dataSet');
+    const own = bindingsOf(e), set = dataSetOf(e);
     if (!set) return own.size ? { ...c, bindings: new Map([...(c.bindings || []), ...own]) } : c; // columns bound on the item itself
     const cc = { bindings: own, outer: c.bindings || c.first ? c : undefined, dataSet: set, region: set, first: { set, when: '' } };
     const when = [];
@@ -282,18 +291,52 @@ function toRdlx(root, notes, reportName, charts) {
     if (f.Operator === 'In' && v.length) return `(${v.map(y => `(${x}) = (${y})`).join(' OrElse ')})`;
     return null;
   };
-  /** Item-level values of a data set's parameters: the data set runs once here, so what differs per item is said. */
-  function paramNotes(e, it) {
+  /**
+   * BIRT runs a data set for each item that uses it, with the item's own values for the data set's parameters (a label
+   * read from a translations table by its key). ReportLeaf runs a data set once, so each distinct set of values is a
+   * data set of its own: a constant is written in its query, a report parameter is read there as @name.
+   * @type {Map<string, { d: any, values: Map<string, any> }>}
+   */
+  const copies = new Map();
+  const copyOf = new Map(), copyKeys = new Map(); // element → its copy's name; data set and values → its copy's name
+  /** The name of the data set an item uses: its own copy, or the data set in the file. */
+  const dataSetOf = (e) => copyOf.get(e) ?? prop(e, 'dataSet');
+  const allSets = new Map((kid(root, 'data-sets')?.children || []).map(x => [x.attrs.name, x]));
+  const isJdbc = (d) => { const src = (kid(root, 'data-sources')?.children || []).find(x => x.attrs.name === prop(d, 'dataSource')); return !!src && d.name === 'oda-data-set' && JDBC.test(src.attrs.extensionID || src.name); };
+  /** Item-level values of a data set's parameters: a copy of the data set with them, or a note on what differs. */
+  function paramBindings(e, it) {
     const set = prop(e, 'dataSet');
     if (!set) return;
-    const d = (kid(root, 'data-sets')?.children || []).find(x => x.attrs.name === set);
+    const d = allSets.get(set);
     const linked = new Map(listProp(d, 'parameters').map(p => [prop(p, 'name'), prop(p, 'paramName')]));
-    const own = [];
+    const own = [], values = new Map(), types = new Map(listProp(d, 'parameters').map(p => [prop(p, 'name'), prop(p, 'dataType') || 'string']));
+    let fixed = true;
     for (const b of listProp(e, 'paramBindings')) {
       const n = prop(b, 'paramName'), v = prop(b, 'expression') ?? simpleList(b, 'expression')[0]?.text;
       if (!n || v == null) continue;
       const m = /^\s*params\["([^"]+)"\](?:\.value)?\s*$/.exec(v);
-      if (!m || m[1] !== linked.get(n)) own.push(`${n} = ${String(v).trim().slice(0, 80)}`);
+      if (m && m[1] === linked.get(n)) continue;
+      own.push(`${n} = ${String(v).trim().slice(0, 80)}`);
+      const c = /^\s*(?:'([^'\\]*)'|"([^"\\]*)"|(-?\d+(?:\.\d+)?))\s*;?\s*$/.exec(v), text = c?.[1] ?? c?.[2] ?? c?.[3];
+      const num = c?.[3] != null && /^(integer|float|decimal)$/.test(types.get(n) || '');
+      if (m && params.some(p => p.attrs.name === m[1])) values.set(n, { param: m[1] });
+      else if (text != null && types.has(n) && !/[?:@$\x00-\x1f]/.test(text) && (num || types.get(n) === 'string')) values.set(n, { sql: num ? text : `'${text.replace(/'/g, "''")}'` });
+      else fixed = false;
+    }
+    if (own.length && fixed && d && isJdbc(d)) {
+      const key = JSON.stringify([set, [...values].sort((a, b) => (a[0] < b[0] ? -1 : 1))]);
+      let name = copyKeys.get(key);
+      if (!name && copies.size < 200) {
+        let k = 1;
+        do name = `${set}_${k++}`; while (copies.has(name) || allSets.has(name));
+        copies.set(name, { d, values });
+        copyKeys.set(key, name);
+      }
+      if (name) {
+        copyOf.set(e, name);
+        (it.__info ||= []).push(`BIRT runs its data set "${set}" for it with ${own.join(', ')}; here that is a data set of its own, "${name}".`);
+        return;
+      }
     }
     if (own.length) (it.__notes ||= []).push(`BIRT runs its data set "${set}" for it alone, with ${own.join(', ')}; ReportLeaf runs a data set once, so it shows the same rows as every other item that uses "${set}". Give it a data set of its own with that value in the query.`);
   }
@@ -550,11 +593,11 @@ function toRdlx(root, notes, reportName, charts) {
   const textH = (text, st) => { const fs = fontPt(st.fontSize) || 10; return Math.max(1, String(text || '').split('\n').length) * fs * 1.25 + 2; }; // BIRT: an 8pt line fits a 12pt row
   /** strip HTML to text (BIRT text items are often HTML); <value-of> parts are expressions */
   function htmlParts(html) {
-    /** @type {{ t?: string, e?: string }[]} */
+    /** @type {{ t?: string, e?: string, html?: boolean }[]} */
     const parts = [];
-    const re = /<value-of[^>]*>([\s\S]*?)<\/value-of>/gi;
+    const re = /<value-of([^>]*)>([\s\S]*?)<\/value-of>/gi;
     let at = 0, m;
-    while ((m = re.exec(html))) { parts.push({ t: html.slice(at, m.index) }, { e: m[1] }); at = re.lastIndex; }
+    while ((m = re.exec(html))) { parts.push({ t: html.slice(at, m.index) }, { e: m[2], html: /\bformat\s*=\s*["']?html/i.test(m[1]) }); at = re.lastIndex; }
     parts.push({ t: html.slice(at) });
     const out = parts.map(p => (p.t == null ? p : { t: decodeHtml(p.t, false) }));
     if (out[0].t != null) out[0].t = out[0].t.trimStart();
@@ -601,8 +644,8 @@ function toRdlx(root, notes, reportName, charts) {
     const x = len(prop(e, 'x'), W, 0);
     /** @type {Record<string, any>} */
     const it = { __pos: e.pos, Name: nameFor(e, e.name.replace(/(^|-)(\w)/g, (_, __, ch) => ch.toUpperCase())), Left: pt(x), Width: pt(w) };
+    paramBindings(e, it);
     if (ONE_ROW.has(e.name)) c = ownSet(e, it, c);
-    paramNotes(e, it);
     const sc = scriptStyle(e, c, it);
     if (sc) st.__script = sc;
     const vis = listProp(e, 'visibility')[0];
@@ -667,8 +710,13 @@ function toRdlx(root, notes, reportName, charts) {
           v = `=${pieces.join(' & ') || '""'}`;
         } else v = parts.map(p => p.t).join('');
         if (typeof v === 'string' && !v.startsWith('=') && v.startsWith('=')) v = `="${v}"`;
+        // format="HTML": the value is markup, which a rich text item reads when it is all the item holds
+        const marked = parts.some(p => p.html), alone = marked && parts.filter(p => p.e != null || p.t?.trim()).length === 1 && v !== '=""';
+        if (marked && !alone) (it.__notes ||= []).push('a value of it is HTML in BIRT; ReportLeaf shows it as text.');
         if (html && /<(table|img|ul|ol)\b/i.test(content)) (it.__notes ||= []).push('its HTML has tables, images or lists; ReportLeaf keeps the text only.');
-        return textItem(v, given || textH(parts.map(p => p.t ?? 'x').join(''), st));
+        const out = textItem(v, given || textH(parts.map(p => p.t ?? 'x').join(''), st));
+        if (alone) { out.it.Type = 'formattedtext'; out.it.Html = out.it.Value; }
+        return out;
       }
       case 'auto-text': {
         const t = prop(e, 'type') || 'page-number';
@@ -752,7 +800,7 @@ function toRdlx(root, notes, reportName, charts) {
     const blocks = kids(kid(m, 'Block'), 'Children');
     const titleBlock = blocks.find(b => b.attrs.type === 'layout:TitleBlock'), legend = blocks.find(b => b.attrs.type === 'layout:Legend');
     const own = bindingsOf(e);
-    const cc = { bindings: own.size ? own : c.bindings, dataSet: prop(e, 'dataSet') || c.dataSet };
+    const cc = { bindings: own.size ? own : c.bindings, dataSet: dataSetOf(e) || c.dataSet };
     const key = `pwchart§${charts.size + 1}`;
     const chartName = it.Name;
     it.Name = key;
@@ -991,7 +1039,7 @@ function toRdlx(root, notes, reportName, charts) {
   /** a table: an RDLX table with header, groups, detail and footer rows */
   function table(e, it, W, st, c, depth) {
     it.Type = 'table';
-    const ds = prop(e, 'dataSet') || c.dataSet;
+    const ds = dataSetOf(e) || c.dataSet;
     if (!prop(e, 'dataSet') && !c.dataSet) (it.__notes ||= []).push('it has no data set in BIRT.');
     if (ds) it.DataSetName = ds;
     const cc = { bindings: bindingsOf(e), outer: c.bindings ? c : undefined, dataSet: ds, region: it.Name };
@@ -1059,7 +1107,7 @@ function toRdlx(root, notes, reportName, charts) {
   /** a list: a banded list (header, groups, detail, footer), each slot's items stacked */
   function list(e, it, W, st, c, depth) {
     it.Type = 'bandedlist';
-    const ds = prop(e, 'dataSet') || c.dataSet;
+    const ds = dataSetOf(e) || c.dataSet;
     if (ds) it.DataSetName = ds;
     const cc = { bindings: bindingsOf(e), outer: c.bindings ? c : undefined, dataSet: ds, region: it.Name };
     const slot = (s, sel, gc) => { const f = flow(s?.children || [], W, { ...inherit(st), ...named(sel) }, gc, depth + 1); return { Height: pt(f.h), ReportItems: f.items, h: f.h }; };
@@ -1109,7 +1157,7 @@ function toRdlx(root, notes, reportName, charts) {
   const sources = new Map();
   for (const s of kid(root, 'data-sources')?.children || []) {
     const id = s.attrs.extensionID || s.name;
-    const jdbc = /jdbc|sampledb/i.test(id);
+    const jdbc = JDBC.test(id);
     sources.set(s.attrs.name, { jdbc, kind: id });
     if (jdbc) DataSources.push({ Name: s.attrs.name, ConnectionProperties: { DataProvider: 'SQL', ConnectString: '' } });
     else {
@@ -1118,8 +1166,15 @@ function toRdlx(root, notes, reportName, charts) {
     }
   }
   const TYPES = { integer: 'Integer', float: 'Float', decimal: 'Float', 'date-time': 'Date', date: 'Date', time: 'Date', boolean: 'Boolean', string: 'String' }; // string: "" stays "" (an untyped field reads it as null)
-  for (const d of kid(root, 'data-sets')?.children || []) if (d.attrs.name) guarded(() => dataSet(d, d.attrs.name), (why) => note(`Data set "${d.attrs.name}": it could not be read (${why}); set its source and fields.`));
-  function dataSet(d, name) {
+  // a data set that only items with values of their own use is not needed itself: its query would lack those values
+  const uses = new Map(), walk = [root];
+  while (walk.length) { const e = walk.pop(); if (!e.children.length) uses.set(e.text.trim(), (uses.get(e.text.trim()) || 0) + 1); for (const k of e.children) walk.push(k); }
+  for (const e of copyOf.keys()) { const n = prop(e, 'dataSet'); uses.set(n, uses.get(n) - 1); }
+  const copied = new Set([...copies.values()].map(x => x.d));
+  const addSet = (d, name, values) => guarded(() => dataSet(d, name, values), (why) => note(`Data set "${name}": it could not be read (${why}); set its source and fields.`));
+  for (const d of kid(root, 'data-sets')?.children || []) if (d.attrs.name && !(copied.has(d) && !(uses.get(d.attrs.name) > 0))) addSet(d, d.attrs.name);
+  for (const [name, x] of copies) addSet(x.d, name, x.values);
+  function dataSet(d, name, values) {
     const srcName = prop(d, 'dataSource');
     if (d.name !== 'oda-data-set' || !srcName) {
       note(`Data set "${name}" is a ${d.name === 'joint-data-set' ? 'joint data set (a join of two data sets)' : d.name}; it has no rows until you point it at data.`);
@@ -1147,7 +1202,8 @@ function toRdlx(root, notes, reportName, charts) {
       // the ?s in order (outside quotes) → @report parameter (the one the data set parameter is linked to)
       q = q.replace(/'(?:[^']|'')*'|"(?:[^"]|"")*"|\?/g, (tok) => {
         if (tok !== '?') return tok;
-        const p = ps[k++];
+        const p = ps[k++], own = p && values?.get(prop(p, 'name'));
+        if (own) return own.sql ?? `@${own.param}`;
         const linked = p && (prop(p, 'paramName') || /^params\["([^"]+)"\](\.value)?$/.exec(String(prop(p, 'defaultValue') ?? '').trim())?.[1]);
         if (linked) return `@${linked}`;
         note(`Data set "${name}": the query parameter ${p ? prop(p, 'name') : k} is not linked to a report parameter; add one and use @name in the query.`);

@@ -334,7 +334,10 @@ function emBin(n, o) {
   const A = () => em(n.a, o), B = () => em(n.b, o);
   switch (n.op) {
     case '&': return { s: `${wrap(joined(n.a, o), 5)} & ${wrap(joined(n.b, o), 6)}`, p: 5 };
-    case '+': case '-': return { s: `${wrap(A(), 6)} ${n.op} ${wrap(B(), 7)}`, p: 6 };
+    case '+': // text + a date or a number joins them (VB with Option Strict off); two literals or fields: +, which joins texts too
+      if (n.a.k === 'str' || n.b.k === 'str') return { s: `${wrap(joined(n.a, o), 5)} & ${wrap(joined(n.b, o), 6)}`, p: 5 };
+      // falls through
+    case '-': return { s: `${wrap(A(), 6)} ${n.op} ${wrap(B(), 7)}`, p: 6 };
     case '*': case '/': return { s: `${wrap(A(), 7)} ${n.op} ${wrap(B(), 8)}`, p: 7 };
     case 'mod': return { s: `${wrap(A(), 7)} % ${wrap(B(), 8)}`, p: 7 };
     // VB \ rounds both sides to Long (half to even), then truncates the quotient
@@ -408,6 +411,7 @@ function emMember(n, o) {
     if (root === 'parameters') {
       if (prop === 'value') return em(obj, o);
       if (prop === 'label') { o.notes.push(`Parameters!${obj.name}.Label gives the value, not the label, in ReportLeaf`); return em(obj, o); }
+      if (prop === 'count') return fn('IIF', [atom(`IsArray(Parameters.${safeName(obj.name)})`), atom(`Parameters.${safeName(obj.name)}.length`), atom('1')]); // a parameter with one value: 1
       return no(`Parameters!${obj.name}.${n.name}`);
     }
     if (prop === 'value') return em(obj, o);
@@ -1145,7 +1149,7 @@ function richtext(ar, cx, ctx) {
     if (e !== undefined) {
       it.value = e;
       it.htmlFromData = true;
-      t.approx('its HTML comes from an expression, as in ActiveReports, so "htmlFromData" is set: field values are read as HTML. Turn it off unless that data is trusted.');
+      t.approx('its HTML comes from an expression, as in the original, so "htmlFromData" is set: field values are read as HTML. Turn it off unless that data is trusted.');
     }
   } else {
     let v = String(raw).replace(/\{/g, '{{').replace(/\}/g, '}}');

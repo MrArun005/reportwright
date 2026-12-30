@@ -32,9 +32,9 @@ const isIdStart = (c) => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c =
 const isId = (c) => isIdStart(c) || isDigit(c);
 const OPS = ['>>>', '===', '!==', '?.', '==', '!=', '<=', '>=', '&&', '||', '++', '--', '?', ':', '+', '-', '*', '/', '%', '<', '>', '!', '(', ')', ',', '.', '[', ']', '&', '|', '^', '~'];
 
-/** @typedef {{ k: 'num'|'str'|'id'|'ref'|'op', v: string, ref?: string, int?: boolean }} Tok */
-/** @param {string} s @returns {Tok[]} */
-function tokenize(s) {
+/** @typedef {{ k: 'num'|'str'|'id'|'ref'|'op'|'re', v: string, flags?: string, ref?: string, int?: boolean }} Tok */
+/** @param {string} s @param {boolean} [js] JavaScript: blocks, statements and regular expressions @returns {Tok[]} */
+function tokenize(s, js) {
   /** @type {Tok[]} */
   const out = [];
   let i = 0;
@@ -89,6 +89,11 @@ function tokenize(s) {
       while (j < n && isId(s[j])) j++;
       out.push({ k: 'id', v: s.slice(i, j) }); i = j; continue;
     }
+    if (js && (c === '{' || c === '}' || c === ';')) { out.push({ k: 'op', v: c }); i++; continue; }
+    if (js && c === '/' && /^[(,]$/.test(out[out.length - 1]?.v || '')) { // a regular expression as an argument: /\n/g
+      const m = /^\/((?:[^\/\\\n[]|\\.)+)\/([a-z]*)/.exec(s.slice(i, i + 200));
+      if (m) { out.push({ k: 're', v: m[1], flags: m[2] }); i += m[0].length; continue; }
+    }
     const op = OPS.find(o => s.startsWith(o, i));
     if (!op) throw new Untranslatable(`the character "${c}"`);
     out.push({ k: 'op', v: op }); i += op.length;
@@ -101,8 +106,8 @@ function tokenize(s) {
 const PRIMS = new Set(['int', 'long', 'short', 'byte', 'double', 'float', 'boolean', 'char']);
 const BIN = [['||'], ['&&'], ['|'], ['^'], ['&'], ['==', '!=', '===', '!=='], ['<', '>', '<=', '>=', 'instanceof'], ['+', '-'], ['*', '/', '%']];
 
-/** @param {Tok[]} toks */
-function parse(toks) {
+/** @param {Tok[]} toks @param {boolean} [js] */
+function parse(toks, js) {
   let p = 0, depth = 0;
   const peek = (o = 0) => toks[p + o];
   const isOp = (v, o = 0) => toks[p + o]?.k === 'op' && toks[p + o].v === v;
@@ -162,6 +167,7 @@ function parse(toks) {
     p++;
     if (t.k === 'num') return { k: 'num', v: t.v, int: t.int };
     if (t.k === 'str') return { k: 'str', v: t.v };
+    if (t.k === 're') return { k: 're', v: t.v, flags: t.flags };
     if (t.k === 'ref') return { k: 'ref', ref: t.ref, name: t.v };
     if (t.k === 'op' && t.v === '(') { const e = ternary(); take(')'); return { k: 'paren', e }; }
     if (t.k === 'op' && t.v === '[') throw new Untranslatable('a list literal');
@@ -209,7 +215,24 @@ function parse(toks) {
       return e;
     }
   }
-  const e = ternary();
+  /** JavaScript: if (c) { a } else { b } is the value of its last statement, c ? a : b (none: undefined, blank). */
+  function statement() {
+    deeper();
+    let out;
+    if (isOp('{')) { p++; out = statement(); take('}'); } else if (peek()?.k === 'id' && peek().v === 'if' && isOp('(', 1)) {
+      p += 2;
+      const c = ternary();
+      take(')');
+      const a = statement();
+      let b = { k: 'null' };
+      if (peek()?.k === 'id' && peek().v === 'else') { p++; b = statement(); }
+      out = { k: 'cond', c, a, b };
+    } else out = ternary();
+    while (isOp(';')) p++;
+    depth--;
+    return out;
+  }
+  const e = js ? statement() : ternary();
   if (p < toks.length) throw new Untranslatable(`"${toks[p].v}" after the end of the expression`);
   return e;
 }
@@ -339,7 +362,7 @@ const JR_FUNCS = {
  * @returns {V}
  */
 export function javaToVb(src, env) {
-  const ast = parse(tokenize(String(src)));
+  const ast = parse(tokenize(String(src), !!env.js), !!env.js);
   return em(ast, env, 0);
 }
 
@@ -351,6 +374,7 @@ function em(n, env, d) {
     case 'num': return { ...A(n.v, 'num'), i: !!n.int };
     case 'str': return { s: vbStr(n.v), t: 'str', p: n.v.includes('\n') || n.v.includes('\t') ? 5 : 9, nn: true };
     case 'bool': return A(n.v ? 'True' : 'False', 'bool');
+    case 're': throw new Untranslatable(`the regular expression /${n.v}/${n.flags}`);
     case 'null': return A('Nothing');
     case 'paren': { const v = E(n.e); return { ...v, p: 9, s: `(${v.s})` }; } // keeps i (an integer value)
     case 'ref':
@@ -474,9 +498,30 @@ function emNew(n, env, d) {
   throw new Untranslatable(`new ${n.name}(…)`);
 }
 
+/** new SimpleDateFormat("pattern") or new DecimalFormat("pattern") (with or without a locale): its kind and pattern. */
+function formatter(n) {
+  const m = n?.k === 'new' && /^(?:java\.text\.)?(SimpleDateFormat|DecimalFormat)$/.exec(n.name);
+  return m && n.args.length === 1 && n.args[0].k === 'str' && n.args[0].v ? { date: m[1] === 'SimpleDateFormat', pat: n.args[0].v } : null;
+}
+/** new SimpleDateFormat(pat).parse(text), for patterns whose parts have fixed places in the text. */
+function parseDate(pat, v) {
+  if (/^yyyy-MM-dd(?:(?: |'T')HH:mm(?::ss(?:\.S{1,3})?)?)?$/.test(pat)) return fn('CDate', [v], 'date');
+  const at = (tok) => pat.indexOf(tok) + 1;
+  if (!/^(?:dd|MM|yyyy)([\/.\- ])(?:dd|MM|yyyy)\1(?:dd|MM|yyyy)$|^yyyyMMdd$/.test(pat) || !at('dd') || !at('MM') || !at('yyyy')) return null;
+  const part = (tok) => `CInt(Mid(${v.s}, ${at(tok)}, ${tok.length}))`;
+  return A(`DateSerial(${part('yyyy')}, ${part('MM')}, ${part('dd')})`, 'date');
+}
+
 function emCall(n, env, d) {
   const E = (x) => em(x, env, d + 1);
   const args = () => n.args.map(E);
+  const f = n.obj && n.args.length === 1 ? formatter(n.obj) : null;
+  if (f && n.name === 'format') return A(`Format(${E(n.args[0]).s}, ${vbStr(`java:${f.pat}`)})`, 'str'); // as Java formats it (expr/javafmt.js)
+  if (f?.date && n.name === 'parse') {
+    const v = parseDate(f.pat, E(n.args[0]));
+    if (v) return v;
+    throw new Untranslatable(`new SimpleDateFormat("${f.pat}").parse(…)`);
+  }
   if (!n.obj) {
     if (n.name === 'msg') {
       if (n.args[0]?.k !== 'str') throw new Untranslatable('msg() with a pattern that is not a literal');
@@ -565,7 +610,7 @@ function emCall(n, env, d) {
     case 'subtract': if (o.t === 'num') return { s: `${wrap(o, 6)} - ${wrap(a[0], 7)}`, t: 'num', p: 6 }; break;
     case 'multiply': if (o.t === 'num') return { s: `${wrap(o, 7)} * ${wrap(a[0], 8)}`, t: 'num', p: 7 }; break;
     case 'divide': if (o.t === 'num') return { s: `${wrap(o, 7)} / ${wrap(a[0], 8)}`, t: 'num', p: 7 }; break;
-    case 'format': // new SimpleDateFormat("…").format(d) is a 'new' and fails above; NumberFormat.getInstance().format(x) too
+    case 'format': // new SimpleDateFormat("…").format(d) is read above; NumberFormat.getInstance().format(x) too
       break;
   }
   throw new Untranslatable(`the method .${n.name}()`);
