@@ -937,6 +937,32 @@ function splitNested(nested, room) {
     return { height: item.h, units: [{ top: 0, height: item.h, items: stack([...head, ...rows.slice(0, n)], 0) }] };
   };
 }
+
+/** A table without the columns their `hidden` hides (worked out once per table): they take no space, and a span over them covers one less. */
+function visibleColumns(item, lc) {
+  const cols = item.columns || [];
+  const set = (h) => h != null && h !== false && h !== '';
+  if (item.__body || !cols.some(c => set(c?.hidden))) return item;
+  const ctx = item.__ctx || lc.ctxFor(item), n = cols.length;
+  const keep = cols.map((c, i) => !set(c?.hidden) || !hidden({ hidden: c.hidden, name: `${item.name || item.type} column ${i + 1}` }, ctx, lc));
+  const rowsOf = (rows) => (Array.isArray(rows) ? rows : []).map(r => {
+    const at = rowCells(r?.cells, n).at, cells = [];
+    for (let i = 0; i < n;) {
+      const c = at[i], span = Math.max(1, Math.min(Number(c?.colSpan) || 1, n - i));
+      const left = keep.slice(i, i + span).filter(Boolean).length;
+      for (let k = 0; k < left; k++) cells.push(k || !c ? null : { ...c, colSpan: left });
+      i += span;
+    }
+    return { ...r, cells };
+  });
+  return { ...item, columns: cols.filter((_, i) => keep[i]), repeatColumns: item.repeatColumns ? keep.slice(0, item.repeatColumns).filter(Boolean).length : item.repeatColumns,
+    header: rowsOf(item.header), detail: rowsOf(item.detail), footer: rowsOf(item.footer),
+    groups: (item.groups || []).map(g => ({ ...g, header: rowsOf(g.header), footer: rowsOf(g.footer) })) };
+}
+{
+  const base = ITEMS.table.layout;
+  ITEMS.table.layout = (item, lc) => { const it = visibleColumns(item, lc); return it !== item && !it.columns.length ? { height: 0, units: [] } : base(it, lc); };
+}
 const MAX_TREE_DEPTH = 64;
 const CELL_ITEM_UNITS = 100000;
 

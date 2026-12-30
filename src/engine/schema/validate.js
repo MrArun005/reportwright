@@ -315,6 +315,7 @@ export function validate(def) {
       if (it.type === 'table') {
         for (const g of it.groups || []) for (const e of ['expr', 'parent', 'sortBy']) check(where, g?.[e], `${label} group`);
         if (!Array.isArray(it.columns) || !it.columns.length) errors.push(`${label}: the table has no columns`);
+        for (const c of Array.isArray(it.columns) ? it.columns : []) check(where, c?.hidden, `${label} column`);
         if (where !== 'body') errors.push(`${label}: tables can only be in the body`);
         for (const part of ['header', 'detail', 'footer']) {
           for (const row of it[part] || []) for (const c of row.cells || []) if (c) check(where, c.value, `${label} ${part} cell`);

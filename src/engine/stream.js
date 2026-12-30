@@ -113,6 +113,7 @@ export async function planStream(def0, opts) {
   }
   const item = tables[0];
   if (item.__body || !item.dataSet || isHidden(item.hidden) || item.overflowTo) return no('table shape');
+  if ((item.columns || []).some(c => isHidden(c?.hidden))) return no('hidden columns');
   if (state.sort?.[item.name]) return no('interactive sort');
   const named = flattenNamed(def.styles?.named, warn);
   if (!okStyle(def.styles?.base) || !Object.values(named || {}).every(st => okStyle(st)) || !okStyle(item.style)) return no('style expressions');
