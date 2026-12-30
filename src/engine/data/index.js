@@ -562,7 +562,10 @@ export function buildDataSets(def, sources, baseCtx) {
       if (keys.size) {
         const declared = (ds.fields || []).filter(fd => !fd.expr && !fd.path);
         const missing = declared.filter(fd => !keys.has(fd.name) && ![...keys].some(k => k.toLowerCase() === String(fd.name).toLowerCase()));
-        if (missing.length) baseCtx.warn?.(`Data set "${ds.name}": no row has the field${missing.length > 1 ? 's' : ''} ${missing.slice(0, 8).map(f => `"${f.name}"`).join(', ')}${missing.length > 8 ? '…' : ''}, so ${missing.length > 1 ? 'they are' : 'it is'} blank (the rows have ${[...keys].slice(0, 8).map(k => `"${k}"`).join(', ')})`);
+        // a field with a path (an imported "Sales Revenue" named Sales_Revenue): the path finds nothing in any row
+        const sample = list.slice(0, 200);
+        for (const fd of ds.fields || []) if (!fd.expr && fd.path && !sample.some(r => jsonPath(r, fd.path) !== undefined)) missing.push(fd);
+        if (missing.length) baseCtx.warn?.(`Data set "${ds.name}": no row has the field${missing.length > 1 ? 's' : ''} ${missing.slice(0, 8).map(f => `"${f.name}"${f.path ? ` (read from ${f.path})` : ''}`).join(', ')}${missing.length > 8 ? '…' : ''}, so ${missing.length > 1 ? 'they are' : 'it is'} blank (the rows have ${[...keys].slice(0, 8).map(k => `"${k}"`).join(', ')})`);
         const src = (def.dataSources || []).find(x => x.name === ds.source);
         if (src?.type === 'csv' && keys.size === 1 && declared.length > 1) {
           const only = [...keys][0];
