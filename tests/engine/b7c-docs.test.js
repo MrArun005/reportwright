@@ -37,8 +37,8 @@ const fence = (src, lang, after) => {
 };
 
 describe('README examples run', () => {
-  it('the engine quick start: statement.pw.json renders as written', async () => {
-    const def = JSON.parse(fence(read('packages/engine/README.md'), 'json', 'statement.pw.json'));
+  it('the engine reference quick start: statement.pw.json renders as written', async () => {
+    const def = JSON.parse(fence(read('docs/ENGINE.md'), 'json', 'statement.pw.json'));
     expect(validate(def).errors).toEqual([]);
     const out = await render(def, { fontStore, parameters: { accountId: 'LN-1' } });
     const all = out.pages.flatMap(texts);

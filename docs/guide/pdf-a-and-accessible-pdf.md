@@ -45,5 +45,5 @@ The server link also takes query flags: `GET /api/reports/<id>/pdf?pdfa=1` and `
 
 - PDF/A forbids encryption. A PDF/A request with a password (or with `sign`) is refused with 400. See [passwords-and-permissions](passwords-and-permissions.md).
 - The sample loan statement passes veraPDF 1.30 (PDF/A-2B profile), signed and unsigned (`README.md`).
-- The engine's PDF/UA-1 output is validated with veraPDF (`packages/engine/README.md`).
+- The engine's PDF/UA-1 output is validated with veraPDF (`docs/ENGINE.md`).
 - The PDF/A file gets XMP metadata and the sRGB output intent (`public/icc`).

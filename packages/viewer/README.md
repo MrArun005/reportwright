@@ -33,7 +33,7 @@ React and React DOM 18+ are peer dependencies (the default build carries its own
 ```js
 // main.js
 import { mountViewer } from '@reportwright/viewer';
-import definition from './orders.pw.json';       // the report from @reportwright/engine's README examples
+import definition from './orders.pw.json';       // copy it from github.com/MrArun005/reportwright/blob/main/examples/report.pw.json
 
 const viewer = mountViewer('#report', {
   definition,

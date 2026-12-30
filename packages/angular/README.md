@@ -29,7 +29,7 @@ defineReportWrightElements();
 
 // orders.component.ts
 import { Component, CUSTOM_ELEMENTS_SCHEMA } from '@angular/core';
-import definition from './orders.pw.json';   // the report from @reportwright/engine's README examples (resolveJsonModule)
+import definition from './orders.pw.json';   // copy it from github.com/MrArun005/reportwright/blob/main/examples/report.pw.json (resolveJsonModule)
 
 @Component({
   selector: 'app-orders',

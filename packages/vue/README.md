@@ -25,7 +25,7 @@ Vite 7: set `worker: { format: 'es' }` in `vite.config.js` (see [`@reportwright/
 ```vue
 <script setup>
 import { ReportWrightViewer } from '@reportwright/vue';
-import definition from './orders.pw.json';   // the report from @reportwright/engine's README examples
+import definition from './orders.pw.json';   // copy it from github.com/MrArun005/reportwright/blob/main/examples/report.pw.json
 const orders = { rows: [{ customer: 'Asha Rao', amount: 1200.5 }, { customer: 'Ben Ode', amount: 80 }] };
 </script>
 <template>

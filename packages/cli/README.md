@@ -24,7 +24,7 @@ npx -p @reportwright/cli pw --version
 
 ## Quick start (30 seconds)
 
-`orders.pw.json` is the report from the [engine's examples](https://github.com/MrArun005/reportwright/tree/main/packages/engine#examples) (a table of customers and amounts with a
+`orders.pw.json` is the report from the [engine's examples](https://github.com/MrArun005/reportwright/blob/main/docs/ENGINE.md#examples) (a table of customers and amounts with a
 total); `orders.json` is its data:
 
 ```json
@@ -113,7 +113,7 @@ Exit codes: 0 ok; 1 a test failed, the pages differ or `pw compare` found a diff
 
 - Node 20.16 or later. Install `@reportwright/fonts` next to the CLI.
 - `pw render -f pdf -o file` streams a flowing table, so memory stays flat on large reports (see the engine's
-  [streaming notes](https://github.com/MrArun005/reportwright/tree/main/packages/engine#streaming-pdf-for-large-reports)); other formats render the whole model in memory.
+  [streaming notes](https://github.com/MrArun005/reportwright/blob/main/docs/ENGINE.md#streaming-pdf-for-large-reports)); other formats render the whole model in memory.
 - Bulk import reads at most `--max-files` files (2000) of at most `--max-bytes` each (16 MB). BIRT libraries
   (`.rptlibrary`) are listed but not read.
 

@@ -113,10 +113,10 @@ describe('npm packages', () => {
     execFileSync('npm', ['i', '--prefer-offline', '--no-audit', '--no-fund', ...[eng, fonts, cli].map(p => './' + p.filename)], { cwd: tmp, stdio: 'pipe' });
     fs.copyFileSync(path.join(root, 'reports/charts-showcase.pw.json'), path.join(tmp, 'statement.pw.json'));
     const readme = fs.readFileSync(path.join(root, 'packages/engine/README.md'), 'utf8');
-    const js = readme.match(/```js\n([\s\S]*?)```/)[1].replace("{ accountId: 'LN-1' }", '{}');
+    const js = readme.match(/```js\n([\s\S]*?)```/)[1];
     fs.writeFileSync(path.join(tmp, 'quick.mjs'), js);
     execFileSync(process.execPath, ['quick.mjs'], { cwd: tmp, stdio: 'pipe' });
-    const pdf = fs.readFileSync(path.join(tmp, 'statement.pdf'));
+    const pdf = fs.readFileSync(path.join(tmp, 'invoice.pdf'));
     expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
     expect(pdf.length).toBeLessThan(400000); // subset: harfbuzz-subset.wasm came from @reportwright/fonts
     // pdfa: true finds the sRGB profile in @reportwright/fonts by itself (B5 item 10)
