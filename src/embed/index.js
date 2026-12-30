@@ -10,7 +10,7 @@ import ReportViewer from '../viewer/ReportViewer.jsx';
 import { setAssetBase, registerReports, setBundledFonts, setStandalone, usingWorker } from '../viewer/engineClient.js';
 import { uiFontCss } from '../viewer/uiFonts.js';
 import { setFetchPolicy } from '../viewer/dataFetch.js';
-import { withData, warnNames, isReport } from '../viewer/hostData.js';
+import { withData as fillData, warnNames, isReport } from '../viewer/hostData.js';
 import { loadLanguage } from '../i18n/index.js';
 import { setShadowStyles, declareDocumentStyles } from './styles.js';
 
@@ -32,7 +32,8 @@ function installSnapshot(snapshot) {
   };
 }
 
-export { withData };
+/** The definition with data in place of its data sources. @type {(def: any, data: Record<string, unknown> | undefined, who?: string) => any} */
+export const withData = fillData; // not a re-export: its types would name a file the package has not
 
 /**
  * @typedef {{ id: string, label: string, title?: string, after?: string, onClick?: (api: ViewerApi) => void }} ToolbarButton
