@@ -31,3 +31,4 @@ packages/vscode/*.vsix
 reports/mutation/
 tests/fixtures/golden-export/*.actual.png
 reports/stryker-incremental.json
+.DS_Store
