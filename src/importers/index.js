@@ -50,3 +50,16 @@ export function importXmlReport(text, opts = {}) {
   if (root === 'report') return importBirt(text, opts);
   return importRdl(text, opts);
 }
+
+const ITEM = /<(?:\w+:)?(?:Textbox|Tablix|Table|Matrix|List|Chart|Image|Rectangle|Line|Subreport|GaugePanel|Map|staticText|textField|frame|crosstab|element|line|image|rectangle|label|data|text|text-data|grid|table|list|extended-item)[\s/>]/;
+/**
+ * Why an import gave no usable report, or null: it stopped with an error, or none of the file's items came through.
+ * A caller that says "imported" checks this first (the CLI, pw import <folder>, pw assess).
+ * @param {{ error?: string, unsupported?: string, stats: { items: number, mapped: number, approximated: number } }} r @param {string} text the file
+ */
+export function importFailure(r, text) {
+  if (r.error || r.unsupported) return r.error || r.unsupported || null;
+  if (r.stats.mapped + r.stats.approximated > 0) return null;
+  if (r.stats.items) return `none of its ${r.stats.items} report items could be converted`;
+  return ITEM.test(text) ? 'the file has report items, but none was found in it' : null;
+}

@@ -630,6 +630,18 @@ const AGG_RE = /\b(Sum|Avg|Count|CountDistinct|CountRows|Min|Max|First|Last|Runn
  * with an error instead of using the memory. Exported for the .rdl front end, which has budgets of its own.
  */
 export class ImportBudgetError extends Error {}
+/**
+ * One part of an import (a parameter, a data set, an item): an unexpected error costs that part only, and is said.
+ * @template T @param {() => T} part @param {(why: string) => T} lost says what is missing and gives what stands in for it
+ */
+export function guarded(part, lost) {
+  try { return part(); } catch (e) {
+    if (e instanceof ImportBudgetError) throw e;
+    return lost(e instanceof Error ? e.message : String(e));
+  }
+}
+/** The error of an import that stopped early: what it gives is empty, so it is a failure, not a report. */
+export const stoppedEarly = (e) => `The import stopped early (${e instanceof Error ? e.message : e})`;
 export const OUTPUT_LIMITS = { cells: 1_000_000, cellsPerTable: 250_000, chars: 16_000_000 };
 /** An empty row of n cells, charged to the budget. */
 function blankCells(cx, n) {
@@ -2500,6 +2512,9 @@ function dataPart(ar, cx) {
   (Array.isArray(ar.DataSources) ? ar.DataSources : []).forEach((s, i) => {
     if (!s || typeof s !== 'object') return;
     const name = String(s.Name || `DataSource${i + 1}`);
+    guarded(() => source(s, name), (why) => { cx.warn(`Data source "${name}": it could not be read (${why}), so its data sets have no rows.`); });
+  });
+  function source(s, name) {
     const cp = s.ConnectionProperties || {};
     const provider = String(cp.DataProvider || '').toUpperCase();
     const raw = cp.ConnectString ?? '';
@@ -2507,7 +2522,7 @@ function dataPart(ar, cx) {
     const tpl = translateExpression(raw, { text: true });
     if (!tpl.ok) cx.warn(`Data source "${name}": ${tpl.notes.join('; ')}.`);
     info.set(name, { name, provider, kv: tpl.ok ? keyValues(String(tpl.value ?? '')) : [], inline: inline?.[2], used: 0, shared: s.DataSourceReference, inlineName: null });
-  });
+  }
   const dsList = (Array.isArray(ar.DataSets) ? ar.DataSets : []).filter(d => d && typeof d === 'object');
   for (const d of dsList) { const i = info.get(d.Query?.DataSourceName); if (i) i.used++; }
   /** @type {Map<string, {source: string, path: string}>} */
@@ -2515,7 +2530,14 @@ function dataPart(ar, cx) {
   const setNames = new Set();
   const nested = [];
   dsList.forEach((d, i) => {
-    const name = uniqIn(setNames, String(d.Name || `DataSet${i + 1}`));
+    const name = uniqIn(setNames, String(d.Name || `DataSet${i + 1}`)), had = sets.length;
+    guarded(() => one(d, name), (why) => {
+      cx.warn(`Data set "${name}": it could not be converted (${why}), so it has no rows.`);
+      sets.length = had;
+      sets.push({ name, source: addSource({ name: `${name}_source`, type: 'json', data: [] }), path: '$', fields: guarded(() => fieldsOf({ Fields: (d.Fields || []).filter(f => f?.DataField != null) }, name, cx), () => []) });
+    });
+  });
+  function one(d, name) {
     const srcRef = String(d.Query?.DataSourceName ?? '');
     const xml = info.get(srcRef)?.provider === 'XML'; // its field paths are XPaths
     const fields = fieldsOf(d, name, cx, xml);
@@ -2624,7 +2646,7 @@ function dataPart(ar, cx) {
     if (fl.length) out.filters = fl;
     where.set(name, { source: out.source, path: out.path });
     sets.push(out);
-  });
+  }
   // nested data sets ($dataset:Orders/OrderDetails): the child arrays of every parent row, flattened
   for (const { out, chain } of nested) {
     const parent = where.get(chain[0]);
@@ -2663,7 +2685,7 @@ function joinUrl(base, uri) {
 }
 /** Warnings for data-set settings (filters, calculated fields) go to the report, not to an item. */
 function dataTracker(cx, name) {
-  return { name, state: 'mapped', approx: (m) => cx.warn(`Data set "${name}": ${m}`), note: (m) => cx.warn(`Data set "${name}": ${m}`), drop: (m) => cx.warn(`Data set "${name}": ${m}`) };
+  return { name, state: 'mapped', exprs: [], approx: (m) => cx.warn(`Data set "${name}": ${m}`), note: (m) => cx.warn(`Data set "${name}": ${m}`), drop: (m) => cx.warn(`Data set "${name}": ${m}`) };
 }
 
 function fieldsOf(d, dsName, cx, xml = false) {
@@ -2731,14 +2753,9 @@ const coerceLit = (v, type) => {
 function parametersOf(list, cx) {
   const out = [];
   const seen = new Set();
-  for (const p of Array.isArray(list) ? list : []) {
-    if (!p || typeof p !== 'object') continue;
-    if (!p.Name) { cx.warn('A report parameter without a name was left out.'); continue; }
-    const name = safeName(p.Name);
-    if (seen.has(name)) continue;
-    seen.add(name);
+  const one = (p, name) => {
     const type = PTYPE[String(p.DataType || 'String').toLowerCase()] || 'string';
-    const t = { name, state: 'mapped', approx: (m) => cx.warn(`Parameter "${p.Name}": ${m}`), note: (m) => cx.warn(`Parameter "${p.Name}": ${m}`), drop: (m) => cx.warn(`Parameter "${p.Name}": ${m}`) };
+    const t = { name, state: 'mapped', exprs: [], approx: (m) => cx.warn(`Parameter "${p.Name}": ${m}`), note: (m) => cx.warn(`Parameter "${p.Name}": ${m}`), drop: (m) => cx.warn(`Parameter "${p.Name}": ${m}`) };
     /** @type {Record<string, any>} */
     const out1 = { name, type };
     if (p.Prompt && !isExpr(p.Prompt)) out1.prompt = String(p.Prompt);
@@ -2765,7 +2782,15 @@ function parametersOf(list, cx) {
     }
     if (!hasDefault && !isTrue(p.Nullable) && !isTrue(p.AllowBlank)) out1.required = true;
     if (isTrue(p.Hidden)) t.note('it is hidden in ActiveReports; ReportLeaf shows it in the parameter panel.');
-    out.push(out1);
+    return out1;
+  };
+  for (const p of Array.isArray(list) ? list : []) {
+    if (!p || typeof p !== 'object') continue;
+    if (!p.Name) { cx.warn('A report parameter without a name was left out.'); continue; }
+    const name = safeName(p.Name);
+    if (seen.has(name)) continue;
+    seen.add(name);
+    out.push(guarded(() => one(p, name), (why) => { cx.warn(`Parameter "${p.Name}": its settings could not be read (${why}), so it is a plain text parameter here.`); return { name, type: 'string', required: true }; }));
   }
   return out;
 }
@@ -3006,8 +3031,8 @@ function importRdlx0(input, opts) {
       const error = `The report is too large to import: ${e.message}`;
       return { definition: convertReport({}, newContext(), opts), warnings: [`${error}.`], stats: { items: 0, mapped: 0, approximated: 0, dropped: 0 }, items: [], error };
     }
-    cx.warn(`The import stopped early (${e instanceof Error ? e.message : e}), so parts of the report are missing.`);
-    definition = convertReport({}, newContext(), opts);
+    const error = stoppedEarly(e);
+    return { definition: convertReport({}, newContext(), opts), warnings: [`${error}, so the report is empty.`, ...cx.warnings], stats: { items: 0, mapped: 0, approximated: 0, dropped: 0 }, items: [], error };
   }
   return { definition, warnings: cx.warnings, stats: cx.stats, items: importedItems(cx.items) };
 }

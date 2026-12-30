@@ -15,7 +15,7 @@
  * Pure JavaScript, no Node APIs and no DOM. It never throws: whatever it cannot map becomes a warning.
  */
 import { parseXml, XmlError } from './xml.js';
-import { importRdlx, crosstabTablix, ImportBudgetError, OUTPUT_LIMITS, toPt, rewordItems, translateExpression } from './rdlx.js';
+import { importRdlx, guarded, stoppedEarly, crosstabTablix, ImportBudgetError, OUTPUT_LIMITS, toPt, rewordItems, translateExpression } from './rdlx.js';
 import { placeCharts } from './jrxml.js';
 import { javaToVb, javaPattern, Untranslatable } from './java.js';
 
@@ -51,8 +51,8 @@ export function importBirt(input, opts = {}) {
       const error = `The report is too large to import: ${e.message}`;
       return { ...importRdlx({}, { name }), warnings: [`${error}.`], error };
     }
-    notes.push(`The import stopped early (${e instanceof Error ? e.message : e}), so parts of the report are missing.`);
-    ar = {};
+    const error = stoppedEarly(e);
+    return { ...importRdlx({}, { name }), warnings: [`${error}, so the report is empty.`, ...notes], error };
   }
   const r = importRdlx(ar, { name });
   if (r.error) return r;
@@ -536,6 +536,9 @@ function toRdlx(root, notes, reportName, charts) {
    * @param {any} e @param {number} W the width of its container @param {Record<string, any>} base @param {Ctx} c @param {number} depth
    */
   function item(e, W, base, c, depth) {
+    return guarded(() => item0(e, W, base, c, depth), (why) => ({ it: { __pos: e.pos, Type: e.name, Name: nameFor(e, e.name), __drop: `it could not be converted (${why}), so it was left out.` }, h: 0 }));
+  }
+  function item0(e, W, base, c, depth) {
     const st = styleOf(e, base, e.name === 'text-data' ? 'text' : e.name);
     const w = Math.min(W, len(prop(e, 'width'), W, W)) || W;
     const given = len(prop(e, 'height'), 0, 0);
@@ -1057,9 +1060,8 @@ function toRdlx(root, notes, reportName, charts) {
     }
   }
   const TYPES = { integer: 'Integer', float: 'Float', decimal: 'Float', 'date-time': 'Date', date: 'Date', time: 'Date', boolean: 'Boolean', string: 'String' }; // string: "" stays "" (an untyped field reads it as null)
-  for (const d of kid(root, 'data-sets')?.children || []) {
-    const name = d.attrs.name;
-    if (!name) continue;
+  for (const d of kid(root, 'data-sets')?.children || []) if (d.attrs.name) guarded(() => dataSet(d, d.attrs.name), (why) => note(`Data set "${d.attrs.name}": it could not be read (${why}); set its source and fields.`));
+  function dataSet(d, name) {
     const srcName = prop(d, 'dataSource');
     if (d.name !== 'oda-data-set' || !srcName) {
       note(`Data set "${name}" is a ${d.name === 'joint-data-set' ? 'joint data set (a join of two data sets)' : d.name}; it has no rows until you point it at data.`);
@@ -1105,7 +1107,7 @@ function toRdlx(root, notes, reportName, charts) {
   /* ---------------------------------------------------------------- parameters */
 
   const PTYPES = { integer: 'Integer', float: 'Float', decimal: 'Float', dateTime: 'DateTime', date: 'DateTime', time: 'DateTime', boolean: 'Boolean' };
-  const ReportParameters = params.map(p => {
+  const ReportParameters = params.map(p => guarded(() => {
     /** @type {Record<string, any>} */
     const rp = { Name: p.attrs.name, DataType: PTYPES[prop(p, 'dataType') || ''] || 'String', Prompt: (prop(p, 'promptText') || prop(p, 'displayName') || p.attrs.name).trim() };
     if (prop(p, 'hidden') === 'true') rp.Hidden = true;
@@ -1128,7 +1130,7 @@ function toRdlx(root, notes, reportName, charts) {
       if (sel.length) rp.ValidValues = { ParameterValues: sel.map(s => ({ Value: prop(s, 'value'), Label: prop(s, 'label') ?? prop(s, 'value') })) };
     }
     return rp;
-  });
+  }, (why) => { note(`The settings of parameter "${p.attrs.name}" could not be read (${why}).`); return { Name: p.attrs.name }; }));
 
   /* ---------------------------------------------------------------- images */
 

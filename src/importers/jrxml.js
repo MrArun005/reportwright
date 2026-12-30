@@ -16,7 +16,7 @@
  * Pure JavaScript, no Node APIs and no DOM. It never throws: whatever it cannot map becomes a warning.
  */
 import { parseXml, XmlError } from './xml.js';
-import { importRdlx, crosstabTablix, translateExpression, ImportBudgetError, OUTPUT_LIMITS, reportId, safeName, rewordItems } from './rdlx.js';
+import { importRdlx, guarded, stoppedEarly, crosstabTablix, translateExpression, ImportBudgetError, OUTPUT_LIMITS, reportId, safeName, rewordItems } from './rdlx.js';
 import { jasperMarkup, rtfMarkup } from './markup.js';
 import { javaToVb, javaPattern, halfEvenDigits, kindOf, integral, Untranslatable } from './java.js';
 
@@ -55,8 +55,8 @@ export function importJrxml(input, opts = {}) {
       const error = `The report is too large to import: ${e.message}`;
       return { ...importRdlx({}, { name }), warnings: [`${error}.`], error };
     }
-    notes.push(`The import stopped early (${e instanceof Error ? e.message : e}), so parts of the report are missing.`);
-    ar = {};
+    const error = stoppedEarly(e);
+    return { ...importRdlx({}, { name }), warnings: [`${error}, so the report is empty.`, ...notes], error };
   }
   const r = importRdlx(ar, { name });
   if (r.error) return r;
@@ -432,7 +432,7 @@ function toRdlx(root, notes, charts, reportName, resolve) {
       const n = norm(e);
       if (!n) continue;
       if (n.kind === 'elementGroup') { out.push(...items(e, c)); continue; }
-      const it = item(n, c);
+      const it = guarded(() => item(n, c), (why) => ({ __pos: e.pos, Type: n.kind, Name: nameFor(n, n.kind), __drop: `it could not be converted (${why}), so it was left out.` }));
       if (it) out.push(it);
     }
     return out;
@@ -1005,17 +1005,17 @@ function toRdlx(root, notes, charts, reportName, resolve) {
     }
     DataSets.push(set);
   };
-  addSet(MAIN, root);
-  for (const sd of kids(root, 'subDataset')) if (sd.attrs.name) addSet(sd.attrs.name, sd);
+  const safeSet = (name, ds) => guarded(() => addSet(name, ds), (why) => note(`Data set "${name}": it could not be read (${why}); set its source and fields.`));
+  safeSet(MAIN, root);
+  for (const sd of kids(root, 'subDataset')) if (sd.attrs.name) safeSet(sd.attrs.name, sd);
 
   /* ---------------------------------------------------------------- parameters */
 
   const SKIP = /^(java\.awt\.Image|java\.io\.\w+|java\.util\.(Map|Collection|List|Locale|TimeZone|ResourceBundle)|java\.sql\.Connection|net\.sf\.jasperreports\..+|java\.lang\.Object|java\.net\.URL)$/;
   const ReportParameters = [];
-  for (const p of params) {
-    const nm = p.attrs.name;
-    if (!nm) continue;
-    if (SKIP.test(p.attrs.class || '')) { note(`The parameter "${nm}" holds a ${String(p.attrs.class).split('.').pop()} (passed by Java code); it is not a report parameter in ReportLeaf.`); continue; }
+  for (const p of params) if (p.attrs.name) guarded(() => parameter(p, p.attrs.name), (why) => { note(`The settings of parameter "${p.attrs.name}" could not be read (${why}).`); ReportParameters.push({ Name: p.attrs.name }); });
+  function parameter(p, nm) {
+    if (SKIP.test(p.attrs.class || '')) { note(`The parameter "${nm}" holds a ${String(p.attrs.class).split('.').pop()} (passed by Java code); it is not a report parameter in ReportLeaf.`); return; }
     const k = kindOf(p.attrs.class);
     /** @type {Record<string, any>} */
     const rp = { Name: nm, DataType: { num: /Integer|Long|Short|Byte/.test(p.attrs.class || '') ? 'Integer' : 'Float', bool: 'Boolean', date: 'DateTime' }[k] || 'String', Prompt: (txt(p, 'parameterDescription') ?? txt(p, 'description') ?? nm).trim() || nm };
