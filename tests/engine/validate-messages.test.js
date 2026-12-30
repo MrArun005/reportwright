@@ -370,7 +370,7 @@ const CASES = [
     'a coordinate not a number',
     () => R({}, [tb({ x: 'left' })]),
     'errors',
-    'T: "x" must be a number',
+    'T: "x" must be a number of points (or a size such as "2cm" or "1in"), not "left"',
     () => R({}, [tb()]),
   ],
   ['NaN height', () => R({}, [tb({ h: NaN })]), 'errors', 'T: "h" must be a number', () => R({}, [tb()])],
@@ -1062,7 +1062,7 @@ describe('validateCached', () => {
     expect(validateCached(JSON.parse(JSON.stringify(d)))).toBe(a);
     const e = R({}, [tb({ x: 'q' })]);
     expect(validateCached(e)).not.toBe(a);
-    expect(validateCached(e).errors).toEqual(['T: "x" must be a number']);
+    expect(validateCached(e).errors).toEqual(['T: "x" must be a number of points (or a size such as "2cm" or "1in"), not "q"']);
     expect(validateCached(null).errors).toEqual(['The report definition is empty']);
     const cyc = R();
     cyc.self = cyc;

@@ -279,7 +279,7 @@ export function validate(def0) {
         if (names.has(it.name)) warnings.push(`Two items have the name "${it.name}"`);
         names.add(it.name);
       }
-      for (const k of ['x', 'y', 'w', 'h']) if (typeof it[k] !== 'number' || Number.isNaN(it[k])) errors.push(`${label}: "${k}" must be a number`);
+      for (const k of ['x', 'y', 'w', 'h']) if (typeof it[k] !== 'number' || Number.isNaN(it[k])) errors.push(`${label}: "${k}" must be a number${typeof it[k] !== 'string' ? '' : ` of points (or a size such as "2cm" or "1in"), not ${JSON.stringify(it[k])?.slice(0, 40)}`}`);
       if (looksLikeLink(it)) warnings.push(`${label}: its text looks like a link (underlined, in a link colour) but it has no action; give it one (Action) or a plain style`);
       styleIssues(it.style, label, warnings);
       formatIssue(it.format, label, warnings);

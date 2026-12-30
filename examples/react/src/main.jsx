@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ReportLeafViewer, ReportLeafDesigner } from '@reportleaf/react';
 import sample from '../../report.pw.json';
@@ -13,12 +13,14 @@ const data = { orders }; // by data source name: the viewer and the designer's p
 function App() {
   const [design, setDesign] = useState(false);
   const [definition, setDefinition] = useState(load);
+  const unsaved = useRef(false);
+  const toggle = () => { if (design && unsaved.current && !confirm('Leave without saving your changes?')) return; unsaved.current = false; setDesign(!design); };
   const save = (def) => { localStorage.setItem(KEY, JSON.stringify(def)); setDefinition(def); };
   return (
     <>
-      <button onClick={() => setDesign(!design)}>{design ? 'View' : 'Design'}</button>
+      <button onClick={toggle}>{design ? 'View' : 'Design'}</button>
       {design
-        ? <ReportLeafDesigner definition={definition} data={data} fontsUrl="/pw/fonts/" onSave={save} style={{ height: 760 }} />
+        ? <ReportLeafDesigner onDirtyChange={(dirty) => { unsaved.current = dirty; }} definition={definition} data={data} fontsUrl="/pw/fonts/" onSave={save} style={{ height: 760 }} />
         : <ReportLeafViewer definition={definition} data={data} fontsUrl="/pw/fonts/" onError={(e) => console.error(e)} style={{ height: 760 }} />}
     </>
   );

@@ -118,10 +118,10 @@ export function badValues(dsName, warn) {
  * Guess field names and types from sample rows. A string that looks like an ISO date (2024-01-31, 2024-01-31T10:00Z)
  * becomes a date field; dates: false (a data set's detectDates: false) keeps it text. To keep one field as text,
  * declare the data set's fields with that one as type "string".
- * @param {any[]} rows @param {{ dates?: boolean }} [opt]
+ * @param {any[]} rows @param {{ dates?: boolean, onMixed?: (field: string, value: string) => void }} [opt] onMixed: a column of dates with other text in it, so all of it is text
  */
-export function detectFields(rows, { dates = true } = {}) {
-  const out = new Map();
+export function detectFields(rows, { dates = true, onMixed } = {}) {
+  const out = new Map(), odd = new Map();
   for (const r of rows.slice(0, 50)) {
     if (!r || typeof r !== 'object') continue;
     for (const [k, v] of Object.entries(r)) {
@@ -132,11 +132,16 @@ export function detectFields(rows, { dates = true } = {}) {
       const t = list ? 'list' : v != null && typeof v === 'object' && !(v instanceof Date) ? 'object' : guessType(v, dates);
       let kinds = out.get(k);
       if (!kinds) out.set(k, kinds = new Set());
+      if (t === 'string' && v.trim() === '') continue; // an empty text says nothing of the type: one "" made a date column text
+      if (t === 'string' && !odd.has(k)) odd.set(k, v);
       if (t !== 'null') kinds.add(t === 'string' && PLAIN_NUMBER.test(v) && v.length <= 16 ? 'numtext' : t === 'number' && (v === 0 || v === 1) ? 'bit' : t);
     }
   }
+  if (onMixed) for (const [name, kinds] of out) if (kinds.size === 2 && kinds.has('date') && kinds.has('string')) onMixed(name, odd.get(name));
   return [...out].map(([name, kinds]) => ({ name, type: typeOf(kinds) }));
 }
+/** The warning for a column of dates with some other text in it. @param {string} ds @param {((m: string) => void)|undefined} warn */
+export const mixedDates = (ds, warn) => (/** @type {string} */ f, /** @type {string} */ v) => warn?.(`Data set "${ds}", field "${f}": some values are dates and some are not (for example "${String(v).slice(0, 40)}"), so all of it is read as text; for dates, declare the field with type "date" (what is no date is then empty)`);
 const PLAIN_NUMBER = /^-?(0|[1-9]\d*)(\.\d+)?$/;
 /**
  * One type for a column's kinds of value. Numbers with some written as text are numbers (9, 100, "10": a database driver's
@@ -593,7 +598,7 @@ export function buildDataSets(def, sources, baseCtx) {
         }
       }
     }
-    const fields = ds.fields && ds.fields.length ? ds.fields : detectFields(list, { dates: ds.detectDates !== false });
+    const fields = ds.fields && ds.fields.length ? ds.fields : detectFields(list, { dates: ds.detectDates !== false, onMixed: mixedDates(ds.name, baseCtx.warn) });
     const plain = fields.filter(fd => !fd.expr);
     const calc = fields.filter(fd => fd.expr);
     const keepRaw = raws.has(ds.name);

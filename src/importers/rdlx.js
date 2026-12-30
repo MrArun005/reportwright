@@ -334,8 +334,8 @@ function emBin(n, o) {
   const A = () => em(n.a, o), B = () => em(n.b, o);
   switch (n.op) {
     case '&': return { s: `${wrap(joined(n.a, o), 5)} & ${wrap(joined(n.b, o), 6)}`, p: 5 };
-    case '+': // text + a date or a number joins them (VB with Option Strict off); two literals or fields: +, which joins texts too
-      if (n.a.k === 'str' || n.b.k === 'str') return { s: `${wrap(joined(n.a, o), 5)} & ${wrap(joined(n.b, o), 6)}`, p: 5 };
+    case '+': // words + a field or a date joins them; text that is a number, and a number written out, add (VB: "2" + 1 is 3, "a" + 5 is an error)
+      if ([[n.a, n.b], [n.b, n.a]].some(([x, y]) => x.k === 'str' && y.k !== 'num' && y.k !== 'str' && !(String(x.v).trim() !== '' && Number.isFinite(Number(x.v))))) return { s: `${wrap(joined(n.a, o), 5)} & ${wrap(joined(n.b, o), 6)}`, p: 5 };
       // falls through
     case '-': return { s: `${wrap(A(), 6)} ${n.op} ${wrap(B(), 7)}`, p: 6 };
     case '*': case '/': return { s: `${wrap(A(), 7)} ${n.op} ${wrap(B(), 8)}`, p: 7 };

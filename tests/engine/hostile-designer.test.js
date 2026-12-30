@@ -122,7 +122,7 @@ describe('coordinates that are not numbers', () => {
   it('NaN, Infinity and strings: errors that name the item, the render stops with the first', async () => {
     const d = def([tb({ x: NaN, y: Infinity, w: -Infinity, h: 'tall' })]); // '20' is a size: 20 points
     const v = validate(d);
-    expect(v.errors).toEqual(expect.arrayContaining(['T: "x" must be a number', 'T: "h" must be a number']));
+    expect(v.errors).toEqual(expect.arrayContaining(['T: "x" must be a number', 'T: "h" must be a number of points (or a size such as "2cm" or "1in"), not "tall"']));
     expect(await renders(d)).toBe('T: "x" must be a number');
     st.getState().init('r', d); // the designer opens it, so the user can fix it
   }, 10000);

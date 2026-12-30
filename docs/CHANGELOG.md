@@ -37,6 +37,11 @@ Other products use the name ReportWright, so the project has a new one. Nothing 
   - Items partly off the left or the top of the page, and a font size of 0 or less, are warnings.
   - With the optional Chinese, Japanese and Korean fonts, simplified characters (发票) print without naming a font, and so
     do Ł and ₹ in text set in `Noto Sans SC`. They were boxes.
+  - One empty text (`""`) in a column of dates or numbers no longer turns all of it into text; other text in it is a warning.
+  - A date compared with text its locale does not read (`"15/01/2024"` in en-US) is a warning: it was just wrong.
+  - An Excel pie leaves out negative values, as the page does.
+  - Without a ReportLeaf server, the viewer's warnings are in the browser's console.
+  - The React starter asks before it leaves unsaved changes.
   - `pw`: an unknown option exits with 2, and broken JSON names its file.
 - A function with too few arguments is an error that shows them (`Left needs 2 arguments: Left(text, count)`), not a blank.
 - What was left out is said: an image that did not load, a pie's negative values, text in a chart, extra table cells, a

@@ -29,9 +29,10 @@ const hex = (c) => (/^#[0-9a-f]{6}/i.test(String(c || '')) ? String(c).slice(1, 
  * @returns {any[][]}
  */
 export function chartTable(spec) {
+  const pie = spec.type === 'pie' || spec.type === 'donut';
   if (spec.categories) {
     const head = ['', ...spec.series.map(s => s.name)];
-    return [head, ...spec.categories.map((c, i) => [c, ...spec.series.map(s => s.values[i] ?? null)])];
+    return [head, ...spec.categories.map((c, i) => [c, ...spec.series.map(s => { const v = s.values[i] ?? null; return pie && typeof v === 'number' && v < 0 ? null : v; })])]; // a pie has no slice for a negative value; Excel would draw it as a positive one
   }
   // x/y series: X, Y (and Size) columns per series, side by side
   const n = Math.max(0, ...spec.series.map(s => s.x.length));
@@ -65,7 +66,7 @@ export function chartXml(spec, sheet) {
       return `<c:ser><c:idx val="${i}"/><c:order val="${i}"/><c:tx><c:strRef><c:f>${ref(sheet, c, 1, c, 1)}</c:f>${strCache([s.name])}</c:strRef></c:tx>${t === 'pie' || t === 'donut' ? '' : fill(s.color, line)}${line ? '<c:marker><c:symbol val="none"/></c:marker>' : ''}${cat}<c:val><c:numRef><c:f>${ref(sheet, c, 2, c, n + 1)}</c:f>${numCache(s.values, fmt)}</c:numRef></c:val>${kind === 'line' ? '<c:smooth val="0"/>' : ''}</c:ser>`;
     };
     if (t === 'pie' || t === 'donut') {
-      const s = spec.series[0];
+      const s = { ...spec.series[0], values: spec.series[0].values.map((/** @type {any} */ v) => (typeof v === 'number' && v < 0 ? null : v)) };
       const pts = spec.categories.map((_, i) => `<c:dPt><c:idx val="${i}"/><c:bubble3D val="0"/>${fill(spec.colors?.[i] || PALETTE[i % PALETTE.length])}</c:dPt>`).join('');
       const one = ser(s, 0, 'pie').replace('<c:cat>', `${pts}<c:cat>`);
       plot = t === 'pie' ? `<c:pieChart><c:varyColors val="1"/>${one}<c:firstSliceAng val="0"/></c:pieChart>` : `<c:doughnutChart><c:varyColors val="1"/>${one}<c:firstSliceAng val="0"/><c:holeSize val="55"/></c:doughnutChart>`;

@@ -5,6 +5,7 @@ import { render } from '../../src/engine/index.js';
 import { validate } from '../../src/engine/schema/validate.js';
 import { exportCsv } from '../../src/exporters/csv.js';
 import { excelFormat } from '../../src/exporters/xlsx.js';
+import { chartTable, chartXml } from '../../src/exporters/xlsxchart.js';
 import { fontStore } from '../helpers.js';
 
 const report = (values, data, x = {}) => ({ $schema: 'reportleaf/report@1', dataSources: [{ name: 'orders', type: 'json', data }], dataSets: [{ name: 'L', source: 'orders', path: '$' }],
@@ -37,7 +38,7 @@ describe('second round of first-time users', () => {
     expect(excelFormat('hh:mm tt', '', 'de-DE', d)).toBe('hh:mm AM/PM');
     expect(excelFormat('#,##0.0,"k"')).toBe('#,##0.0"k"');
     expect(excelFormat('#,##0,.0"k"')).toBe('#,##0,.0"k"');
-    expect((await run(report([{ value: '=Fields.t', style: { format: 'HH:mm' } }], [{ t: '2026-07-01T14:30:00Z' }]))).row).toContain('14:30');
+    expect((await run(report([{ value: '=Fields.t', style: { format: 'HH:mm' } }], [{ t: '2026-07-01T14:30:00Z' }], { timeZone: 'UTC' }))).row).toContain('14:30');
   });
   it('a name every object inherits is not a value', async () => {
     expect((await run(report(['=Fields.toString', '=Fields.constructor'], JSON.parse('[{"toString":"a","constructor":"b"},{"z":1}]')))).row).toBe(',');
@@ -60,5 +61,27 @@ describe('second round of first-time users', () => {
     const m = await render(def, { fontStore });
     expect(m.warnings).toEqual([]);
     expect(JSON.stringify(m.pages).match(/"text":"(Order [AB]|[xyz])"/g)?.map(s => s.slice(8, -1))).toEqual(['Order A', 'x', 'y', 'Order B', 'z']);
+  });
+  it('an empty text leaves a column of dates dates; other text in it is said', async () => {
+    const col = (...d) => report([{ value: '=Fields.d', style: { format: 'dd MMM yyyy' } }], d.map(x => ({ d: x })), { timeZone: 'UTC' });
+    const page = async (def) => { const m = await render(def, { fontStore }); return [JSON.stringify(m.pages), m.warnings.join()]; };
+    const [text, w] = await page(col('2026-07-07', '', '2026-07-08'));
+    expect(text).toContain('07 Jul 2026'); expect(w).toBe('');
+    expect((await page(col('2026-07-07', 'TBD')))[1]).toMatch(/field "d": some values are dates and some are not \(for example "TBD"\)/);
+    expect((await run(report(['=Sum(Fields.n, "L")'], [{ n: 5 }, { n: '' }, { n: 7 }]))).row).toBe('12');
+  });
+  it('a date compared with text that is no date in the locale is said', async () => {
+    const def = (locale) => report(['=IIF(Fields.d > "15/01/2024", "yes", "no")'], [{ d: '2024-03-01' }], locale ? { locale } : {});
+    expect((await run(def())).w).toMatch(/compared with "15\/01\/2024", which is no date in the default locale/);
+    const gb = await run(def('en-GB')); expect([gb.row, gb.w]).toEqual(['yes', '']);
+  });
+  it('an Excel pie leaves out a negative value, as the page does', () => {
+    const spec = { type: 'pie', categories: ['a', 'b', 'c'], series: [{ name: 's', values: [50, -20, 30] }] };
+    expect(chartTable(spec).map(r => r[1])).toEqual(['s', 50, null, 30]);
+    expect(chartXml(spec, 'S')).not.toContain('-20');
+  });
+  it('a size that is none shows what was written', () => {
+    const v = validate({ $schema: 'reportleaf/report@1', sections: { body: { items: [{ type: 'textbox', name: 'Total', x: 0, y: 0, w: '5 cms', h: 14, value: 'x' }] } } });
+    expect(v.errors.join()).toMatch(/not "5 cms"/);
   });
 });

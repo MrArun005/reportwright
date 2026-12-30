@@ -98,7 +98,7 @@ The viewer remounts when what it shows changes (compared by content, so inline o
 
 React 18 or later (`react`, `react-dom` peers). Browsers and limits are the viewer's: see [`@reportleaf/viewer`](https://github.com/MrArun005/reportwright/tree/main/packages/viewer#browser-support-and-limits).
 
-No server needed: pass `definition`, `data` (JSON by data source name) and `fontsUrl` (a copy of `@reportleaf/fonts/public/fonts`). `server` (the [self-hosted ReportLeaf server](https://github.com/MrArun005/reportwright#docker)) is optional: see [what works standalone](https://github.com/MrArun005/reportwright/tree/main/packages/viewer#what-works-standalone-what-needs-the-server).
+No server needed: pass `definition`, `data` (JSON by data source name) and `fontsUrl` (a copy of `@reportleaf/fonts/public/fonts`; Chinese, Japanese, Korean and emoji also need [`@reportleaf/fonts-cjk`](https://www.npmjs.com/package/@reportleaf/fonts-cjk), or they are boxes in the PDF). `server` (the [self-hosted ReportLeaf server](https://github.com/MrArun005/reportwright#docker)) is optional: see [what works standalone](https://github.com/MrArun005/reportwright/tree/main/packages/viewer#what-works-standalone-what-needs-the-server).
 
 ## Related packages
 

@@ -327,7 +327,10 @@ export function alignDates(a, b, ctx) {
 /** @param {any} a @param {any} b @param {any} [ctx] the locale and zone to read a date in text with */
 export function cmpVal(a, b, ctx) {
   if ((a instanceof Date) !== (b instanceof Date)) {
+    const [a0, b0] = [a, b];
     [a, b] = alignDates(a, b, ctx);
+    const odd = Number.isNaN(a) ? a0 : Number.isNaN(b) ? b0 : null;
+    if (typeof odd === 'string' && /^\s*\d{1,4}[./-]\d{1,2}[./-]\d{1,4}\s*$/.test(odd)) ctx?.warn?.(`A date is compared with "${odd.trim()}", which is no date in ${ctx.locale ? `the locale ${ctx.locale}` : 'the default locale (en-US: month first)'}, so the comparison is wrong; write it as 2024-01-15, or set the report's locale`);
     if (Number.isNaN(a) || Number.isNaN(b)) return Number.isNaN(b) ? -1 : 1; // a date and text that is none: never equal, the date first
   }
   if (a instanceof Date) a = a.getTime();

@@ -206,8 +206,9 @@ async function renderMain(def, params, state, reportId, exportData = false, onRe
 export async function renderReport(def, params = {}, state = {}, reportId = undefined, { onPartial, exportData = false, onRetry, dataOnly = false } = {}) {
   const policyKeys = policyKeysIn(def);
   if (policyKeys.length) console.warn(`ReportLeaf: ${policyKeys.join(', ')} in the report definition ignored: only the page's mountViewer options set allowHosts and unsafeFetch`);
+  const said = (/** @type {any} */ m) => { if (standalone) tellWarnings(m); return m; };
   const w = await getWorker();
-  if (!w) return renderMain(def, params, state, reportId, exportData, onRetry, dataOnly);
+  if (!w) return renderMain(def, params, state, reportId, exportData, onRetry, dataOnly).then(said);
   const fonts = await customFonts(); // the worker has its own copy of the font list
   return new Promise((resolve, reject) => {
     const id = ++seq;
@@ -215,7 +216,13 @@ export async function renderReport(def, params = {}, state = {}, reportId = unde
     const { allowHosts, unsafeFetch, standalone: own } = fetchPolicy();
     const env = { origin: origin(), standalone, reports: bundled.size ? Object.fromEntries(bundled) : null, fetchPolicy: { allowHosts, unsafeFetch, standalone: own } };
     w.postMessage({ id, def, params, state, reportId, fonts, firstPages: onPartial && !dataOnly ? 2 : 0, exportData, dataOnly, env });
-  });
+  }).then(said);
+}
+
+/** A developer's own page (no ReportLeaf server): the render's warnings go to the console, each once, as nothing else shows them unless showWarnings is on. */
+const told = new Set();
+function tellWarnings(m) {
+  for (const w of m?.warnings || []) if (!told.has(w) && told.size < 100) { told.add(w); console.warn(`[reportleaf] ${w}`); } // eslint-disable-line no-console
 }
 
 export const usingWorker = () => !!worker && !workerBroken;

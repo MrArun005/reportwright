@@ -174,6 +174,7 @@ export async function render(def0, opts = {}) {
   const now = opts.now || new Date();
   const fnCount = opts.fnCount || { n: 0 }; // report function calls, for this render and its subreports
   const baseCtx = baseContext(def, { params, now, timeZone, fnCount, clock });
+  baseCtx.warn = warn; // an expression that can only guess (a date in text its locale does not read) says so
   // Theme.* in expressions: a theme report (maybe picked by a parameter), the report's own theme, or the default
   baseCtx.theme = await resolveTheme(def, baseCtx, getReport, warn);
   // where this render goes: layers can be for the screen, print or export only (the viewer says which; else export)

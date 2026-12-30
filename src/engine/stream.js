@@ -19,7 +19,7 @@ import { baseContext, resolveParameters, ReportError } from './index.js';
 import { validTimeZone, isoDate, numberFromText } from './expr/format.js';
 import { BASE_STYLE, resolveStyle, cellLook } from './style.js';
 import { evalValue, evaluate, streamable, streamableAst, FOLDS, aggregator, compile, groupKeyText, isDynamic, functionTable } from './expr/evaluate.js';
-import { coerce, badValues, detectFields, jsonPath, jsonPathRows, rowFilter, SET_OPS, sortKeys, compareKeys, parseCsv, sourceResponse, csvChar } from './data/index.js';
+import { coerce, badValues, detectFields, mixedDates, jsonPath, jsonPathRows, rowFilter, SET_OPS, sortKeys, compareKeys, parseCsv, sourceResponse, csvChar } from './data/index.js';
 import { jsonRows, csvRows } from './data/stream.js';
 import { textOf, roundFor } from './items/index.js';
 import { rowCells } from './items/cells.js';
@@ -160,6 +160,7 @@ export async function planStream(def0, opts) {
     if (clock && (clock.over || Date.now() > clock.until)) throw new ReportError(`The report ran longer than ${Math.round(Number(opts.timeoutMs || deadline - t0) / 100) / 10} s, the time limit on this server. Filter the data, or avoid aggregates over the whole data set in every row.`, { status: 504, timeout: true });
   };
   const baseCtx = /** @type {any} */ (baseContext(def, { params, now: opts.now || new Date(), timeZone, fnCount: { n: 0 }, clock }));
+  baseCtx.warn = warn;
   baseCtx.theme = await resolveTheme(def, baseCtx, getReport, warn);
   const base = { ...BASE_STYLE, ...(def.styles?.base || {}) };
 
@@ -287,14 +288,14 @@ export async function planStream(def0, opts) {
       if (head) { // no declared fields: guessed from the first 50 rows, as buildDataSets does
         for (const r of batch) head.push(r);
         if (head.length < 50) continue;
-        ready(detectFields(head, { dates: ds.detectDates !== false }));
+        ready(detectFields(head, { dates: ds.detectDates !== false, onMixed: mixedDates(ds.name, warn) }));
         const h = head; head = null;
         yield build(h);
         continue;
       }
       yield build(batch);
     }
-    if (head) { ready(detectFields(head, { dates: ds.detectDates !== false })); yield build(head); }
+    if (head) { ready(detectFields(head, { dates: ds.detectDates !== false, onMixed: mixedDates(ds.name, warn) })); yield build(head); }
     watch.done();
   }
 
