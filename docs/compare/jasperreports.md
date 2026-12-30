@@ -8,7 +8,7 @@ ReportLeaf is a JavaScript report engine: no JVM, no compile step to `.jasper`, 
 2. Convert: `npx pw import invoice.jrxml -o invoice.pw.json` (JasperReports 3 to 6 `<textField><reportElement/>` designs and the 7.x `<element kind="…">` format). The import prints a note for everything it could not map, and counts of mapped, approximated and dropped elements.
 3. Point the data at your rows. Jasper usually receives rows from Java code; in ReportLeaf a data set reads JSON, CSV, XML, REST, GraphQL, or SQL on the server (`PW_DB_<NAME>`, see [DATA-SQL.md](../DATA-SQL.md)).
 4. Render and compare: `npx pw render invoice.pw.json -d main=rows.json -f pdf -o invoice.pdf`
-5. Fix what the notes list (typically: fonts not bundled, relative image paths to URLs, `jr:table` components to rebuild as tables), then open the file in the designer.
+5. Fix what the notes list (typically: fonts not bundled, relative image paths to URLs), then open the file in the designer.
 6. Lock it in: `pw test` snapshots the output, `pw diff` compares two versions of a report.
 
 Concepts side by side (bands, groups, variables, `$F{}` / `$P{}` / `$V{}`) are in [FROM-JASPER.md](../FROM-JASPER.md).
@@ -23,7 +23,7 @@ From [API.md, JasperReports import](../API.md#jasperreports-import):
 | Charts | pie, bar/column (horizontal, stacked), line, area, XY and time series, scatter, bubble, meter and thermometer, candlestick, high-low, Gantt; 3D drawn flat |
 | Expressions | Java and Groovy: `$F{}`, `$P{}`, `$V{}`, string concatenation, arithmetic, comparisons, ternary and `?:`, casts and boxing, common `String`/`Math`/`Date` methods, `msg(…)`, the JasperReports functions (`UPPER`, `IF`, `DATEFORMAT`, `ROUND`…) |
 | Crosstabs | become matrices (row and column groups, totals) |
-| **Not converted** (noted) | table components, generic elements, multi-axis charts; `instanceof`, `new SimpleDateFormat(…)`, Groovy `${}` strings, `$R{}` resource bundles show as text with a note |
+| **Not converted** (noted) | generic elements, multi-axis charts; `instanceof`, Groovy `${}` strings, `$R{}` resource bundles show as text with a note |
 
 Tested on 49 JasperReports demo samples (`tests/fixtures/jrxml/corpus`): all import, validate and render; 1,492 elements: 1,368 mapped, 121 approximated, 3 dropped.
 

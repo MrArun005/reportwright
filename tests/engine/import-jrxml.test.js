@@ -47,7 +47,7 @@ describe('Java and Groovy expressions → VB', () => {
     expect(J('DATEFORMAT($F{d}, "dd/MM/yyyy")')).toBe('Format(Fields!d.Value, "java:dd/MM/yyyy")');
   });
   it('says what it cannot translate', () => {
-    for (const [src, re] of [['new java.text.SimpleDateFormat("yyyy").format($F{d})', /new java\.text\.SimpleDateFormat/], ['$F{a} instanceof String', /instanceof/],
+    for (const [src, re] of [['new java.text.SimpleDateFormat($F{p}).format($F{d})', /new java\.text\.SimpleDateFormat/], ['$F{a} instanceof String', /instanceof/],
       ['"${x}"', /Groovy/], ['$F{a}.foo()', /\.foo\(\)/], ['list[0]', /index|name/], ['(', /ends too early/]]) {
       expect(() => J(src), src).toThrow(Untranslatable);
       try { J(src); } catch (e) { expect(e.message, src).toMatch(re); }

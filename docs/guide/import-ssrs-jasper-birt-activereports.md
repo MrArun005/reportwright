@@ -69,7 +69,7 @@ Response: `201` with `{ id, warnings, stats }`. A file that is not a report answ
 - The SSRS importer reads RDL 2008, 2010 and 2016. Maps become map items (embedded shapes, shapefiles from the imported folder, SQL spatial layers). Custom report items are not converted. RDL 2003 and 2005 files are named as unsupported and count as failed: open and save them in a current Report Builder first.
 - Hidden columns, rows and groups stay hidden. A date with no `Format` prints the general date of the report's `Language`, as SSRS does. Page headers and footers do not grow with their text while rendering: the importer makes the band taller where it knows the text, and rendering warns when text is cut.
 - Jasper and BIRT crosstabs become matrices.
-- A Jasper `sortField` sorts the data set. BIRT items bound to a data set of their own read it; one whose parameters change per row is named in the notes.
+- A Jasper `sortField` sorts the data set. Jasper table components become tables. An item that passes its own constants to a data set (Jasper, BIRT) gets a data set of its own; values that change per row become a filter where the query allows it, else the notes name them.
 - JasperReports 3 to 6 and the 7.x format both import.
 - The importer reads untrusted files safely: no DTDs, no entity expansion, size and depth caps.
 - Folder imports never overwrite an output you edited, unless you pass `--force`.

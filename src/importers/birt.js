@@ -1039,11 +1039,17 @@ function toRdlx(root, notes, reportName, charts) {
   /** a table: an RDLX table with header, groups, detail and footer rows */
   function table(e, it, W, st, c, depth) {
     it.Type = 'table';
+    it.__cells = true; // grids, images… stay in their cells, so the header repeats and totals keep the table's scope
     const ds = dataSetOf(e) || c.dataSet;
     if (!prop(e, 'dataSet') && !c.dataSet) (it.__notes ||= []).push('it has no data set in BIRT.');
     if (ds) it.DataSetName = ds;
     const cc = { bindings: bindingsOf(e), outer: c.bindings ? c : undefined, dataSet: ds, region: it.Name };
-    const cw = columns(e, W);
+    let cw = columns(e, W);
+    const wide = cw.reduce((t, w) => t + w, 0);
+    if (wide > W + 1 && wide <= W * 1.5) { // a little too wide: narrower columns, not a second page across
+      cw = cw.map(w => w * W / wide);
+      (it.__info ||= []).push(`its columns are ${Math.round(wide)}pt wide and it has ${Math.round(W)}pt, so they are narrowed to fit.`);
+    }
     it.TableColumns = cw.map(w => ({ Width: pt(w) }));
     let total = 0;
     const tst = { ...inherit(st) };

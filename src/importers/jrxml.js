@@ -897,7 +897,8 @@ function toRdlx(root, notes, charts, reportName, resolve) {
 
   /** @type {Map<string, any>} data sets by name, in the order they are needed: { sd, key, bind, relation?, blank?, main?, by } */
   const runs = new Map();
-  const subSets = new Map(kids(root, 'subDataset').map(d => [d.attrs.name, d]));
+  const subNodes = kids(root, 'subDataset').concat(kids(root, 'dataset')).filter(d => d.attrs.name); // 7.x: <dataset name>
+  const subSets = new Map(subNodes.map(d => [d.attrs.name, d]));
   const only = (src, k) => new RegExp(`^\\s*\\$${k}\\{([^}]+)\\}\\s*$`).exec(src || '')?.[1];
   const literalOf = (src) => { const m = /^\s*(?:new\s+(?:java\.\w+\.)?\w+\s*\(\s*)?(?:"([^"\\]*)"|(-?\d+(?:\.\d+)?)[dDfFlL]?)\s*\)?\s*$/.exec(src || ''); return m ? m[1] ?? Number(m[2]) : undefined; };
   const reEsc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -1423,7 +1424,7 @@ function toRdlx(root, notes, charts, reportName, resolve) {
   safeSet(MAIN, root);
   const used = new Set();
   for (const [nm, R] of runs) { used.add(R.sd); safeSet(nm, R.sd, R); }
-  for (const sd of kids(root, 'subDataset')) if (sd.attrs.name && !used.has(sd)) safeSet(sd.attrs.name, sd);
+  for (const sd of subNodes) if (!used.has(sd)) safeSet(sd.attrs.name, sd);
 
   /* ---------------------------------------------------------------- parameters */
 
