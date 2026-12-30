@@ -48,6 +48,9 @@ Other products use the name ReportWright, so the project has a new one. Nothing 
   negative column width.
 - **Importing SSRS, JasperReports and BIRT:**
   - SSRS columns, rows, groups and totals that are hidden stay hidden. **They were printed**: check reports you imported.
+  - **More that was wrong without a note, found in 41 real reports:** BIRT row hide rules, page breaks after an item, number
+    formats in text and old embedded images; Jasper subreport headers and footers, last-page footers, crosstab styles and
+    empty totals; SSRS matrix header styles, empty cells and what stands beside a matrix that grows.
   - Jasper table components become tables, with their own data sets and parameters (they were left out).
   - Jasper crosstab values stand under their own headings; sort fields, repeated values and hidden bands go as in Jasper.
   - One part that cannot be read costs only itself, and an import that gives nothing says FAILED and exits with an error.
