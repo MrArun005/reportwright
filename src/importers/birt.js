@@ -122,12 +122,15 @@ function toRdlx(root, notes, reportName, charts) {
   /* ---------------------------------------------------------------- expressions: BIRT JavaScript → VB */
 
   /**
-   * @typedef {{ bindings?: Map<string, any>, outer?: any, group?: string, dataSet?: string, inSet?: boolean, region?: string }} Ctx
+   * @typedef {{ bindings?: Map<string, any>, outer?: any, group?: string, dataSet?: string, inSet?: boolean, region?: string, first?: { set: string, when: string }, inAgg?: boolean }} Ctx
+   *   first: the item runs its own data set and shows one row of it (a grid, a text, a data item): a field is its first
+   *   row's value (when: the item's filter, or ""); inAgg: the expression is an aggregate's argument, over all its rows
    *   bindings: the bound columns of the table or list the item is in (row["X"] reads them); inSet: a data set's own
    *   expression (computed columns, filters), where row["X"] is the field
    */
   const fieldRef = (n) => ({ s: /^[A-Za-z_]\w*$/.test(n) ? `Fields!${n}.Value` : `Fields("${n.replace(/"/g, '""')}").Value`, t: /** @type {'any'} */ ('any'), p: 9 });
   const paramRef = (n) => ({ s: /^[A-Za-z_]\w*$/.test(n) ? `Parameters!${n}.Value` : `Parameters("${n.replace(/"/g, '""')}").Value`, t: /** @type {'any'} */ ('any'), p: 9 });
+  const BOUND_TYPE = { string: 'str', integer: 'num', float: 'num', decimal: 'num' };
   const AGG = { sum: 'Sum', count: 'Count', countdistinct: 'CountDistinct', ave: 'Avg', avg: 'Avg', average: 'Avg', max: 'Max', min: 'Min', first: 'First', last: 'Last', stddev: 'StDev', variance: 'Var' };
   const RUNNING = { runningsum: 'Sum', runningcount: 'Count' };
   /**
@@ -139,21 +142,25 @@ function toRdlx(root, notes, reportName, charts) {
     if (!s) return '""';
     if (s.length > MAX_EXPR) throw new Untranslatable(`an expression of ${s.length} characters`);
     if (depth > 12) throw new Untranslatable('bound columns that use each other more than 12 deep');
+    let inAgg = !!c.inAgg;
+    const fld = (n) => { const f = fieldRef(n); return c.first && !inAgg && !c.inSet ? { ...f, s: over('First', f.s, c) } : f; };
+    const here = () => (inAgg === !!c.inAgg ? c : { ...c, inAgg });
     /** @type {any} */
     const env = {
       notes: [], js: true, // JavaScript: "a" + 5 is "a5", "a" + null "anull"
-      field: (n) => fieldRef(n), param: (n) => paramRef(n), variable: (n) => { throw new Untranslatable(`$V{${n}}`); },
+      field: (n) => fld(n), param: (n) => paramRef(n), variable: (n) => { throw new Untranslatable(`$V{${n}}`); },
       ident: (n) => (n === 'pageNumber' ? { s: 'Globals!PageNumber', t: 'num', p: 9 } : n === 'totalPage' ? { s: 'Globals!TotalPages', t: 'num', p: 9 } : undefined),
       index: (n, E) => {
         const o = n.obj;
-        if (o.k === 'id' && o.name === 'dataSetRow') return fieldRef(String(n.key));
+        if (o.k === 'id' && o.name === 'dataSetRow') return fld(String(n.key));
         if (o.k === 'id' && o.name === 'row') {
           const key = String(n.key);
-          if (key === '__rownum') return { s: 'RowNumber(Nothing) - 1', t: 'num', p: 6 };
-          if (c.inSet || !c.bindings) return fieldRef(key);
+          if (key === '__rownum') return c.first ? { s: '0', t: 'num', p: 9 } : { s: 'RowNumber(Nothing) - 1', t: 'num', p: 6 };
+          if (c.inSet || !c.bindings) return fld(key);
           const b = c.bindings.get(key);
-          if (!b) return fieldRef(key);
-          return { s: `(${binding(b, c, depth + 1)})`, t: 'any', p: 9 };
+          if (!b) return fld(key);
+          // the column's type decides what + means: a number + a text joins them
+          return { s: `(${binding(b, here(), depth + 1)})`, t: BOUND_TYPE[String(prop(b, 'dataType') || '').toLowerCase()] || 'any', p: 9 };
         }
         if (o.k === 'member' && o.name === '_outer' && o.obj.k === 'id' && o.obj.name === 'row') {
           const key = String(n.key);
@@ -175,7 +182,7 @@ function toRdlx(root, notes, reportName, charts) {
         if (n.obj.k === 'id' && n.obj.name === 'params' && paramNames.has(n.name)) return paramRef(n.name); // params.P (then .value)
         if (n.name === 'value' && n.obj.k === 'member' && n.obj.obj.k === 'id' && n.obj.obj.name === 'params') return paramRef(n.obj.name);
         if (n.obj.k === 'id' && n.obj.name === 'row' && /^\w+$/.test(n.name) && n.name !== '_outer') return env.index({ k: 'index', obj: n.obj, key: n.name }, E);
-        if (n.obj.k === 'id' && n.obj.name === 'dataSetRow') return fieldRef(n.name);
+        if (n.obj.k === 'id' && n.obj.name === 'dataSetRow') return fld(n.name);
         if (n.name === 'length') { const v = E(n.obj); return { s: `Len(${v.s})`, t: 'num', p: 9 }; }
         return undefined;
       },
@@ -186,12 +193,16 @@ function toRdlx(root, notes, reportName, charts) {
         if (cls === 'Total') {
           const m = n.name.toLowerCase();
           if (AGG[m]) {
+            const was = inAgg; inAgg = true;
             const args = a();
+            inAgg = was;
             if (args.length > 1 && !(n.args[1].k === 'null' || (n.args[1].k === 'bool' && n.args[1].v))) throw new Untranslatable(`Total.${n.name} with a filter`);
             // BIRT: no group (or "Overall") is the whole table or list wherever the cell is (N1); a named group is that group
             const grp = n.args[2]?.k === 'str' && n.args[2].v !== 'Overall' ? n.args[2].v : c.region;
+            if (c.first) return { s: over(AGG[m], args[0]?.s ?? '1', c), t: 'num', p: 9 };
             return { s: `${AGG[m]}(${args[0]?.s ?? '1'}${grp ? `, "${String(grp).replace(/"/g, '""')}"` : ''})`, t: 'num', p: 9 };
           }
+          if (RUNNING[m] && c.first) throw new Untranslatable(`Total.${n.name} outside a table`);
           if (RUNNING[m]) { const grp = n.args[2]?.k === 'str' && n.args[2].v !== 'Overall' ? n.args[2].v : c.region; return { s: `RunningValue(${a()[0]?.s ?? '1'}, ${RUNNING[m]}${grp ? `, "${String(grp).replace(/"/g, '""')}"` : ''})`, t: 'num', p: 9 }; }
           throw new Untranslatable(`Total.${n.name}()`);
         }
@@ -244,6 +255,48 @@ function toRdlx(root, notes, reportName, charts) {
     if (v.s.length > MAX_EXPR) throw new Untranslatable('an expression that grows too long once its bound columns are filled in');
     return budget(v.s);
   }
+  /** An aggregate over the item's own data set (see Ctx.first), with the item's filter. */
+  const over = (fn, x, c) => (c.first.when ? `AggregateIf(${c.first.when}, "${fn}", ${x}, "${c.first.set.replace(/"/g, '""')}")` : `${fn}(${x}, "${c.first.set.replace(/"/g, '""')}")`);
+  /**
+   * The context of an item that shows one row (a grid, a label, a text, a data item, an image) and names a data set of
+   * its own: BIRT runs the data set for the item and shows its first row, whatever the data set around it.
+   */
+  function ownSet(e, it, c) {
+    const own = bindingsOf(e), set = prop(e, 'dataSet');
+    if (!set) return own.size ? { ...c, bindings: new Map([...(c.bindings || []), ...own]) } : c; // columns bound on the item itself
+    const cc = { bindings: own, outer: c.bindings || c.first ? c : undefined, dataSet: set, region: set, first: { set, when: '' } };
+    const when = [];
+    for (const f of filtersOf(e, it, { ...cc, inAgg: true })) {
+      const w = filterCondition(f);
+      if (w) when.push(w); else (it.__notes ||= []).push(`the filter ${f.FilterExpression.slice(1)} on its data set "${set}" is not converted, so it shows the first row of all of them.`);
+    }
+    cc.first.when = when.join(' AndAlso ');
+    if (listProp(e, 'sort').length) (it.__notes ||= []).push(`its data set "${set}" is sorted for it in BIRT; here it shows the first row in the data's order.`);
+    return cc;
+  }
+  const filterCondition = (f) => {
+    const x = f.FilterExpression.slice(1), v = f.FilterValues.map(y => y.slice(1));
+    const op = { Equal: '=', NotEqual: '<>', LessThan: '<', LessThanOrEqual: '<=', GreaterThan: '>', GreaterThanOrEqual: '>=' }[f.Operator];
+    if (op && v.length === 1) return `((${x}) ${op} (${v[0]}))`;
+    if (f.Operator === 'Between' && v.length === 2) return `((${x}) >= (${v[0]}) AndAlso (${x}) <= (${v[1]}))`;
+    if (f.Operator === 'In' && v.length) return `(${v.map(y => `(${x}) = (${y})`).join(' OrElse ')})`;
+    return null;
+  };
+  /** Item-level values of a data set's parameters: the data set runs once here, so what differs per item is said. */
+  function paramNotes(e, it) {
+    const set = prop(e, 'dataSet');
+    if (!set) return;
+    const d = (kid(root, 'data-sets')?.children || []).find(x => x.attrs.name === set);
+    const linked = new Map(listProp(d, 'parameters').map(p => [prop(p, 'name'), prop(p, 'paramName')]));
+    const own = [];
+    for (const b of listProp(e, 'paramBindings')) {
+      const n = prop(b, 'paramName'), v = prop(b, 'expression') ?? simpleList(b, 'expression')[0]?.text;
+      if (!n || v == null) continue;
+      const m = /^\s*params\["([^"]+)"\](?:\.value)?\s*$/.exec(v);
+      if (!m || m[1] !== linked.get(n)) own.push(`${n} = ${String(v).trim().slice(0, 80)}`);
+    }
+    if (own.length) (it.__notes ||= []).push(`BIRT runs its data set "${set}" for it alone, with ${own.join(', ')}; ReportLeaf runs a data set once, so it shows the same rows as every other item that uses "${set}". Give it a data set of its own with that value in the query.`);
+  }
   /** a bound column as VB: its expression, or its aggregate (aggregateFunction + arguments, aggregateOn) */
   function binding(b, c, depth) {
     // in a crosstab a total cell's aggregate is the measure over the total's rows: the cell formula (the matrix totals it)
@@ -255,10 +308,12 @@ function toRdlx(root, notes, reportName, charts) {
       // the argument is the listed one, or (the usual case for SUM, AVE, MIN…) the column's own expression
       const arg = listProp(b, 'arguments').map(x => prop(x, 'value')).find(x => x != null) ?? prop(b, 'expression');
       if (arg == null && fn !== 'count') throw new Untranslatable(`the aggregate ${fn.toUpperCase()} with no expression`);
-      const inner = arg != null ? vb(arg, { ...c, inSet: false }, depth) : '1';
+      const inner = arg != null ? vb(arg, { ...c, inSet: false, inAgg: true }, depth) : '1';
       if (prop(b, 'filterExpr')) throw new Untranslatable(`the bound column "${prop(b, 'name')}", an aggregate with a filter`);
       // aggregateOn "All" (or none, BIRT's default) is the whole table or list, wherever the cell is: a grand total
       const all = gc.group ?? c.region;
+      if (c.first && RUNNING[fn]) throw new Untranslatable(`the aggregate ${fn.toUpperCase()} outside a table`);
+      if (c.first) return fn === 'first' || fn === 'last' ? over(AGG[fn], inner, { ...c, first: { ...c.first, when: [c.first.when, `Not IsNothing(${inner})`].filter(Boolean).join(' AndAlso ') } }) : AGG[fn] ? over(AGG[fn], inner, c) : (() => { throw new Untranslatable(`the aggregate ${fn.toUpperCase()}`); })();
       const scope = all ? `, "${String(all).replace(/"/g, '""')}"` : '';
       // BIRT's FIRST and LAST skip nulls (the last value there is)
       if (fn === 'first' || fn === 'last') return `AggregateIf(Not IsNothing(${inner}), "${AGG[fn]}", ${inner}${scope})`;
@@ -490,6 +545,7 @@ function toRdlx(root, notes, reportName, charts) {
   const NAME_OK = /^[A-Za-z_][\w]{0,60}$/;
   const nameFor = (e, kind) => (e.attrs.name && NAME_OK.test(e.attrs.name) ? e.attrs.name : `${kind}${++seq}`);
   const ITEM_KINDS = new Set(['label', 'data', 'text', 'text-data', 'auto-text', 'image', 'grid', 'table', 'list', 'extended-item', 'line', 'free-form', 'template-report-item', 'multi-line-data']);
+  const ONE_ROW = new Set(['label', 'data', 'text', 'text-data', 'auto-text', 'image', 'grid', 'free-form', 'multi-line-data']);
   /** the estimated height of a text in points: its lines at its font size */
   const textH = (text, st) => { const fs = fontPt(st.fontSize) || 10; return Math.max(1, String(text || '').split('\n').length) * fs * 1.25 + 2; }; // BIRT: an 8pt line fits a 12pt row
   /** strip HTML to text (BIRT text items are often HTML); <value-of> parts are expressions */
@@ -545,6 +601,8 @@ function toRdlx(root, notes, reportName, charts) {
     const x = len(prop(e, 'x'), W, 0);
     /** @type {Record<string, any>} */
     const it = { __pos: e.pos, Name: nameFor(e, e.name.replace(/(^|-)(\w)/g, (_, __, ch) => ch.toUpperCase())), Left: pt(x), Width: pt(w) };
+    if (ONE_ROW.has(e.name)) c = ownSet(e, it, c);
+    paramNotes(e, it);
     const sc = scriptStyle(e, c, it);
     if (sc) st.__script = sc;
     const vis = listProp(e, 'visibility')[0];

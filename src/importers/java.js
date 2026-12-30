@@ -407,6 +407,13 @@ function combine(n, l, env, d) {
     const r = E(n.r);
     return { s: `${wrap(l, 5)} ${neg ? '<>' : '='} ${wrap(r, 5)}`, t: 'bool', p: 4 };
   }
+  if (env.js && (op === '||' || op === '&&') && l.t !== 'bool') {
+    // JavaScript: a || b is a unless a is empty (null, "", 0, false), then b; a && b the other way round. The value, not true/false
+    const r = E(n.r), x = l.s;
+    const empty = A(l.t === 'num' ? `IsNothing(${x}) OrElse ${wrap(l, 5)} = 0` : l.t === 'date' ? `IsNothing(${x})` : l.t === 'str' ? `IsNothing(${x}) OrElse JsStr(${x}) = ""`
+      : `IsNothing(${x}) OrElse JsStr(${x}) = "" OrElse JsStr(${x}) = "0" OrElse JsStr(${x}) = "false"`, 'bool');
+    return { ...fn('IIF', op === '||' ? [empty, r, l] : [empty, l, r], l.t === r.t ? l.t : 'any'), i: !!(l.i && r.i) };
+  }
   if (op === '&&') return { s: `${wrap(l, 2)} AndAlso ${wrap(E(n.r), 3)}`, t: 'bool', p: 2 };
   if (op === '||') return { s: `${wrap(l, 1)} OrElse ${wrap(E(n.r), 2)}`, t: 'bool', p: 1 };
   if (op === '&' || op === '|' || op === '^') {
