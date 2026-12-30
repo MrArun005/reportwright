@@ -13,7 +13,7 @@
  */
 import { parseXml, XmlError } from './xml.js';
 import { sqlGeography, readShapefile, OVER } from '../engine/geo.js';
-import { importRdlx, guarded, stoppedEarly, toPt, ImportBudgetError, OUTPUT_LIMITS, rewordItems, translateExpression, hiddenBy } from './rdlx.js';
+import { isDateValue, safeName, importRdlx, guarded, stoppedEarly, toPt, ImportBudgetError, OUTPUT_LIMITS, rewordItems, translateExpression, hiddenBy } from './rdlx.js';
 import { checkFunctions } from '../engine/expr/evaluate.js';
 
 const RDL_NS = /^http:\/\/schemas\.microsoft\.com\/sqlserver\/reporting\/(\d{4})\/\d{2}\/reportdefinition$/i;
@@ -63,7 +63,7 @@ export function importRdl(input, opts = {}) {
   }
   const code = ar.__code ? customCode(ar.__code) : null;
   if (code?.note) notes.push(code.note);
-  const r = importRdlx(ar, { name, codeFunctions: code ? new Set(code.functions.map(f => f.name.toLowerCase())) : undefined });
+  const r = importRdlx(ar, { name, dates: ar.__dates, codeFunctions: code ? new Set(code.functions.map(f => f.name.toLowerCase())) : undefined });
   if (r.error) return r;
   const def = r.definition;
   if (code?.functions.length) def.functions = code.functions;
@@ -156,6 +156,19 @@ function toRdlx(root, notes, year, resolve) {
   const val = (e, name) => fix(raw(e, name));
   const path = (e, ...names) => names.reduce((x, n) => kid(x, n), e);
   const list = (e, outer, inner) => kids(kid(e, outer), inner);
+
+  /** Names that are dates in every data set that has them, and the DateTime parameters (see isDateValue). */
+  const dates = { fields: new Set(), params: new Set() };
+  {
+    const not = new Set();
+    for (const d of list(root, 'DataSets', 'DataSet')) for (const f of list(d, 'Fields', 'Field')) {
+      const tn = f.children.find(c => c.name === 'TypeName' && c.ns !== NS)?.text || '';
+      const n = safeName(f.attrs.Name).toLowerCase();
+      if (/datetime(offset)?$/i.test(tn.trim())) dates.fields.add(n); else not.add(n);
+    }
+    for (const n of not) dates.fields.delete(n);
+    for (const p of list(root, 'ReportParameters', 'ReportParameter')) if (/^datetime$/i.test(raw(p, 'DataType') || '') && !/^true$/i.test(raw(p, 'MultiValue') || '')) dates.params.add(safeName(p.attrs.Name).toLowerCase());
+  }
 
   /* ---------------------------------------------------------------- expression substitutions */
 
@@ -376,7 +389,7 @@ function toRdlx(root, notes, year, resolve) {
         if (isExpr(r.value)) {
           const f = r.style.Format && !isExpr(r.style.Format) ? r.style.Format : null;
           const name = `F${merge.length + 1}`;
-          merge.push({ Name: name, Value: fix(f ? `=Format(${r.value.trimStart().slice(1)}, ${vb(f)})` : r.value) });
+          merge.push({ Name: name, Value: fix(f || isDateValue(r.value, dates) ? `=Format(${r.value.trimStart().slice(1)}, ${vb(f || 'G')})` : r.value) });
           if (r.html) note('a text run that holds HTML from an expression is shown as text here.');
           content = `<%${name}%>`;
         } else content = r.html ? r.value : esc(r.value).replace(/\r?\n/g, '<br/>');
@@ -405,6 +418,7 @@ function toRdlx(root, notes, year, resolve) {
       const uniform = runs.every(r => key(r.style) === key(runs[0].style)) && paras.every(p => key(p.style) === key(paras[0].style) && !p.list);
       const base = { ...it.Style, ...(paras[0]?.style || {}), ...(runs[0]?.style || {}) };
       if (runs.length > 1) delete base.Format; // each run carries its own format
+      else if (!base.Format && isDateValue(value, dates)) base.__general = true; // SSRS prints the culture's general date
       Object.assign(it, { CanGrow: raw(e, 'CanGrow'), CanShrink: raw(e, 'CanShrink'), Style: base });
       const us = kid(e, 'UserSort');
       if (us) it.UserSort = { SortExpression: val(us, 'SortExpression') };
@@ -1038,6 +1052,6 @@ function toRdlx(root, notes, year, resolve) {
   const lang = raw(root, 'Language');
   return {
     Language: isExpr(lang) ? undefined : lang, DataSources, DataSets, ReportParameters, EmbeddedImages, ReportSections,
-    __hidden: hidden, __code: code && code.trim() ? code : undefined,
+    __dates: dates, __hidden: hidden, __code: code && code.trim() ? code : undefined,
   };
 }

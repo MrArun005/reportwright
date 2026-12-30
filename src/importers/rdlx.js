@@ -289,10 +289,51 @@ function vbDate(s) {
   return m ? `${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}${m[4].trim() ? ' ' + m[4].trim() : ''}` : s;
 }
 
+/** What the .rdl front end knows to be dates, during one import: field and parameter names, lower case. @type {{ fields: Set<string>, params: Set<string> } | null} */
+let DATES = null;
+const DATE_CALLS = new Set(['now', 'today', 'cdate', 'dateadd', 'dateserial', 'datevalue']);
+const SAME_KIND = new Set(['first', 'last', 'min', 'max', 'previous']);
+/** Is this expression certainly a date? @param {any} n @param {{ fields: Set<string>, params: Set<string> }} d */
+function isDateAst(n, d, depth = 0) {
+  if (!n || depth > 20) return false;
+  if (n.k === 'date') return true;
+  if (n.k === 'id') return DATE_CALLS.has(n.name.toLowerCase()) && /^(now|today)$/i.test(n.name);
+  const name = String(n.name || '').toLowerCase();
+  const root = (x) => (x?.k === 'id' ? x.name.toLowerCase() : '');
+  if (n.k === 'bang') return root(n.obj) === 'globals' && name === 'executiontime';
+  if (n.k === 'dot') {
+    if (root(n.obj) === 'datetime') return name === 'now' || name === 'today';
+    if (name === 'date') return isDateAst(n.obj, d, depth + 1); // Now.Date
+    const o = n.obj;
+    if (name !== 'value') return false;
+    const of = o?.k === 'bang' ? root(o.obj) : o?.k === 'call' && o.args.length === 1 && o.args[0].k === 'str' ? root(o.fn) : '';
+    const key = safeName(o?.k === 'bang' ? o.name : o?.args?.[0]?.v).toLowerCase();
+    return of === 'fields' ? d.fields.has(key) : of === 'parameters' ? d.params.has(key) : false;
+  }
+  if (n.k !== 'call') return false;
+  if (n.fn?.k === 'dot') return /^add(days|months|years|hours|minutes|seconds)$/i.test(n.fn.name) && isDateAst(n.fn.obj, d, depth + 1);
+  const f = root(n.fn);
+  if (DATE_CALLS.has(f)) return true;
+  if (SAME_KIND.has(f)) return isDateAst(n.args[0], d, depth + 1);
+  if (f === 'iif' && n.args.length === 3) {
+    const [a, b] = [n.args[1], n.args[2]], is = (x) => isDateAst(x, d, depth + 1);
+    return (is(a) && (is(b) || b.k === 'null')) || (a.k === 'null' && is(b));
+  }
+  return false;
+}
+/** The same for a report value ("=…"). @param {any} v @param {{ fields: Set<string>, params: Set<string> }} d */
+export function isDateValue(v, d) {
+  if (typeof v !== 'string' || !v.trimStart().startsWith('=') || v.length > 5000) return false;
+  try { return isDateAst(vbParse(v.trimStart().slice(1)), d); } catch { return false; }
+}
+
+/** One side of a & b: SSRS joins a date as the culture's general date. */
+const joined = (x, o) => (DATES && isDateAst(x, DATES) ? fn('Format', [em(x, o), atom(q('G'))]) : em(x, o));
+
 function emBin(n, o) {
   const A = () => em(n.a, o), B = () => em(n.b, o);
   switch (n.op) {
-    case '&': return { s: `${wrap(A(), 5)} & ${wrap(B(), 6)}`, p: 5 };
+    case '&': return { s: `${wrap(joined(n.a, o), 5)} & ${wrap(joined(n.b, o), 6)}`, p: 5 };
     case '+': case '-': return { s: `${wrap(A(), 6)} ${n.op} ${wrap(B(), 7)}`, p: 6 };
     case '*': case '/': return { s: `${wrap(A(), 7)} ${n.op} ${wrap(B(), 8)}`, p: 7 };
     case 'mod': return { s: `${wrap(A(), 7)} % ${wrap(B(), 8)}`, p: 7 };
@@ -427,7 +468,7 @@ function emMethod(objNode, m, name, args, o) {
   const v = () => em(objNode, o);
   const a = (i) => em(args[i], o);
   switch (m) {
-    case 'tostring': return args.length ? fn('Format', [v(), a(0)]) : fn('CStr', [v()]);
+    case 'tostring': return args.length ? fn('Format', [v(), a(0)]) : DATES && isDateAst(objNode, DATES) ? fn('Format', [v(), atom(q('G'))]) : fn('CStr', [v()]);
     case 'toupper': case 'toupperinvariant': return fn('Upper', [v()]);
     case 'tolower': case 'tolowerinvariant': return fn('Lower', [v()]);
     case 'trim': return fn('Trim', [v()]);
@@ -539,6 +580,7 @@ function emFunc(name, args, o, res) {
     case 'rtrim': return fn('TrimEnd', all());
     case 'mid': if (args.length > 3) return no('Mid with extra arguments'); break;
   }
+  if (w === 'cstr' && args.length === 1 && DATES && isDateAst(args[0], DATES)) return fn('Format', [em(args[0], o), atom(q('G'))]);
   if (SAME[w]) return fn(SAME[w], all());
   if (CONVERT[w] && args.length === 1) return fn(CONVERT[w], all()); // ToDecimal(x): a Convert method on its own
   return no(`the function ${name}()`);
@@ -555,7 +597,7 @@ function asTemplate(ast, o) {
     return s.startsWith('=') ? undefined : s;
   }
   if (parts.length === 1) return undefined;
-  const out = parts.map(p => (lit(p) ? String(p.v).replace(/[{}]/g, '$&$&') : `{${em(p, o).s}}`)).join('');
+  const out = parts.map(p => (lit(p) ? String(p.v).replace(/[{}]/g, '$&$&') : `{${joined(p, o).s}}`)).join('');
   return out.startsWith('=') ? undefined : out;
 }
 
@@ -788,6 +830,7 @@ function textStyle(st, cx, t, ctx, { box = false } = {}) {
     set('textAlign', styleVal(st.TextAlign, cx, t, ctx, 'alignment', (v) => ALIGN[String(v).toLowerCase()], 'align'));
     set('verticalAlign', styleVal(st.VerticalAlign, cx, t, ctx, 'vertical alignment', (v) => VALIGN[String(v).toLowerCase()]));
     set('format', styleVal(st.Format, cx, t, ctx, 'format', formatOf, 'format'));
+    if (st.__general && out.format === undefined) out.format = 'G'; // a date with no Format (rdl.js): the culture's general date
     if (typeof st.NullText === 'string') set('nullText', st.NullText); // the JasperReports front end's "null"
     if (st.LineHeight && !isExpr(st.LineHeight)) {
       const size = out.fontSize || 10, lh = toPt(st.LineHeight, 0);
@@ -1974,6 +2017,10 @@ function tablixMatrix(ar, cx, ctx) {
     const hv = m.Header?.Item?.Value;
     if (m.Header?.Item) used.add(m.Header.Item);
     if (isExpr(hv)) { const label = ex(cx, t, hv, rctx, { what: 'a group header' }); if (typeof label === 'string' && label !== g.expr) g.label = label; }
+    const hs = m.Header?.Item?.Style, hf = hs && !isExpr(hs.Format) ? formatOf(hs.Format) : undefined;
+    if (hf) g.format = hf;
+    else if (hs?.__general) g.format = 'G';
+    else if (isExpr(hs?.Format)) t.approx(`the format of the group header "${m.Header.Item.Name || g.name || ''}" is set by an expression; it is left out.`);
     const clickOf = (x) => x && action(x.Action ?? x.ActionInfo, cx, t, rctx); // a header cell's drill-through, link, bookmark jump
     const ha = clickOf(m.Header?.Item);
     if (ha) g.action = ha;
@@ -2032,7 +2079,7 @@ function tablixMatrix(ar, cx, ctx) {
     const shows = v.value;
     if (hv === true) { v.value = '=null'; } else if (hv) { v.value = `=IIF(${inner(hv)}, null, ${inner(shows)})`; t.approx(`the value "${cm.Header?.Item?.Value ?? vi?.Name ?? ''}" is hidden by a condition: its cells are blank then, but keep their place.`); }
     if (vi) formula.add(shows);
-    if (vi) { used.add(vi); const f = formatOf(vi.Style?.Format); if (f) v.format = f; const va = action(vi.Action ?? vi.ActionInfo, cx, t, rctx); if (va) v.action = va; }
+    if (vi) { used.add(vi); const f = formatOf(vi.Style?.Format) || (vi.Style?.__general ? 'G' : undefined); if (f) v.format = f; const va = action(vi.Action ?? vi.ActionInfo, cx, t, rctx); if (va) v.action = va; }
     if (cLeaves.length > 1 && cm.Header?.Item) { used.add(cm.Header.Item); v.label = ex(cx, t, cm.Header.Item.Value ?? '', rctx, { text: true }); }
     return v;
   });
@@ -2977,7 +3024,7 @@ function convertReport(ar, cx, opts) {
 /**
  * Convert an ActiveReportsJS report (.rdlx-json: an object, or its text, with or without a BOM).
  * @param {any} input
- * @param {{ name?: string, codeFunctions?: Set<string> }} [opts] name: the report name (e.g. from the file name); default: the report's Name;
+ * @param {{ name?: string, codeFunctions?: Set<string>, dates?: { fields: Set<string>, params: Set<string> } }} [opts] name: the report name (e.g. from the file name); default: the report's Name;
  *   codeFunctions: custom-code functions converted to report functions (lower case): Code.F(…) calls them
  * @returns {{ definition: any, warnings: string[], stats: { items: number, mapped: number, approximated: number, dropped: number }, items: ImportedItem[] }}
  *   items: each item with a note, or approximated or dropped: its notes (each also in warnings, as "Name: message"),
@@ -2985,7 +3032,8 @@ function convertReport(ar, cx, opts) {
  */
 export function importRdlx(input, opts = {}) {
   CODE_FNS = opts.codeFunctions instanceof Set ? opts.codeFunctions : null;
-  try { return importRdlx0(input, opts); } finally { CODE_FNS = null; }
+  DATES = opts.dates || null;
+  try { return importRdlx0(input, opts); } finally { CODE_FNS = null; DATES = null; }
 }
 /** Names (lower case) of the custom-code functions the front end converted to report functions, during one import. */
 /** @type {Set<string> | null} */
