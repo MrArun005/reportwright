@@ -16,7 +16,7 @@ The ReportLeaf report viewer in any web app (React is bundled inside, in a shado
 
 ```bash
 npm i @reportleaf/viewer @reportleaf/fonts
-cp -r node_modules/@reportleaf/fonts/public public/pw     # serve fonts/, harfbuzz-subset.wasm, icc/ as static files
+node -e "require('fs').cpSync('node_modules/@reportleaf/fonts/public','public/pw',{recursive:true})"     # serve fonts/, harfbuzz-subset.wasm, icc/ as static files
 ```
 
 React and React DOM 18+ are peer dependencies (the default build carries its own copy inside the shadow root; `/react-peer` uses yours).
@@ -44,8 +44,8 @@ viewer.on('ready', ({ pages }) => console.log(`${pages} page(s)`));
 document.querySelector('#save-pdf').onclick = async () => open(URL.createObjectURL(await viewer.export('pdf')));
 ```
 
-Run it with `npx vite` (Vite 7: set `worker: { format: 'es' }`, see below). Verified against this version in Chromium
-with Vite 7.
+Run it with `npx vite`, no configuration needed; `vite build` with Vite 7 needs `worker: { format: 'es' }`, see below.
+Verified against this version in Chromium with Vite 7 and 8.
 
 ## Examples
 
@@ -97,8 +97,8 @@ From `dist/viewer.d.ts` and `dist/designer.d.ts`.
 
 | Option | Type | Meaning |
 |---|---|---|
-| `definition` | object | the report JSON |
-| `data` | `Record<string, unknown>` | JSON by data source name (a definition with one source also takes the JSON itself) |
+| `definition` | object | the report JSON. `undefined` or `null` (still loading in your app) shows a loading page until `setDefinition(def)`; something that is no report shows why |
+| `data` | `Record<string, unknown>` | JSON by data source name (a definition with one source also takes the JSON itself). A name no data source has is reported in the console |
 | `fontsUrl` | string | URL of the served copy of `@reportleaf/fonts/public/fonts` |
 | `server`, `report`, `params` | string, string, object | a self-hosted server, a saved report id and its parameters |
 | `reports` | `Record<string, object>` | definitions by id for drill-through and subreports without a server |
@@ -114,10 +114,12 @@ From `dist/viewer.d.ts` and `dist/designer.d.ts`.
 | `allowHosts`, `unsafeFetch`, `fetch` | | data request guard (see below) |
 | `nonce` | string | for the fallback `<style>` under a CSP |
 
-**`mountDesigner(target, options)`** → `DesignerHandle` (`unmount`, `getDefinition`, `save`, `isDirty`): `server`,
-`fontsUrl`, `report`, `definition`, `lang`, `height`, `onSave`, `onOpen`, `readOnly`, `toolbox: { hide }`,
+**`mountDesigner(target, options)`** → `DesignerHandle` (`unmount`, `getDefinition`, `save`, `isDirty`, `setData`): `server`,
+`fontsUrl`, `report`, `definition`, `data`, `lang`, `height`, `onSave`, `onOpen`, `readOnly`, `toolbox: { hide }`,
 `panels: { data, inspector }`, `dataSourceTemplates`, `nonce`, `allowHosts`, `unsafeFetch`, `fetch`, `warnOnLeave`
-(default `true`), `onDirtyChange`.
+(default `true`), `onDirtyChange`. `data` is the viewer's: the preview, the field lists and the chart and table wizards
+read these rows in place of the data sources. They are never written into the definition `onSave` gets; `setData(data)`
+gives other rows and keeps the unsaved changes.
 
 ## Browser support and limits
 
@@ -141,8 +143,8 @@ From `dist/viewer.d.ts` and `dist/designer.d.ts`.
 The viewer renders in a Web Worker (`engine.worker.js`, one self-contained file next to the viewer). Bundlers that understand
 `new Worker(new URL(...))` pick it up; two settings matter:
 
-- **Vite 7**: set `worker: { format: 'es' }` in `vite.config.js`. Without it the build fails with
-  `Invalid value "iife" for option "worker.format"`.
+- **Vite**: the dev server needs no settings (Vite 7 and 8). For `vite build` with Vite 7 set `worker: { format: 'es' }`
+  in `vite.config.js`; without it the build fails with `Invalid value "iife" for option "worker.format"`.
 - **esbuild** (plain bundling) does not follow `new Worker(new URL(...))`: copy the worker files next to your bundle:
   `cp node_modules/@reportleaf/viewer/dist/engine.worker*.js dist/`. `engine.worker.js` has no static imports (its libraries are
   inside it); it dynamically imports `./engine.worker.bwip.js` (barcodes, a file next to it) only when a report
@@ -160,7 +162,7 @@ against, so the package itself holds only ReportLeaf's own readable code.
 ```bash
 npm i @reportleaf/viewer @reportleaf/fonts
 # serve the fonts as static files, e.g. from your app's public folder
-cp -r node_modules/@reportleaf/fonts/public public/pw     # fonts/, harfbuzz-subset.wasm, icc/
+node -e "require('fs').cpSync('node_modules/@reportleaf/fonts/public','public/pw',{recursive:true})"     # fonts/, harfbuzz-subset.wasm, icc/
 ```
 
 ```js
@@ -170,7 +172,7 @@ mountViewer('#report', {
   // data: JSON for each data source, by name. Match the data set's path: { orders: { rows: [...] } } when it reads "$.rows"
   // (docs/QUICKSTART.md), or { orders: [...] } when it has no path (the array is the rows). A mismatch gives empty tables.
   data: { orders: { rows: [...] } },
-  // REST sources in the definition are fetched as usual
+  // REST sources in the definition are fetched as usual, also from your own site (see Data sources below)
   fontsUrl: '/pw/fonts/',             // the copied fonts folder; PDF subsetting and PDF/A use ../harfbuzz-subset.wasm and ../icc/
 });
 ```
@@ -178,7 +180,8 @@ mountViewer('#report', {
 Nothing calls `/api`; each font is downloaded once, and only when the layout first needs it (a report in Inter Regular and Bold fetches those two files, not all seven); the toolbar uses the system font.
 
 If a font cannot be loaded (wrong `fontsUrl`, the folder not served), the report does not draw: the viewer shows
-"The report did not run. Font "Inter-Regular" did not load (HTTP 404)" with a Retry button, and `onReady(error)` is called
+"The report did not run. Font "Inter-Regular" did not load (HTTP 404): /pw/fonts/Inter-Regular.ttf" and how to copy the fonts, with a Retry button (a
+dev server that answers with its index.html is recognised too), and `onReady(error)` is called
 with that error. Fix the path and retry; there is no fallback font. `onReady(error)` is called when the first run ends:
 `null` when it went through, or the error that stopped it. Bundled apps: serve the fonts folder at the URL
 you pass as `fontsUrl`; `fontsUrl` is not inferred from the package. Copying only `fonts/` works too
@@ -218,6 +221,20 @@ mountViewer(el, { definition, allowHosts: ['reports-api.corp.example'] }); // pr
 mountViewer(el, { definition, unsafeFetch: true });                          // no check (trusted definitions only)
 mountViewer(el, { definition, fetch: myFetch });                             // every data request goes through yours
 ```
+
+**Your own site.** Without a ReportLeaf server, a source may read (GET) any path of the page's own site, so
+`url: '/api/orders'` works. Such a request carries no cookies: a definition cannot read what only the signed-in user may
+see. When your API needs the session, and you trust the definitions, add it yourself; the option is code, never read
+from a definition:
+
+```js
+mountViewer(el, { definition, fontsUrl, fetch: (url, init) =>
+  fetch(url, new URL(url, location.href).origin === location.origin ? { ...init, credentials: 'same-origin' } : init) });
+```
+
+Or request the rows in your own code and pass them as `data`. A source that writes (POST) to your site is refused unless
+you set `unsafeFetch: true`. With `server`, your ReportLeaf server's own rules apply instead: a definition reaches its
+data routes only.
 
 A browser cannot resolve DNS, so a public name that resolves to a private address is not caught. When definitions come
 from people you do not trust (a multi-tenant app), render on the server (its guard checks DNS), or pass a `fetch` that
@@ -302,7 +319,7 @@ mountViewer('#report', { definition, data, fontsUrl: '/fonts/', showWarnings: tr
 | Method | What it does |
 |---|---|
 | `setParameters(params)` | merges `params` into the current parameters and runs the report again; the host element is not remounted |
-| `setDefinition(def)` | shows another report definition in the same element |
+| `setDefinition(def)` | shows another report definition in the same element, with the same `data` |
 | `goToPage(n)` | scrolls to page `n` (1-based) |
 | `getPageCount()` | the page count of the last run (0 before the first) |
 | `print()` | opens the print dialog for the PDF |

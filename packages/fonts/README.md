@@ -42,7 +42,7 @@ const pdf = await exportPdf(await render(def, { fontStore: fonts }), { fonts });
 **Browser (viewer, or the engine in a bundled app):** copy the folder to your static files and pass its URL.
 
 ```bash
-cp -r node_modules/@reportleaf/fonts/public public/pw   # → public/pw/fonts/, public/pw/harfbuzz-subset.wasm, public/pw/icc/
+node -e "require('fs').cpSync('node_modules/@reportleaf/fonts/public','public/pw',{recursive:true})"   # → public/pw/fonts/, public/pw/harfbuzz-subset.wasm, public/pw/icc/
 ```
 
 ```js

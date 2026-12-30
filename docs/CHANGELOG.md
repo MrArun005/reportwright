@@ -21,6 +21,19 @@ Other products use the name ReportWright, so the project has a new one. Nothing 
 ### Fixed
 - `npm create`: `npm run build` failed in the React, Vue, Svelte and Angular starters (`Invalid value "iife" for option
   "worker.format"`). They now set `worker: { format: 'es' }`.
+- **Vite's dev server needs no settings** (7 and 8): no `Failed to resolve import "sharp"`, and the worker starts.
+- **Designer:** a table row that leaves out the cells a `colSpan` covers keeps its other cells. They showed blank, and
+  adding a column and saving removed them.
+- **React, Vue, Svelte, Angular designer:** passing the saved definition back from `onSave` no longer remounts it, so undo
+  and what was typed during the save stay. React no longer warns about a synchronous unmount.
+- Host page text styles (alignment, letter spacing and the like) no longer leak into the viewer and designer.
+- A missing font names its URL and how to copy the fonts, also when a dev server answers with a web page. A definition that
+  is no report shows a message, and one still `undefined` a loading page. The console names data that fits no data source.
+- The starters' scripts run on Windows. In the React starter, Save shows in View.
+
+### Added
+- `mountDesigner({ data })` and `setData(data)`: your rows in the preview and field lists, never saved into the report.
+- Without a ReportLeaf server, a REST source may read (GET) your own site, such as `/api/orders`, without cookies.
 
 ## 1.0.2 — 2026-12-30
 

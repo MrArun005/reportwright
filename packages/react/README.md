@@ -15,10 +15,10 @@ React is a peer dependency, and the components use your app's React (through `@r
 
 ```bash
 npm i @reportleaf/react @reportleaf/viewer @reportleaf/fonts
-cp -r node_modules/@reportleaf/fonts/public public/pw     # serve the fonts as static files
+node -e "require('fs').cpSync('node_modules/@reportleaf/fonts/public','public/pw',{recursive:true})"     # serve the fonts as static files
 ```
 
-Vite 7: set `worker: { format: 'es' }` in `vite.config.js` (see [`@reportleaf/viewer`'s bundler setup](https://github.com/MrArun005/reportwright/tree/main/packages/viewer#bundler-setup-read-this-first)).
+Vite's dev server needs no settings. For `vite build` with Vite 7 set `worker: { format: 'es' }` in `vite.config.js` (see [`@reportleaf/viewer`'s bundler setup](https://github.com/MrArun005/reportwright/tree/main/packages/viewer#bundler-setup-read-this-first)).
 
 ## Quick start (30 seconds)
 
@@ -34,7 +34,7 @@ createRoot(document.getElementById('app')).render(
 );
 ```
 
-Verified against this version with Vite 7 and React 18 in Chromium.
+Verified against this version with Vite 7 and 8 and React 19 in Chromium.
 
 ## Examples
 
@@ -61,9 +61,16 @@ function Orders({ minAmount }) {
 ```jsx
 import { ReportLeafDesigner } from '@reportleaf/react';
 
-<ReportLeafDesigner definition={definition} fontsUrl="/pw/fonts/" toolbox={{ hide: ['map'] }} style={{ height: 760 }}
-  onSave={(def) => fetch('/api/reports/orders', { method: 'PUT', body: JSON.stringify(def) })} />
+const [definition, setDefinition] = useState(initial);
+
+<ReportLeafDesigner definition={definition} data={{ orders }} fontsUrl="/pw/fonts/" toolbox={{ hide: ['map'] }} style={{ height: 760 }}
+  onSave={async (def) => {
+    await fetch('/api/reports/orders', { method: 'PUT', body: JSON.stringify(def) });
+    setDefinition(def);   // the designer stays as it is, with its undo and anything typed meanwhile
+  }} />
 ```
+
+`data` gives the preview and the field lists your rows; they are not saved into the definition.
 
 **With a self-hosted ReportLeaf server** (saved reports, SQL sources):
 
@@ -85,7 +92,7 @@ Props are the options of `mountViewer` / `mountDesigner` (full table in [`@repor
 | `onError(error)` | both | the viewer's code did not load (the element shows the message) |
 | `ref` | viewer | the `ViewerHandle` (`setParameters`, `setDefinition`, `goToPage`, `getPageCount`, `print`, `export`, `on`, `unmount`); `null` after unmount |
 
-The viewer remounts when what it shows changes (compared by content, so inline objects are fine); the designer only for another `report` or a `definition` with different content, so it keeps its edits. Types: `ReportLeafViewerProps`, `ReportLeafDesignerProps`.
+The viewer remounts when what it shows changes (compared by content, so inline objects are fine); the designer only for another `report` or a `definition` with different content, so it keeps its edits. A definition it gave to `onSave` is not different content: pass it back as it is, at once or later. If your server changes it (adds a date, say), the designer opens the changed one and unsaved edits are lost: keep such fields outside the definition. New `data` never remounts the designer. A viewer whose `definition` is still `undefined` shows a loading page. Types: `ReportLeafViewerProps`, `ReportLeafDesignerProps`.
 
 ## Support
 
