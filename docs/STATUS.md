@@ -96,7 +96,7 @@ Engine, expressions, data sources, text box / image / line / shape / table, pagi
 
 ## Snapshot of 5 Oct 2026 (before 1.0, moved from the README)
 
-Earlier numbers from a local harness (`~/pw-bench`, not in this repository, so not reproducible from here); the [GitHub-run benchmark in the README](../README.md#benchmarks) is the reference.
+Earlier numbers from a local harness (`~/pw-bench`, not in this repository, so not reproducible from here); the [GitHub-run benchmark](BENCHMARKS.md) is the reference.
 
 **Measured against other engines** (same reports, same data, same Apple M2 laptop; harness in `~/pw-bench`, numbers indicative, not a published benchmark):
 

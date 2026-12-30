@@ -6,7 +6,7 @@ No server, no account: the npm packages render reports in Node and in the browse
 
 ```bash
 mkdir my-reports && cd my-reports && npm init -y && npm pkg set type=module
-npm i @reportwright/engine@0.8.0 @reportwright/fonts@0.8.0
+npm i @reportwright/engine @reportwright/fonts
 ```
 
 ## 2. A report
@@ -62,7 +62,7 @@ Or with no code: `npx -p @reportwright/cli pw render invoice.pw.json -d orders=d
 ## 4. Show it in a web page
 
 ```bash
-npm i @reportwright/viewer@0.8.0
+npm i @reportwright/viewer
 cp -r node_modules/@reportwright/fonts/public public/pw     # serve the fonts as static files
 ```
 
