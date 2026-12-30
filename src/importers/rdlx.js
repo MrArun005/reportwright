@@ -1705,7 +1705,7 @@ export function crosstabTablix(s) {
   return {
     Type: 'tablix', Name: s.name, __notes: notes, DataSetName: s.dataSet, Filters: [], SortExpressions: [], RepeatColumnHeaders: s.repeatHeaders === false ? 'false' : 'true',
     Body: { Columns: cL.map(() => ({ Width: s.columnWidth })), Rows: rL.map(r => ({ Height: s.rowHeight, Cells: cL.map(c => ({ Item: s.cell(r.total, c.total, c.k) })) })) },
-    Corner: s.corner ? [[{ Item: s.corner }]] : [],
+    Corner: s.corner ? [[...Array.from({ length: Math.min(s.cornerAt || 0, s.rows.length - 1) }, () => ({})), { Item: s.corner }]] : [], // cornerAt: the first row group with a width
     RowHierarchy: { LevelSizes: s.rows.map(g => g.size), Members: rowMs },
     ColumnHierarchy: { LevelSizes: s.columns.map(g => g.size), Members: colMs },
   };

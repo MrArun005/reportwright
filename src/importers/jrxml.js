@@ -655,7 +655,11 @@ function toRdlx(root, notes, charts, reportName, resolve) {
         const src = exprOf(m, 'measureExpression', 'expression');
         if (!src) continue;
         let v;
-        try { v = { s: `${agg || 'Sum'}(${sub(src, cc, 0).s})`, t: 'num', p: 9, i: agg === 'Count' || agg === 'CountDistinct' }; } catch (er) { if (!(er instanceof Untranslatable)) throw er; notes.push(`the measure "${m.attrs.name}" uses ${er.message}, so it is left out.`); continue; }
+        try {
+          // the measure's class decides how it prints: an Integer sum has no ".0" (and an Integer average is cut to a whole number)
+          const whole = integral(m.attrs.class), s = `${agg || 'Sum'}(${sub(src, cc, 0).s})`;
+          v = { s: whole && agg === 'Avg' ? `Fix(${s})` : s, t: agg === 'First' ? kindOf(m.attrs.class) : 'num', p: 9, i: whole || agg === 'Count' || agg === 'CountDistinct' };
+        } catch (er) { if (!(er instanceof Untranslatable)) throw er; notes.push(`the measure "${m.attrs.name}" uses ${er.message}, so it is left out.`); continue; }
         xtab.set(m.attrs.name, v);
         for (const g of [...rowGs, ...colGs]) xtab.set(`${m.attrs.name}_${g.attrs.name}_ALL`, v); // a total: the same formula over the total's rows
       }
@@ -673,25 +677,67 @@ function toRdlx(root, notes, charts, reportName, resolve) {
       };
       const cellOf = (rg, cg) => cells.find(x => (x.attrs.rowTotalGroup || null) === rg && (x.attrs.columnTotalGroup || null) === cg);
       const base = cellOf(null, null);
-      const values = texts(base);
+      // left to right, then down: the order of the elements in the file says nothing
+      const across = (list) => [...list].sort((p, q) => parseFloat(p.Left) - parseFloat(q.Left) || parseFloat(p.Top) - parseFloat(q.Top));
+      const values = across(texts(base));
       if (!values.length) { it.Type = 'crosstab'; it.__drop = 'the crosstab has no value cell, so it was left out.'; return it; }
-      const header = (g, which) => texts(kid(g, which === 'row' ? 'crosstabRowHeader' : 'crosstabColumnHeader') || kid(g, 'header'))[0];
-      const totalHeader = (g, which) => texts(kid(g, which === 'row' ? 'crosstabTotalRowHeader' : 'crosstabTotalColumnHeader') || kid(g, 'totalHeader'))[0];
+      const unused = new Map(); // header texts the matrix has no place for
+      const words = (i) => String(i.Value ?? '').replace(/^="?|"$/g, '').trim();
+      const literal = (i) => { const s = String(i.Value ?? '').trim(); return !s.startsWith('='); };
+      const headerEl = (g, which) => kid(g, which === 'row' ? 'crosstabRowHeader' : 'crosstabColumnHeader') || kid(g, 'header');
+      /** The text of a group's header that shows the group's value; the others may head the value columns. */
+      const header = (g, which) => {
+        const list = across(texts(headerEl(g, which))), el = contentsOf(headerEl(g, which) || g);
+        for (const i of list) unused.set(i, true);
+        const own = new RegExp(`\\$V\\{${String(g.attrs.name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\}`);
+        const src = new Map(elementsOf(el).map(x => [x.pos, exprOf(x, 'expression', 'textFieldExpression') || '']));
+        let hit = list.find(i => own.test(src.get(i.__pos) || '')) || list.find(i => !literal(i));
+        const last = which === 'column' && g === colGs[colGs.length - 1];
+        if (!hit && !(last && list.length)) hit = list[0];
+        if (last) for (const i of list) if (i !== hit) labels.push(i);
+        if (hit) { unused.delete(hit); return literal(hit) ? { ...hit, Value: `="${String(hit.Value).replace(/"/g, '""')}"` } : hit; }
+        return { Type: 'textbox', Name: `${g.attrs.name}_header`, Value: '=""' }; // it shows nothing in JasperReports: the bucket's value is not printed either
+      };
+      const labels = [];
+      const totalHeader = (g, which) => {
+        const list = texts(kid(g, which === 'row' ? 'crosstabTotalRowHeader' : 'crosstabTotalColumnHeader') || kid(g, 'totalHeader'));
+        const hit = list.find(literal) || list[0];
+        for (const i of list) if (i !== hit) unused.set(i, true);
+        return hit;
+      };
+      /** A group's total with no room (cells of height or width 0): JasperReports prints none. */
+      const flat = (g, which) => { const own = cells.filter(x => x.attrs[which === 'row' ? 'rowTotalGroup' : 'columnTotalGroup'] === g.attrs.name); return own.length > 0 && own.every(x => Number(x.attrs[which === 'row' ? 'height' : 'width']) === 0); };
       const group = (g, which) => {
-        const key = xtab.get(g.attrs.name), tp = g.attrs.totalPosition;
-        return { name: g.attrs.name, key: key && '=' + key.s, desc: kid(g, 'bucket')?.attrs.order === 'Descending', size: pt(Number(which === 'row' ? g.attrs.width : g.attrs.height) || (which === 'row' ? 80 : 20)),
+        const key = xtab.get(g.attrs.name), tp = flat(g, which) ? 'None' : g.attrs.totalPosition;
+        const given = which === 'row' ? g.attrs.width : g.attrs.height;
+        return { name: g.attrs.name, key: key && '=' + key.s, desc: kid(g, 'bucket')?.attrs.order === 'Descending', size: pt(Number(given) || (which === 'row' ? (given === '0' ? 1 : 80) : 20)),
           header: header(g, which), total: tp === 'Start' ? 'before' : tp === 'End' ? 'after' : null, totalHeader: tp && tp !== 'None' ? totalHeader(g, which) : undefined };
       };
       const cache = new Map();
-      const cellTexts = (rg, cg) => { const key = `${rg}|${cg}`; if (!cache.has(key)) { const x = cellOf(rg, cg); cache.set(key, x ? texts(x) : values); } return cache.get(key); };
+      const cellTexts = (rg, cg) => { const key = `${rg}|${cg}`; if (!cache.has(key)) { const x = cellOf(rg, cg); cache.set(key, x ? across(texts(x)) : values); } return cache.get(key); };
+      const rows = rowGs.map(g => group(g, 'row')), columns = colGs.map(g => group(g, 'column'));
+      // each value column: the header text over it, by position; else the measure its cell shows
+      const taken = new Set();
+      const labelOf = (v, k) => {
+        const l = parseFloat(v.Left), r = l + parseFloat(v.Width);
+        const over = (i) => Math.min(r, parseFloat(i.Left) + parseFloat(i.Width)) - Math.max(l, parseFloat(i.Left));
+        const h = labels.filter(i => !taken.has(i) && over(i) > 0.5 * Math.min(parseFloat(v.Width), parseFloat(i.Width))).sort((p, q) => over(q) - over(p))[0];
+        if (h) { taken.add(h); unused.delete(h); return h.Value; }
+        const m = measures.find(x => { const y = xtab.get(x.attrs.name); return y && String(v.Value).includes(y.s); });
+        if (values.length > 1) notes.push(`its value column ${k + 1} has no header text in the design; it is headed "${m?.attrs.name || `Value ${k + 1}`}" here.`);
+        return m?.attrs.name || `Value ${k + 1}`;
+      };
+      const widths = values.map(v => parseFloat(v.Width) || 0);
       const tx = crosstabTablix({
         dataSet: ds, repeatHeaders: !(e.attrs.isRepeatColumnHeaders === 'false' || e.attrs.repeatColumnHeaders === 'false'),
-        rowHeight: pt(Number(base.attrs.height) || 16), columnWidth: pt(Number(base.attrs.width) || 60),
-        rows: rowGs.map(g => group(g, 'row')), columns: colGs.map(g => group(g, 'column')),
-        values: values.map((v, k) => ({ label: measures[k]?.attrs.name || `Value ${k + 1}` })),
-        cell: (r, cl, k) => { const t = cellTexts(r, cl); return t[k] || t[0] || values[k]; },
+        rowHeight: pt(Number(base.attrs.height) || 16), columnWidth: pt(values.length > 1 ? Math.max(...widths) || 60 : Number(base.attrs.width) || 60),
+        rows, columns, values: values.map((v, k) => ({ label: labelOf(v, k) })),
+        cell: (r, cl, k) => { const t = cellTexts(r, cl); return t.find(i => i.Value === values[k].Value) || (t.length === values.length ? t[k] : null) || t[0] || values[k]; },
+        cornerAt: Math.max(0, rowGs.findIndex(g => g.attrs.width !== '0')),
         corner: texts(kid(e, 'crosstabHeaderCell') || kid(e, 'headerCell'))[0],
       });
+      if (values.length === 1) for (const i of labels) if (!taken.has(i)) unused.set(i, true); // one value has no heading in a matrix
+      if (unused.size) notes.push(`${unused.size === 1 ? 'a text' : `${unused.size} texts`} of its headers ${unused.size === 1 ? 'is' : 'are'} not shown (a matrix has one text per header): ${[...unused.keys()].slice(0, 6).map(i => `"${words(i).slice(0, 60)}"`).join(', ')}${unused.size > 6 ? ', …' : ''}.`);
       if (extra) notes.push(`${extra} shapes or other elements in its cells are not shown: a ReportLeaf matrix shows group headers, values and totals.`);
       Object.assign(it, tx, { Name: it.Name, __notes: [...notes, ...tx.__notes] });
       if (ds !== MAIN && !kids(root, 'subDataset').some(s => s.attrs.name === ds)) notes.push(`its data set "${ds}" is not in the file.`);
