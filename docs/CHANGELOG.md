@@ -18,6 +18,10 @@ Other products use the name ReportWright, so the project has a new one. Nothing 
   `reportleaf/report@1`, which ReportWright 1.0 does not know.
 - 1.0.2 was never published to npm: its fixes are in this release.
 
+### Fixed
+- `npm create`: `npm run build` failed in the React, Vue, Svelte and Angular starters (`Invalid value "iife" for option
+  "worker.format"`). They now set `worker: { format: 'es' }`.
+
 ## 1.0.2 — 2026-12-30
 
 ### Engine and export

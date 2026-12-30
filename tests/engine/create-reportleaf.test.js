@@ -35,6 +35,12 @@ describe('create-reportleaf', () => {
     expect(pickTemplate('ember')).toBeUndefined();
   });
 
+  it('every web starter and example builds: Vite needs ES workers for the viewer, or `npm run build` fails', () => {
+    const root = path.resolve(import.meta.dirname, '../..');
+    for (const t of ['react', 'vue', 'svelte', 'angular']) for (const dir of ['packages/create-reportleaf/templates', 'examples'])
+      expect(fs.readFileSync(path.join(root, dir, t, 'vite.config.js'), 'utf8'), `${dir}/${t}`).toContain("worker: { format: 'es' }");
+  });
+
   it('rewrites the name and pins only @reportleaf/* to the version', () => {
     const pkg = { name: 'reportleaf-example-react', private: true, scripts: { dev: 'vite' },
       dependencies: { '@reportleaf/react': '0.1.0', '@reportleaf/viewer': '^0.1.0', react: '^19.0.0' }, devDependencies: { vite: '^7.0.0' } };
