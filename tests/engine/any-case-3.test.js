@@ -6,6 +6,7 @@ import { validate } from '../../src/engine/schema/validate.js';
 import { exportCsv } from '../../src/exporters/csv.js';
 import { excelFormat } from '../../src/exporters/xlsx.js';
 import { chartTable, chartXml } from '../../src/exporters/xlsxchart.js';
+import { exportPdfStream } from '../../src/exporters/pdfstream.js';
 import { fontStore } from '../helpers.js';
 
 const report = (values, data, x = {}) => ({ $schema: 'reportleaf/report@1', dataSources: [{ name: 'orders', type: 'json', data }], dataSets: [{ name: 'L', source: 'orders', path: '$' }],
@@ -83,5 +84,12 @@ describe('second round of first-time users', () => {
   it('a size that is none shows what was written', () => {
     const v = validate({ $schema: 'reportleaf/report@1', sections: { body: { items: [{ type: 'textbox', name: 'Total', x: 0, y: 0, w: '5 cms', h: 14, value: 'x' }] } } });
     expect(v.errors.join()).toMatch(/not "5 cms"/);
+  });
+  it('a PDF written without streaming says which image it left out', async () => {
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAIAAAACUFjqAAAAEklEQVR4nGP4z8CABzGMSjNgCRYAt8pjnQuW8k0AAAAASUVORK5CYII='; // its CRC is wrong
+    const def = { $schema: 'reportleaf/report@1', sections: { body: { items: [{ type: 'image', name: 'Logo', x: 0, y: 0, w: 50, h: 50, src: png }] } } };
+    const r = await exportPdfStream(def, { fontStore }, { write: async () => {} });
+    expect(r.streamed).toBe(false);
+    expect(r.warnings.join('\n')).toMatch(/Image on page 1 .* was left out: the PNG is not usable/);
   });
 });

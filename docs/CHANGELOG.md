@@ -42,6 +42,7 @@ Other products use the name ReportWright, so the project has a new one. Nothing 
   - An Excel pie leaves out negative values, as the page does.
   - Without a ReportLeaf server, the viewer's warnings are in the browser's console.
   - The React starter asks before it leaves unsaved changes.
+  - `pw render` and `exportPdfStream` say when an image is left out of the PDF (a damaged file, a URL).
   - `pw`: an unknown option exits with 2, and broken JSON names its file.
 - A function with too few arguments is an error that shows them (`Left needs 2 arguments: Left(text, count)`), not a blank.
 - What was left out is said: an image that did not load, a pie's negative values, text in a chart, extra table cells, a

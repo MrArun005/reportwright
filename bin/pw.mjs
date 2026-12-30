@@ -225,7 +225,7 @@ async function cmdRender(args) {
   let model = fmt === 'csv' && !values.layout ? await renderModel(def, { ...ro, dataOnly: true }) : null;
   if (!model?.regions?.length) model = await renderModel(def, ro);
   let bytes;
-  if (fmt === 'pdf') bytes = await exportPdf(model, fontStore, pdfOpts()); // -o -: the whole model, nothing half-written to stdout
+  if (fmt === 'pdf') bytes = await exportPdf(model, fontStore, { ...pdfOpts(), onWarning: (w) => model.warnings.push(w) }); // -o -: the whole model, nothing half-written to stdout
   else if (fmt === 'html') {
     const hx = resolveHtmlExport({ html: values.static ? 'static' : values.html, drillLinks: values['drill-links'] }, def.export, envHtmlExport());
     // an interactive default (report or env) is made as tables here, and said so (never silently)
