@@ -43,6 +43,7 @@ Other products use the name ReportWright, so the project has a new one. Nothing 
   negative column width.
 - **Importing SSRS, JasperReports and BIRT:**
   - SSRS columns, rows, groups and totals that are hidden stay hidden. **They were printed**: check reports you imported.
+  - Jasper table components become tables, with their own data sets and parameters (they were left out).
   - Jasper crosstab values stand under their own headings; sort fields, repeated values and hidden bands go as in Jasper.
   - One part that cannot be read costs only itself, and an import that gives nothing says FAILED and exits with an error.
   - BIRT items read their own data set; colour names from the data are drawn; dates follow the report's language.
