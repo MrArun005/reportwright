@@ -47,3 +47,43 @@ describe('crosstab values', () => {
     expect(notes.join()).toMatch(/2 texts of its headers are not shown .*"Marks".*"Extra"/);
   });
 });
+
+describe('sorts, repeated values, bands and lines that do not print', () => {
+  const G = (name, attrs = '', head = tf(at(0, 0, 200), '"Group "+$F{g}')) => `<group name="${name}"${attrs}><groupExpression><![CDATA[$F{g}]]></groupExpression><groupHeader><band height="15">${head}</band></groupHeader><groupFooter><band height="15">${tf(at(0, 0, 200), '"End "+$F{g}')}</band></groupFooter></group>`;
+  const rep = (x, y, w, more) => `<reportElement x="${x}" y="${y}" width="${w}" height="15" ${more}/>`;
+  const rows = [{ g: 'B', q: 1 }, { g: 'B', q: 2 }, { g: 'B', q: 3 }, { g: 'A', q: 5 }, { g: 'A', q: 4 }];
+  const F = { g: 'String', q: 'Integer' };
+  const tops = (m) => m.pages[0].items.filter(i => i.t === 'text').map(i => [i.lines ? i.lines.map(l => l.text).join('') : i.text, Math.round(i.lines ? i.lines[0].y : i.y)]);
+
+  it('sortField sorts the data set: groups, details and running values follow', async () => {
+    const src = jr(F, `<sortField name="g"/><sortField name="q" order="Descending"/><variable name="run" class="java.lang.Integer" calculation="Sum"><variableExpression><![CDATA[$F{q}]]></variableExpression></variable>${G('G')}<detail><band height="15">${tf(at(0, 0, 50), '$F{q}')}${tf(at(50, 0, 50), '$V{run}')}</band></detail>`);
+    const { r, text } = await run(src, rows);
+    expect(r.definition.dataSets[0].sort).toEqual([{ by: '=Fields.g', dir: 'asc' }, { by: '=Fields.q', dir: 'desc' }]);
+    expect(text[0]).toBe('Group A 5 5 4 9 End A Group B 3 12 2 14 1 15 End B');
+  });
+  it('isPrintRepeatedValues="false" prints a value when it changes', async () => {
+    const src = jr(F, `<detail><band height="15">${tf(rep(0, 0, 50, 'isPrintRepeatedValues="false"'), '$F{g}')}${tf(at(50, 0, 50), '$F{q}')}</band></detail>`);
+    const { text, notes } = await run(src, [...rows, { g: null, q: 6 }, { g: null, q: 7 }, { g: 'a', q: 8 }, { g: 'A', q: 9 }]);
+    expect(text[0]).toBe('B 1 2 3 A 5 4 null 6 7 a 8 A 9'); // "a" and "A" differ, as in Java
+    expect(notes).toEqual([]);
+  });
+  it('a band whose printWhenExpression is false takes no space, and what follows it moves up', async () => {
+    const band = (h, cond, t) => `<band height="${h}">${cond ? `<printWhenExpression><![CDATA[${cond}]]></printWhenExpression>` : ''}${t}</band>`;
+    const src = jr(F, `${G('G')}<detail>${band(20, '$F{q}!=2', tf(at(0, 0, 90), '"a"+$F{q}'))}${band(30, '', tf(at(0, 0, 90), '"b"+$F{q}'))}${band(10, '$F{q}==3', st(at(0, 0, 90, 10), 'c'))}</detail>`);
+    const { m, notes } = await run(src, rows.slice(0, 3));
+    const t = tops(m), y0 = t[0][1];
+    expect(t.map(([s, y]) => [s, y - y0])).toEqual([['Group B', 0], ['a1', 15], ['b1', 35], ['b2', 65], ['a3', 95], ['b3', 115], ['c', 145], ['End B', 155]]);
+    expect(notes).toEqual([]);
+    expect(m.warnings).toEqual([]);
+  });
+  it('isRemoveLineWhenBlank removes a line on which nothing prints, and says when it cannot', async () => {
+    const rm = 'isRemoveLineWhenBlank="true"';
+    const src = jr({ a: 'String', b: 'String', c: 'String' }, `<detail><band height="50">${tf(rep(0, 0, 90, rm), '$F{a}', ' isBlankWhenNull="true"')}${tf(rep(0, 15, 90, rm), '$F{b}', ' isBlankWhenNull="true"')}${tf(at(0, 30, 90), '$F{c}')}</band></detail>`);
+    const { m, notes } = await run(src, [{ a: 'a1', b: null, c: 'c1' }, { a: '', b: 'b2', c: 'c2' }, { a: 'a3', b: 'b3', c: 'c3' }]);
+    const t = tops(m), y0 = t[0][1];
+    expect(t.map(([s, y]) => [s, y - y0])).toEqual([['a1', 0], ['c1', 15], ['b2', 35], ['c2', 50], ['a3', 70], ['b3', 85], ['c3', 100]]);
+    expect(notes).toEqual([]);
+    const two = await run(jr({ a: 'String' }, `<detail><band height="20">${tf(rep(0, 0, 90, rm), '$F{a}')}${st(at(100, 0, 90), 'Label')}</band></detail>`), [{ a: 'x' }]);
+    expect(two.notes.join()).toMatch(/removes its line when nothing on it prints; other items share the line/);
+  });
+});

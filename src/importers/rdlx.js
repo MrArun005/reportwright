@@ -2644,6 +2644,8 @@ function dataPart(ar, cx) {
     }
     const fl = filterList(d.Filters, cx, dataTracker(cx, name), { band: 'body' }, name);
     if (fl.length) out.filters = fl;
+    const so = sortList(d.SortExpressions, cx, dataTracker(cx, name), { band: 'body' }, name); // JasperReports sorts the data set
+    if (so.length) out.sort = so;
     where.set(name, { source: out.source, path: out.path });
     sets.push(out);
   }

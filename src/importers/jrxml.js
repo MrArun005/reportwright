@@ -433,9 +433,42 @@ function toRdlx(root, notes, charts, reportName, resolve) {
       if (!n) continue;
       if (n.kind === 'elementGroup') { out.push(...items(e, c)); continue; }
       const it = guarded(() => item(n, c), (why) => ({ __pos: e.pos, Type: n.kind, Name: nameFor(n, n.kind), __drop: `it could not be converted (${why}), so it was left out.` }));
-      if (it) out.push(it);
+      if (it) { if (!it.__drop) printing(n, it, c); out.push(it); }
     }
     return out;
+  }
+
+  const orElse = (list) => (list.length === 1 ? list[0] : list.map(x => `(${x})`).join(' OrElse '));
+  /**
+   * isPrintRepeatedValues="false" (a text prints only when its value changes) and isRemoveLineWhenBlank="true" (the line
+   * goes when nothing on it prints). __blank: when the element prints nothing ("" never), for stack(), which removes lines.
+   */
+  function printing(n, it, c) {
+    const a = n.a, repeat = a.isPrintRepeatedValues ?? a.printRepeatedValues, remove = (a.isRemoveLineWhenBlank ?? a.removeLineWhenBlank) === 'true';
+    const say = (m) => (it.__notes ||= []).push(m);
+    const v = it.Type === 'textbox' && typeof it.Value === 'string' && it.Value.startsWith('=') ? it.Value.slice(1) : null;
+    const hidden = it.Visibility?.Hidden, when = [];
+    if (typeof hidden === 'string') when.push(hidden.slice(1));
+    if (repeat === 'false' && !(exprOf(n.re, 'printWhenExpression') ?? exprOf(n.el, 'printWhenExpression'))) { // with a condition of its own, Jasper prints it whenever that holds
+      if (v == null || n.kind !== 'textField' || c.page) { if (n.kind !== 'textField' || !c.page) say(n.kind === 'textField' ? 'it prints only when its value changes in JasperReports; here it prints every time.' : 'it is not printed again after the first time in JasperReports (isPrintRepeatedValues is false); here it prints every time.'); }
+      else if (a.evaluationTime && a.evaluationTime !== 'Now') say('it prints only when its value changes in JasperReports; it is filled in later, so here it prints every time.');
+      else {
+        // a row whose band did not print does not count: the value prints again after it (it shows once too often, never too little)
+        const seen = c.when ? `Previous(${c.when}) AndAlso ` : '';
+        when.push(`${seen}((IsNothing(${v}) AndAlso IsNothing(Previous(${v}))) OrElse Previous(${v}) = (${v}))`);
+        it.Visibility = { Hidden: `=${orElse(when)}` };
+        if (c.when) say('it prints again after a row whose band is left out; JasperReports compares it with the last row printed.');
+        const change = a.printWhenGroupChanges, inner = groups[groups.length - 1];
+        const byGroup = groups.some(g => (exprOf(g, 'expression', 'groupExpression') || '').trim() === (exprOf(n.el, 'expression', 'textFieldExpression') || '').trim());
+        if (c.inDetail && groups.length && !byGroup && change !== inner.attrs.name) say('it prints when its value changes and at the start of each group; JasperReports prints it only when its value changes.');
+        if ((a.isPrintInFirstWholeBand ?? a.printInFirstWholeBand) === 'true') say('JasperReports prints it again at the top of each page; here it prints only when its value changes.');
+      }
+    }
+    if (!remove) return;
+    if ((c.depth || 0) > 0 || c.page) { if (when.length || v != null) say('JasperReports removes its line when nothing on it prints; here the line stays, empty.'); return; }
+    if (hidden === true) when.push('True');
+    if (v != null) when.push(`Len(Trim(JavaStr(${v}))) = 0${it.Style?.NullText ? '' : ` OrElse IsNothing(${v})`}`);
+    it.__blank = when.length ? orElse(when) : '';
   }
 
   /** @param {any} n @param {any} c */
@@ -857,26 +890,81 @@ function toRdlx(root, notes, charts, reportName, resolve) {
   /** a section element's band (JR6 <title><band>, JR7 <title height>) and its height */
   const bandOf = (sec) => { if (!sec) return null; const b = kid(sec, 'band'); return b || sec; };
   const bandH = (b) => Number(b?.attrs.height) || 0;
-  /** several bands (detail, group header/footer can hold more than one) stacked into one, each band's printWhen kept */
+  const box = (y, h, its, hidden) => ({ Type: 'rectangle', Name: `Band${++seq}`, Left: '0pt', Top: pt(y), Width: pt(colW), Height: pt(h), ReportItems: its, ...(hidden ? { Visibility: { Hidden: hidden } } : {}) });
+  const NO_HEIGHT = 0.01; // points: an item needs some height to be drawn
+  /**
+   * Parts stacked top to bottom: { h, items, hidden } (hidden: the condition that leaves the part out, with its space).
+   * A part that can go takes no height in the design: what is below stands at its top and moves down by what it shows.
+   * h: the height without the parts that can go; last: nothing follows the last part, so it keeps its place and height.
+   */
+  function pile(parts, last) {
+    let y = 0, moving = false;
+    const out = [];
+    parts.forEach((p, k) => {
+      if (p.hidden) {
+        const end = last && k === parts.length - 1;
+        out.push(end ? box(y, p.h, p.items, p.hidden) : box(y, NO_HEIGHT, [box(0, p.h, p.items)], p.hidden));
+        moving = true;
+        y += NO_HEIGHT;
+        return;
+      }
+      if (moving) { if (p.h > 0) out.push(box(y, p.h, p.items)); else out.push(...p.items.map(i => shift(i, y))); } // a box keeps the space below its last item
+      else for (const i of p.items) out.push(shift(i, y));
+      y += p.h;
+    });
+    return { h: y, items: out };
+  }
+  /** A band's items by lines, when lines can go (isRemoveLineWhenBlank): [{ h, items, hidden }], else null. */
+  function lines(its, h) {
+    if (!its.some(i => i.__blank)) return null;
+    const top = (i) => parseFloat(i.Top) || 0, bottom = (i) => top(i) + (parseFloat(i.Height) || 0);
+    const parts = [];
+    let at = 0, group = [], end = 0;
+    const flush = () => {
+      if (!group.length) return;
+      const t = Math.min(...group.map(top));
+      const goes = group.every(i => i.__blank);
+      if (!goes) for (const i of group) if (i.__blank) (i.__notes ||= []).push('JasperReports removes its line when nothing on it prints; other items share the line, so here it stays.');
+      const hidden = goes ? `=${group.map(i => `(${i.__blank})`).join(' AndAlso ')}` : undefined;
+      if (t > at) parts.push({ h: t - at, items: [] });
+      parts.push({ h: end - t, items: group.map(i => shift(i, -t)), hidden });
+      at = end; group = [];
+    };
+    for (const i of [...its].sort((p, q) => top(p) - top(q))) {
+      if (group.length && top(i) >= end - 0.01) flush();
+      if (!group.length) end = 0;
+      group.push(i); end = Math.max(end, bottom(i));
+    }
+    flush();
+    if (h > at) parts.push({ h: h - at, items: [] });
+    return parts;
+  }
+  /**
+   * The bands of a section (detail, group header and footer can hold more than one) as one. A band whose
+   * printWhenExpression is false takes no space; in the page header and footer, whose height is fixed, it leaves its space.
+   */
   function stack(sec, c) {
     const bands = sec ? (kids(sec, 'band').length ? kids(sec, 'band') : [sec]) : [];
+    const parts = bands.map(b => {
+      partSeq = 0;
+      const pw = exprOf(b, 'printWhenExpression');
+      const holder = {}, v = pw ? setting(pw, holder, 'the condition that prints the band', c) : undefined;
+      const its = items(b, v ? { ...c, when: `(${v.slice(1)})` } : c);
+      const h = bandH(b) || partSeq * PART_H;
+      const ls = c.page ? null : lines(its, h);
+      const inner = ls ? pile(ls, false) : { h, items: its };
+      for (const i of its) delete i.__blank;
+      if (pw && !v) { const o = box(0, inner.h, inner.items); Object.assign(o, holder); return { h: inner.h, items: [o] }; }
+      return { h: inner.h, items: inner.items, hidden: v && `=Not (${v.slice(1)})` };
+    });
+    if (!c.page) return { ...pile(parts, c.last), full: bands.reduce((t, b) => t + bandH(b), 0) };
     let y = 0;
     const out = [];
-    for (const b of bands) {
-      partSeq = 0;
-      const its = items(b, c);
-      const h = bandH(b) || partSeq * PART_H;
-      const pw = exprOf(b, 'printWhenExpression');
-      if (pw) {
-        /** @type {Record<string, any>} */
-        const box = { Type: 'rectangle', Name: `Band${++seq}`, Left: '0pt', Top: pt(y), Width: pt(colW), Height: pt(h), ReportItems: its };
-        const v = setting(pw, box, 'the condition that prints the band', c);
-        if (v) box.Visibility = { Hidden: `=Not (${v.slice(1)})` };
-        out.push(box);
-      } else for (const i of its) out.push(shift(i, y));
-      y += h;
+    for (const p of parts) {
+      if (p.hidden) { const o = box(y, p.h, p.items, p.hidden); o.__info = ['its band leaves its space empty when it does not print.']; out.push(o); } else out.push(...p.items.map(i => shift(i, y)));
+      y += p.h;
     }
-    return { h: y, items: out };
+    return { h: y, items: out, full: y };
   }
   /** a copy of an item tree with fresh names (names are unique in a report) */
   const rename = (i) => ({ ...i, Name: `${i.Name}_1`, ...(Array.isArray(i.ReportItems) ? { ReportItems: i.ReportItems.map(rename) } : {}) });
@@ -902,8 +990,8 @@ function toRdlx(root, notes, charts, reportName, resolve) {
   const pageFooter = stack(kid(root, 'pageFooter'), { page: true });
   const lastPageFooter = kid(root, 'lastPageFooter');
   if (lastPageFooter && bandH(bandOf(lastPageFooter))) note('The last page footer is not converted: every page gets the page footer.');
-  const summary = stack(kid(root, 'summary'), { band: 'summary' });
-  const detail = stack(kid(root, 'detail'), { inDetail: true, band: 'detail' });
+  const summary = stack(kid(root, 'summary'), { band: 'summary', last: true });
+  const detail = stack(kid(root, 'detail'), { inDetail: true, band: 'detail', last: true });
   for (const [k, what] of [['background', 'The background band (a watermark)'], ['noData', 'The "no data" band']]) if (kid(root, k) && bandH(bandOf(kid(root, k)))) note(`${what} is not converted.`);
   if (colHeader.items.length) note('The column header is printed at the top of every page, as part of the page header.');
 
@@ -918,7 +1006,7 @@ function toRdlx(root, notes, charts, reportName, resolve) {
       for (const n of G.__notes || []) note(n);
     }
     const h = stack(kid(g, 'groupHeader'), { band: 'gh', gi: gi + 1 });
-    const f = stack(kid(g, 'groupFooter'), { band: 'gf', gi: gi + 1 });
+    const f = stack(kid(g, 'groupFooter'), { band: 'gf', gi: gi + 1, last: true });
     G.Header = { Height: pt(h.h), ReportItems: h.items };
     G.Footer = { Height: pt(f.h), ReportItems: f.items };
     if (g.attrs.isStartNewPage === 'true' || g.attrs.startNewPage === 'true') G.Group.PageBreak = { BreakLocation: 'Between' };
@@ -927,7 +1015,8 @@ function toRdlx(root, notes, charts, reportName, resolve) {
     if (g.attrs.isStartNewColumn === 'true' || g.attrs.startNewColumn === 'true') note(`The group "${g.attrs.name}" starts a new column in JasperReports; here it does not.`);
     return G;
   });
-  const sorts = kids(root, 'sortField').map(s => {
+  /** The sort fields of the report or of a sub data set: its rows are sorted before anything reads them. */
+  const sortsOf = (ds) => kids(ds, 'sortField').map(s => {
     if (s.attrs.type === 'Variable') { note(`Rows are sorted by the variable ${s.attrs.name} in JasperReports; that sort is left out.`); return null; }
     return { Value: `=${fieldRef(s.attrs.name).s}`, Direction: s.attrs.order === 'Descending' ? 'Descending' : 'Ascending' };
   }).filter(Boolean);
@@ -941,7 +1030,7 @@ function toRdlx(root, notes, charts, reportName, resolve) {
   if (titleNewPage) body.push({ Type: 'rectangle', Name: `Break${++seq}`, Left: '0pt', Top: pt(y), Width: '0pt', Height: '0pt', PageBreakAtStart: true, ReportItems: [] });
   // Jasper prints the title above the page header on page 1: there the page and column headers follow the title in the
   // body (a copy), and the page header band starts on page 2
-  const headFirst = title.h > 0 && !titleNewPage && pageHeader.h + colHeader.h > 0;
+  const headFirst = title.full > 0 && !titleNewPage && pageHeader.h + colHeader.h > 0;
   if (headFirst) {
     const copy = (list, dy) => list.map(i => shift(rename(i), dy));
     body.push(...copy(pageHeader.items, y), ...copy(colHeader.items, y + pageHeader.h));
@@ -950,7 +1039,7 @@ function toRdlx(root, notes, charts, reportName, resolve) {
   const listH = detail.h + Groups.reduce((s, g) => s + (parseFloat(g.Header.Height) || 0) + (parseFloat(g.Footer.Height) || 0), 0);
   if (detail.items.length || Groups.length) {
     body.push({ Type: 'bandedlist', Name: DETAILS, DataSetName: MAIN, Left: '0pt', Top: pt(y), Width: pt(colW), Height: pt(listH),
-      Details: { Height: pt(detail.h), ReportItems: detail.items }, Groups, ...(sorts.length ? { SortExpressions: sorts } : {}) });
+      Details: { Height: pt(detail.h), ReportItems: detail.items }, Groups });
     y += listH;
   }
   const sumNewPage = A.isSummaryNewPage === 'true' || A.summaryNewPage === 'true';
@@ -1003,6 +1092,8 @@ function toRdlx(root, notes, charts, reportName, resolve) {
       for (const n of holder.__notes || []) note(n);
       if (v) set.Filters = [{ FilterExpression: v, Operator: 'Equal', FilterValues: ['=True'] }];
     }
+    const sorts = sortsOf(ds);
+    if (sorts.length) set.SortExpressions = sorts;
     DataSets.push(set);
   };
   const safeSet = (name, ds) => guarded(() => addSet(name, ds), (why) => note(`Data set "${name}": it could not be read (${why}); set its source and fields.`));
