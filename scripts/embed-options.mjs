@@ -82,7 +82,7 @@ export const bwipApart = { name: 'libs-apart', setup: (b) => {
   });
   // fontkit only inflates its Unicode tables: fflate does that in 3 KB, where pako brought its compressor too (36 KB)
   b.onResolve({ filter: /^pako$/ }, () => ({ path: 'pako', namespace: 'inflate-only' }));
-  b.onLoad({ filter: /.*/, namespace: 'inflate-only' }, () => ({ contents: "import { unzlibSync } from 'fflate'; export default { inflate: (d) => unzlibSync(d) };", loader: 'js', resolveDir: root }));
+  b.onLoad({ filter: /.*/, namespace: 'inflate-only' }, () => ({ contents: "import { unzlibSync } from 'fflate'; export default { inflate: (d) => unzlibSync(new Uint8Array(d)) };", loader: 'js', resolveDir: root }));
   b.onResolve({ filter: /^\.\/sfnt\.js$/ }, () => ({ path: 'sfnt', namespace: 'node-only' }));
   b.onLoad({ filter: /.*/, namespace: 'node-only' }, () => ({ contents: 'export const liteFont = () => null;', loader: 'js' }));
 } };
