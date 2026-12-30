@@ -5,7 +5,7 @@ import { ITEMS } from '../items/index.js';
 import { symbologyError } from '../items/barcode.js';
 import { rowCells } from '../items/cells.js';
 import { REPORT_SCHEMA } from './report.schema.js';
-import { inPoints, lengthErrors } from './lengths.js';
+import { inPoints, lengthErrors, points } from './lengths.js';
 import { toDate, validLocale } from '../expr/format.js';
 import { PAGE_SIZES, normalizePageSize, resolvePage } from '../units.js';
 
@@ -34,6 +34,7 @@ function looksLikeLink(it) {
   return b > 150 && b > r + 60 && b > g + 30; // a blue: #2563eb, #0000ee, #1a0dab
 }
 /** Report-level properties. */
+const FIELD_TYPES = [...REPORT_SCHEMA.$defs.Field.properties.type.enum, 'list', 'object'];
 const DEF_KEYS = new Set(('$schema name description locale currency timeZone page parameters dataSources dataSets styles sections functions layers '
   + 'images theme themeDef master nullPropagation caseSensitive naturalSort nullOrder collation arithmetic bandRows version id tags author folder '
   + 'stylesheet parts partProperties dashboard comment notes customCode libraries liveParameters parameterLayout drafts history nonFinite').split(' '));
@@ -51,14 +52,23 @@ const SORT_ALIAS = { expr: 'by', expression: 'by', field: 'by', direction: 'dir'
 /** Warnings for a style object: an unknown colour name, a numeric format code with a stray letter. */
 /** Style properties the schema lists (it allows others: the engine reads a few more, e.g. direction). */
 const STYLE_KEYS = Object.keys(REPORT_SCHEMA.$defs.Style.properties);
+/** Style properties that are one of a few words. @type {[string, string[]][]} */
+const STYLE_WORDS = [['textAlign', ['left', 'center', 'right', 'justify', 'auto', 'start', 'end', 'general']], ['verticalAlign', ['top', 'middle', 'bottom']], ['fontWeight', ['normal', 'bold']], ['fontStyle', ['normal', 'italic']]];
 function styleIssues(st, label, out) {
   if (!st || typeof st !== 'object' || Array.isArray(st)) return;
   // a near miss of a style property ("fontWieght") is ignored silently otherwise; another name may be read, so says nothing
   for (const k in st) { const g = !STYLE_KEYS.includes(k) && didYouMean(k, STYLE_KEYS); if (g) out.push(`${label}: unknown style property "${k}" (did you mean "${g}"?); it is ignored`); }
+  for (const [k, list] of STYLE_WORDS) {
+    const v = st[k];
+    if (typeof v !== 'string' || !v || v.startsWith('=') || list.includes(v) || (k === 'fontWeight' && Number(v) > 0)) continue;
+    out.push(`${label}: ${k} "${v}" is not one of ${list.join(', ')}${v === 'centre' || (v === 'center' && k === 'verticalAlign') ? ` (did you mean "${k === 'textAlign' ? 'center' : 'middle'}"?)` : ''}; it is ignored`);
+  }
+  if (typeof st.fontSize === 'string' && !st.fontSize.startsWith('=') && !(Number(points(st.fontSize)) > 0)) out.push(`${label}: fontSize "${st.fontSize}" is not a size (a number of points, or such as "12pt"); it is ignored`);
   for (const k of COLOUR_KEYS) {
     const v = st[k];
     if (typeof v !== 'string' || v.startsWith('=')) continue;
     const s = v.trim().toLowerCase();
+    if (s.startsWith('#') && !/^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/.test(s)) out.push(`${label}: "${v}" is not a hex colour (#rgb or #rrggbb), so it is not drawn`);
     if (!/^[a-z]+$/.test(s) || COLOUR_NAMES.includes(s) || s === 'none' || s === 'transparent') continue;
     const g = didYouMean(s, COLOUR_NAMES);
     out.push(`${label}: "${v}" is not a colour name the report can draw${g ? ` (did you mean "${g}"?)` : ''}; use a name such as "red" or a hex colour such as "#dc2626"`);
@@ -224,6 +234,7 @@ export function validate(def0) {
       if (d.relation.path != null && typeof d.relation.path !== 'string') errors.push(`Data set "${d.name}": the relation path must be text, e.g. $.items[*]`);
     } else if (!srcNames.has(d.source)) errors.push(`Data set "${d.name}" uses the source "${d.source}", which does not exist`);
     dsNames.add(d.name);
+    for (const f of Array.isArray(d.fields) ? d.fields : []) if (f?.type && !FIELD_TYPES.includes(f.type)) { const g = didYouMean(String(f.type), FIELD_TYPES); if (g) warnings.push(`Data set "${d.name}": the field "${f.name}" has the type "${f.type}", which is not one (did you mean "${g}"?); it is ignored`); }
     if (Array.isArray(d.sort)) sortIssues(d.sort, `Data set "${d.name}"`, warnings, known);
     if (Array.isArray(d.filters)) { filterIssues(d.filters, `Data set "${d.name}"`, warnings); filterShape(d.filters, `Data set "${d.name}"`, errors); }
   }
@@ -337,6 +348,14 @@ export function validate(def0) {
     }
   }
   for (const e of new Set(refErrors)) { errors.push(e); exprErrors.push(e); }
+  // off the paper, or in a band below its end: drawn where nobody sees it, or over the body
+  const pg0 = resolvePage(def.page), sets = (Array.isArray(def.dataSets) ? def.dataSets : []).filter(d => d?.name);
+  for (const [where, items] of lists) for (const it of Array.isArray(items) ? items : []) {
+    const label = it?.name || it?.type;
+    if (typeof it?.x === 'number' && typeof it.w === 'number' && it.w > 0 && it.x + it.w <= -pg0.margins.left) warnings.push(`${label}: it is off the left edge of the page (x is ${it.x}), so it is not seen`);
+    if (where !== 'body' && !Array.isArray(body) && typeof it?.y === 'number' && it.y >= Number(def.sections[where]?.height) && Number(def.sections[where]?.height) > 0) warnings.push(`${label}: it starts below its ${where === 'pageHeader' ? 'page header' : 'page footer'} (y is ${it.y}, the band is ${def.sections[where].height} high), so it is drawn over what comes next; make the band higher`);
+    if (it?.type === 'table' && !it.dataSet && sets.length > 1 && JSON.stringify(it.detail ?? '').includes('Fields.')) warnings.push(`${label}: it names no dataSet, and the report has ${sets.length}; add one, e.g. "dataSet": "${sets[0].name}"`);
+  }
   // functions an expression calls that do not exist, anywhere in the report (items, data sets, parameters, functions)
   const custom = new Set((Array.isArray(def.functions) ? def.functions : []).map(f => String(f?.name ?? '').toLowerCase()));
   const callErr = (label, msg) => { const e = `${label}: ${msg}`; if (!errors.includes(e)) { errors.push(e); exprErrors.push(e); checkOnly.push(e); } };
@@ -513,6 +532,7 @@ function layoutIssues(it, label, out) {
   it.columns.forEach((/** @type {any} */ c, /** @type {number} */ i) => { if (typeof c?.width === 'number' && c.width < 0) out.push(`${label}: column ${i + 1} is ${c.width} wide, so it is not drawn; give it a positive width`); });
   for (const k of ['header', 'detail', 'footer']) for (const row of Array.isArray(it[k]) ? it[k] : []) {
     const used = Array.isArray(row?.cells) ? row.cells.findLastIndex((/** @type {any} */ c) => c != null && !(c && typeof c === 'object' && !Object.keys(c).length)) + 1 : 0; // null: a placeholder
+    for (const c of Array.isArray(row?.cells) ? row.cells : []) if (c?.style) styleIssues(c.style, `${label} ${k} cell`, out);
     if (n && used > n) out.push(`${label}: a ${k} row has ${used} cells and the table ${n} column${n > 1 ? 's' : ''}, so the last ${used - n > 1 ? `${used - n} are` : 'one is'} not drawn; add columns`);
   }
 }

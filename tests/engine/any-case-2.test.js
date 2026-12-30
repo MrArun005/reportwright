@@ -131,3 +131,18 @@ describe.skipIf(!fs.existsSync('public/fonts/cjk/NotoEmoji.ttf'))('emoji of seve
     expect(m.pages[0].items.flatMap(i => (i.lines || []).flatMap(l => l.runs || [])).filter(r => r.font === 'NotoEmoji').map(r => r.text)).toEqual(['😀']);
   });
 });
+
+describe('small slips are said', () => {
+  const said = (d) => validate(d).warnings.join('\n');
+  it.each([[{ textAlign: 'centre' }, 'did you mean "center"'], [{ verticalAlign: 'center' }, 'did you mean "middle"'], [{ fontWeight: 'bolld' }, 'fontWeight "bolld"'], [{ fontSize: 'big' }, 'fontSize "big"'], [{ color: '#12' }, 'not a hex colour']])('style %j', (style, what) => {
+    expect(said(def([box('x', { style })]))).toContain(what);
+    expect(said(def([table({ detail: [{ cells: [{ value: 1, style }, { value: 2 }] }] })]))).toContain(what);
+  });
+  it('right ones are not', () => { expect(said(def([box('x', { style: { textAlign: 'right', verticalAlign: 'middle', fontWeight: '600', fontStyle: 'italic', fontSize: '12pt', color: '#1f4e79' } })]))).toBe(''); });
+  it('off the page, below the band, no data set of several, a field type', () => {
+    expect(said(def([box('x', { x: -400 })]))).toContain('off the left edge');
+    expect(said(def([], { sections: { pageHeader: { height: 30, items: [box('x', { y: 50 })] }, body: { items: [] } } }))).toContain('starts below its page header');
+    const two = def([table({ dataSet: undefined })]); two.dataSets.push({ name: 'e', source: 's' }); expect(said(two)).toContain('names no dataSet');
+    const f = def([table()]); f.dataSets[0].fields = [{ name: 'a', type: 'nummber' }]; expect(said(f)).toContain('did you mean "number"');
+  });
+});
