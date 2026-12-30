@@ -53,4 +53,6 @@ file's order. A chart legend is under the chart (a note says when it was elsewhe
 | Many reports in parallel (thread pool) | `createPool({ workers })` from `@reportleaf/engine/pool` |
 
 Arithmetic follows SSRS (decimal) by default; an imported Jasper report gets `"arithmetic": "double"` and Java's null
-ordering and collation, so totals and sort order match what Jasper printed.
+ordering and collation, so totals and sort order match what Jasper printed. One difference is not noted by the import:
+`$F{x} == 0` is true for a null field in ReportLeaf and not in Jasper; write `Not IsNothing(Fields.x) And Fields.x = 0`.
+Compare every imported report with the original before you use it.

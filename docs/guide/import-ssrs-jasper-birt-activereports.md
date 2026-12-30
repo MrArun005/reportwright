@@ -1,6 +1,8 @@
 # Import SSRS, JasperReports, BIRT and ActiveReports files
 
-Bring existing reports into ReportLeaf. Import SSRS `.rdl` or `.rdlc`, JasperReports `.jrxml`, BIRT `.rptdesign`, or ActiveReportsJS `.rdlx-json`. Each import lists every item it could not keep exactly, so you can see what to fix.
+Bring existing reports into ReportLeaf. Import SSRS `.rdl` or `.rdlc`, JasperReports `.jrxml`, BIRT `.rptdesign`, or ActiveReportsJS `.rdlx-json`. Each import lists the items it knows it could not keep exactly, so you can see what to fix.
+
+**Compare every imported report with the original before you use it.** The import is a head start, not an automatic migration: reports that calculate in JavaScript, Java or VB code of their own, and SSRS files of the 2003 format, need work by hand, and a difference can go unlisted.
 
 ## In the UI
 
