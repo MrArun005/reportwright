@@ -99,6 +99,24 @@ try {
   for (const f of ['pdf', 'xlsx', 'docx', 'pptx', 'html', 'csv', 'json']) assert.ok(await p.getByTestId(`export-${f}`).isVisible(), f);
   await p.keyboard.press('Escape');
   assert.equal(await p.getByTestId('export-pdf').isVisible(), false);
+  // the bar wraps at some widths and leaves Export at the start edge: its menu must still be inside the viewer
+  const size = p.viewportSize();
+  const cut = [];
+  for (let width = 700; width <= 1400; width += 50) {
+    await p.setViewportSize({ width, height: 800 });
+    await p.waitForTimeout(100);
+    if (!(await p.getByTestId('export-menu').isVisible())) continue; // phone layout: in the "more" menu
+    await p.getByTestId('export-menu').click();
+    const box = await p.locator('.vdrop').evaluate((m) => {
+      const v = m.closest('.viewer').getBoundingClientRect(), r = m.parentElement.getBoundingClientRect();
+      const left = r.left + m.offsetLeft;
+      return { ok: left >= v.left && left + m.offsetWidth <= v.right, left };
+    });
+    if (!box.ok) cut.push({ width, left: Math.round(box.left) });
+    await p.keyboard.press('Escape');
+  }
+  assert.deepEqual(cut, [], 'the Export menu is inside the viewer at every width');
+  await p.setViewportSize(size);
   await p.getByRole('document', { name: 'Page 1 of 3' }).waitFor();
   await p.getByTestId('viewer-sidebar').click();
   assert.equal(await p.locator('.vthumb').count(), 3);

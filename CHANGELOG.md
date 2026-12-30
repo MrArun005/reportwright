@@ -19,6 +19,10 @@ All `@reportwright/*` packages (formerly `@pagewrightjs/*`) share one version. T
 - Safari (WebKit): Ctrl/Cmd+V pastes items in the embedded designer. WebKit sends that paste to the embed's host
   element, and the designer ignored it.
 
+### Viewer
+- The Export menu is no longer cut off at the edge when the toolbar wraps (for example the designer's Preview in a
+  1280 px window).
+
 ## 1.0.1 — 2026-10-19
 
 Fixes from two testers' reports on 1.0.0: an early tester's, and a designer tester's (the issue numbers below are that

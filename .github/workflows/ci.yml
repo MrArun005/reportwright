@@ -4,7 +4,7 @@ permissions:
   contents: read
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       TZ: Asia/Kolkata
       # the SQL storage, replica, permission and audit suites run against real databases (they skip without these)
@@ -69,7 +69,7 @@ jobs:
 
   designer-e2e:
     # tests/e2e/designer-*.spec.js: the designer and viewer from the embed build, driven by mouse and keyboard
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -92,7 +92,7 @@ jobs:
         with: { name: 'designer-e2e-${{ matrix.browser }}', path: test-results, if-no-files-found: ignore }
 
   verapdf:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -111,7 +111,7 @@ jobs:
           TMPDIR: /tmp
 
   e2e:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: test
     env:
       TZ: Asia/Kolkata
