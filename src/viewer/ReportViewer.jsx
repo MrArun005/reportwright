@@ -402,6 +402,14 @@ export default function ReportViewer({ definition: rootDef, reportId: rootReport
     scroller.current.scrollTo({ top: topOf(el) + Math.max(0, y * scale - 40) });
     setCurrent(page);
   };
+  // the Export menu ends at its button's end; when the bar wraps and that would cut it off, it starts at the start
+  useLayoutEffect(() => {
+    const m = emenu && root.current?.querySelector('.vdrop');
+    if (!m) return;
+    const v = root.current.getBoundingClientRect(), b = m.parentElement.getBoundingClientRect();
+    const rtl = getComputedStyle(m).direction === 'rtl';
+    m.classList.toggle('from-start', rtl ? b.left + m.offsetWidth > v.right : b.right - m.offsetWidth < v.left);
+  }, [emenu]);
   // single page view: after the page changes, show the point asked for (a search hit, a bookmark), else the top
   useLayoutEffect(() => {
     const sc = scroller.current;

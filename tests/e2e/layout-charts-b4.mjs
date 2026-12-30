@@ -11,10 +11,12 @@ const step = (s) => console.log('·', s);
 fs.mkdirSync('/tmp/shots', { recursive: true });
 
 const tb = (name, value, x, y, w = 200) => ({ type: 'textbox', name, x, y, w, h: 16, value });
+/** a date n days from today: the Gantt's Today line is drawn only when today is near the tasks */
+const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
 const rows = Array.from({ length: 40 }, (_, i) => ({
   task: `Task ${(i % 6) + 1}`, team: ['UX', 'Eng', 'QA'][i % 3], amount: ((i * 37) % 90) + 10, change: i % 4 === 1 ? -((i * 7) % 40) : (i * 13) % 50,
   // around the run date (the today line shows when today is inside or near the bars' range)
-  start: `2026-${String(8 + (i % 3)).padStart(2, '0')}-${String(1 + (i % 20)).padStart(2, '0')}`, end: `2026-${String(9 + (i % 3)).padStart(2, '0')}-${String(1 + (i % 25)).padStart(2, '0')}`,
+  start: day(-60 + 30 * (i % 3) + (i % 20)), end: day(-30 + 30 * (i % 3) + (i % 25)),
 }));
 const data = { dataSources: [{ name: 'src', type: 'json', data: { rows } }],
   dataSets: [{ name: 'Work', source: 'src', path: '$.rows[*]', fields: [{ name: 'task', type: 'string' }, { name: 'team', type: 'string' }, { name: 'amount', type: 'number' }, { name: 'change', type: 'number' }, { name: 'start', type: 'date' }, { name: 'end', type: 'date' }] }] };

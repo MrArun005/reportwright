@@ -93,3 +93,26 @@ Engine, expressions, data sources, text box / image / line / shape / table, pagi
 9. **No visual regression tests in the browser.** The PDF is checked against the page model; the SVG viewer is checked by e2e text assertions, not pixel compares.
 11. **Fonts and scripts: any uploaded font (TTF/OTF/WOFF/WOFF2); Hindi, Arabic, Hebrew shaped by HarfBuzz with bidi, CJK through an uploaded font** — viewer SVG and PDF match within 1 px on the Hindi proof report (`reports/loan-statement-hindi.pw.json`). Not yet: other Indic scripts have no bundled fallback (upload a font). Vertical CJK (`tb-rl`) is built.
 10. **Some sample reports were made by scripts** (`scripts/make-*.mjs`), not by hand in the designer. All features they use are in the designer, and the e2e tests build reports through the UI.
+
+## Snapshot of 5 Oct 2026 (before 1.0, moved from the README)
+
+Earlier numbers from a local harness (`~/pw-bench`, not in this repository, so not reproducible from here); the [GitHub-run benchmark in the README](../README.md#benchmarks) is the reference.
+
+**Measured against other engines** (same reports, same data, same Apple M2 laptop; harness in `~/pw-bench`, numbers indicative, not a published benchmark):
+
+| 50,000-row report | ReportWright (Node) | JasperReports | BIRT |
+|---|---|---|---|
+| PDF end to end | ~1.0–1.2 s | ~2.2–2.4 s | ~2.3–2.9 s |
+| Pagination only | ~0.45–0.56 s | ~0.51–0.60 s | – |
+| PDF size (962 pages) | 2.28 MB | 3.70 MB | 3.47 MB |
+| Peak memory (after the memory work) | ~0.76–0.83 GB | ~0.8–0.95 GB | ~0.57–0.69 GB |
+
+ActiveReportsJS did not finish the 50,000-row reports within 10 minutes; ReportWright renders its charts report ~60× faster and invoices ~25× faster. Telerik, DevExpress, Bold Reports and Stimulsoft were not tested: their licences forbid benchmarking by a competitor.
+
+**Independent code-only review (5 Oct):** 6.7 / 10 on features, 6.3 overall (no outside users yet). Strong: speed, PDF output, embedding, deny-by-default security. The ranked fix list from five specialist reviews (security, engine correctness, architecture, UX) is being worked through.
+
+**In progress on `main`:** server stability (SQLite isolation, login throttling, safe default report permissions, memory-aware render pool, logging and health checks), 21 silent wrong-result fixes against SSRS semantics, Designer and viewer accessibility and usability, a conditional formatting wizard, a visual SQL query builder and native Excel charts.
+
+**Not released:** SQL Server, PostgreSQL, Oracle, Snowflake and BigQuery data sources and stored procedures (Oracle is experimental, BigQuery is tested against an emulator only, Snowflake is built, not live-tested; see `docs/DATA-SQL.md`); the audit log's hash chain is beta. **Deferred:** running SSRS custom VB `Code`, and page-at-a-time streaming layout for millions of rows.
+
+**Breaking change:** `render()` keeps table data for Excel, CSV, Word, interactive HTML and accessible PDF only with `render(def, { exportData: true })`; the built-in server, CLI and viewer pass it. After upgrading, re-save SQL reports once in the Designer.

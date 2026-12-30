@@ -18,7 +18,7 @@ permissions:
   contents: read
 jobs:
   pack:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -100,7 +100,7 @@ jobs:
         with: { name: qa-compat-part-build-windows, path: qa-out/*.jsonl, if-no-files-found: ignore }
 
   bundlers:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
       QA_SHARD: bundlers
@@ -141,7 +141,7 @@ jobs:
         with: { name: qa-compat-part-bundlers, path: qa-out/*.jsonl, if-no-files-found: ignore }
 
   browsers:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
       fail-fast: false
@@ -178,7 +178,7 @@ jobs:
   results:
     needs: [pack, install, build-windows, bundlers, browsers]
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: { ref: '${{ inputs.ref }}', sparse-checkout: scripts }

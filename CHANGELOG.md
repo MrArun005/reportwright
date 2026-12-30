@@ -21,6 +21,10 @@ All `@reportwright/*` packages (formerly `@pagewrightjs/*`) share one version. T
 - A paste made while the clipboard had not yet answered a copy it then refused no longer makes the next paste bring
   that copy back in place of a newer one from another tab (found by the nightly property tests, seed 3171775530).
 
+### Viewer
+- The Export menu is no longer cut off at the edge when the toolbar wraps (for example the designer's Preview in a
+  1280 px window).
+
 ## 1.0.1 — 2026-10-19
 
 Fixes from two testers' reports on 1.0.0: an early tester's, and a designer tester's (the issue numbers below are that
