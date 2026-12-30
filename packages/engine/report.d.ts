@@ -189,6 +189,8 @@ export interface Table extends ItemBase {
 }
 export interface Container extends ItemBase {
   type: 'container';
+  /** its items lie over each other: drawn in the order of the list, the last on top */
+  layered?: boolean;
   items: Item[];
 }
 export interface List extends ItemBase {
@@ -322,6 +324,8 @@ export interface Chart extends ItemBase {
   showTotal?: boolean;
   /** total bar label */
   totalLabel?: string;
+  /** the total's label */
+  totalStyle?: Style;
   /** total colour */
   totalColor?: string;
   /** bar start (date or number) */
@@ -473,6 +477,14 @@ export interface PivotValue {
   value: Expr;
   name?: string;
   label?: string;
+  /** the formula of its total cells, when it is not value */
+  totalValue?: Expr;
+  /** shown where a row and a column have no data (blank when absent) */
+  empty?: Expr;
+  /** the value's cells in the total rows */
+  totalStyle?: Style;
+  /** the value's cells in the total columns (bold when absent) */
+  columnTotalStyle?: Style;
   format?: string;
   show?: 'value' | 'percentOfTotal' | 'percentOfRow' | 'percentOfColumn';
   width?: number;
@@ -501,6 +513,7 @@ export interface Matrix extends ItemBase {
   repeatHeader?: boolean;
   headerStyle?: Style;
   cellStyle?: Style;
+  cornerStyle?: Style;
   totalStyle?: Style;
 }
 export interface Subreport extends ItemBase {
@@ -524,6 +537,8 @@ export interface Band {
   items: Item[];
   printOnFirstPage?: boolean;
   printOnLastPage?: boolean;
+  /** page header and footer: in a subreport, printed once, before and after its body (left out when absent) */
+  printInSubreport?: boolean;
   columns?: {
     count: number;
     gap?: number;

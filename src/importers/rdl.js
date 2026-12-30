@@ -369,7 +369,7 @@ function toRdlx(root, notes, year, resolve) {
       if (isExpr(v)) { note(`a text run's ${k} is set by an expression, which rich text does not support; the default is used.`); continue; }
       v = String(v);
       if (k === 'FontWeight') v = /bold|black|heavy|[6-9]00/i.test(v) ? 'bold' : 'normal';
-      if (k === 'TextDecoration') v = /line/i.test(v) ? 'line-through' : /under/i.test(v) ? 'underline' : 'none';
+      if (k === 'TextDecoration') v = /under/i.test(v) ? 'underline' : /through/i.test(v) ? 'line-through' : 'none';
       if (k === 'FontStyle') v = /italic/i.test(v) ? 'italic' : 'normal';
       out.push(`${prop}:${v.replace(/[;"<>]/g, '')}`);
     }

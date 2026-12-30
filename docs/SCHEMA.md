@@ -202,6 +202,7 @@ Also has every property of [ItemBase](#itembase).
 | Property | Type | Required | Description |
 |---|---|---|---|
 | `type` | "container" | yes |  |
+| `layered` | boolean |  | its items lie over each other: drawn in the order of the list, the last on top |
 | `items` | [Item](#item)[] | yes |  |
 
 ## List
@@ -312,6 +313,7 @@ Also has every property of [ItemBase](#itembase).
 | `waterfallTotals` | Expr |  | subtotal bar when (e.g. =Fields.isTotal) |
 | `showTotal` | boolean |  | total bar at the end |
 | `totalLabel` | string |  | total bar label |
+| `totalStyle` | [Style](#style) |  | the total's label |
 | `totalColor` | string |  | total colour |
 | `ganttStart` | Expr |  | bar start (date or number) |
 | `ganttEnd` | Expr |  | bar end (date or number) |
@@ -487,6 +489,10 @@ Also has every property of [ItemBase](#itembase).
 | `value` | Expr | yes |  |
 | `name` | string |  |  |
 | `label` | string |  |  |
+| `totalValue` | Expr |  | the formula of its total cells, when it is not value |
+| `empty` | Expr |  | shown where a row and a column have no data (blank when absent) |
+| `totalStyle` | [Style](#style) |  | the value's cells in the total rows |
+| `columnTotalStyle` | [Style](#style) |  | the value's cells in the total columns (bold when absent) |
 | `format` | string |  |  |
 | `show` | "value" \\| "percentOfTotal" \\| "percentOfRow" \\| "percentOfColumn" |  |  |
 | `width` | number |  |  |
@@ -518,6 +524,7 @@ Also has every property of [ItemBase](#itembase).
 | `repeatHeader` | boolean |  |  |
 | `headerStyle` | [Style](#style) |  |  |
 | `cellStyle` | [Style](#style) |  |  |
+| `cornerStyle` | [Style](#style) |  |  |
 | `totalStyle` | [Style](#style) |  |  |
 
 ## Subreport
@@ -554,6 +561,7 @@ One of: [TextBox](#textbox), [RichText](#richtext), [Image](#image), [Line](#lin
 | `items` | [Item](#item)[] | yes |  |
 | `printOnFirstPage` | boolean |  |  |
 | `printOnLastPage` | boolean |  |  |
+| `printInSubreport` | boolean |  | page header and footer: in a subreport, printed once, before and after its body (left out when absent) |
 | `columns` | { count, gap } |  |  |
 
 ## BodySection

@@ -67,7 +67,10 @@ const LITS = {
   align: (s) => ALIGN[String(s).toLowerCase()] ?? s,
   fontStyle: (s) => (/italic|oblique/i.test(s) ? 'italic' : 'normal'),
   format: (s) => formatOf(s) ?? '',
+  size: (s) => (/^[\d.]+(pt|in|cm|mm|pc|px)?$/i.test(s) ? String(toPt(s, 10)) : s),
+  deco: (s) => DECO[String(s).toLowerCase()] ?? 'none',
 };
+const DECO = { underline: 'underline', doubleunderline: 'underline', linethrough: 'line-through' };
 
 /** Field and parameter names become identifiers, so they read as Fields.x everywhere. */
 export const safeName = (n) => { let s = String(n ?? '').replace(/[^A-Za-z0-9_]/g, '_'); if (/^\d/.test(s)) s = '_' + s; return s || '_'; };
@@ -645,6 +648,30 @@ export function translateExpression(src, opt = {}) {
   }
 }
 
+/**
+ * What a matrix cell with no rows shows: its expression with every aggregate as the original product reads it over no rows
+ * (Nothing; a count, and in JasperReports a sum, is 0). Undefined when that is a blank, which a matrix shows anyway.
+ */
+function emptyValue(src, zeroSum, scopes) {
+  if (!isExpr(src)) return undefined;
+  const zero = zeroSum ? /^(count\w*|sum)$/i : /^count\w*$/i;
+  let bare = false;
+  /** @returns {any} */
+  const walk = (n, top) => {
+    if (!n || typeof n !== 'object') return n;
+    if (Array.isArray(n)) return n.map(x => walk(x, false));
+    if (n.k === 'call' && n.fn?.k === 'id' && AGG_RE.test(`${n.fn.name}(`)) { const z = zero.test(n.fn.name); if (top && !z) bare = true; return z ? { k: 'num', v: 0 } : { k: 'null' }; }
+    return Object.fromEntries(Object.entries(n).map(([k, v]) => [k, walk(v, false)]));
+  };
+  try {
+    const ast = walk(vbParse(src.trimStart().slice(1)), true);
+    // without a test, an operation on Nothing is a blank
+    if (bare || (!zeroSum && !/\b(IIF|Switch|IsNothing|Is\s+Nothing|Choose)\b/i.test(src))) return undefined;
+    const v = '=' + em(ast, { notes: [], scopes }, true).s;
+    return v === '=null' || checkValue(v) ? undefined : v;
+  } catch { return undefined; }
+}
+
 const isExpr = (v) => typeof v === 'string' && v.trimStart().startsWith('=');
 /** The body of a ReportLeaf value as an expression: "=x" → "(x)", "text" → "\"text\"". */
 const inner = (v) => (typeof v === 'string' && v.startsWith('=') ? `(${v.slice(1)})` : typeof v === 'string' ? q(v) : String(v));
@@ -828,7 +855,9 @@ function textStyle(st, cx, t, ctx, { box = false } = {}) {
   if (!box) {
     if (isExpr(st.FontFamily)) t.approx('its font is set by an expression; the default font is used.');
     set('fontFamily', fontFamily(st.FontFamily, cx));
-    set('fontSize', styleVal(st.FontSize, cx, t, ctx, 'font size', (v) => toPt(v, undefined)));
+    // a size chosen between literals (IIF(x, "14pt", "6pt")) works; one built from data ("…" & "pt") may not be a number
+    const chosen = isExpr(st.FontSize) && /^\s*=\s*(IIF|Switch|Choose)\s*\(/i.test(st.FontSize) && !/"\s*&|&\s*"/.test(st.FontSize);
+    set('fontSize', styleVal(st.FontSize, cx, t, ctx, 'font size', (v) => toPt(v, undefined), chosen ? 'size' : undefined));
     set('fontWeight', styleVal(st.FontWeight, cx, t, ctx, 'font weight', weightOf, 'weight'));
     set('fontStyle', styleVal(st.FontStyle, cx, t, ctx, 'font style', (v) => (/italic|oblique/i.test(v) ? 'italic' : undefined), 'fontStyle'));
     set('color', styleVal(st.Color, cx, t, ctx, 'colour', hexColor, 'color'));
@@ -843,7 +872,7 @@ function textStyle(st, cx, t, ctx, { box = false } = {}) {
     }
     if (/^(nowrap|none)$/i.test(String(st.WrapMode || ''))) out.wrap = false;
     const deco = String(st.TextDecoration || '').toLowerCase();
-    if (isExpr(st.TextDecoration)) t.approx('its text decoration is set by an expression; it is not drawn.');
+    if (isExpr(st.TextDecoration)) set('textDecoration', styleVal(st.TextDecoration, cx, t, ctx, 'text decoration', undefined, 'deco'));
     else if (deco === 'underline' || deco === 'doubleunderline') set('textDecoration', 'underline');
     else if (deco === 'linethrough') set('textDecoration', 'line-through');
     else if (deco && deco !== 'none') t.approx(`its ${deco} is not drawn.`);
@@ -883,6 +912,44 @@ function convertItems(list, cx, ctx) {
   for (const { ar } of sorted) {
     const it = convertItem(ar, cx, ctx);
     if (it) out.push(it);
+  }
+  return layers(out, cx);
+}
+
+/** Items that are drawn whole, wherever they are (no rows, no page breaks inside). */
+const WHOLE = (i) => /^(textbox|richtext|shape|line|image|barcode|checkbox)$/.test(i.type) || (i.type === 'container' && !!i.items.length && i.items.every(WHOLE) && !i.pageBreakBefore && !i.pageBreakAfter);
+const COVERS = (i) => i.type === 'image' || (typeof i.style?.fill === 'string' && i.style.fill !== 'none') || (!!i.style?.backgroundColor && i.style.backgroundColor !== 'transparent') || (i.type === 'container' && i.items.some(COVERS));
+/**
+ * Items over each other: the original draws them in the file's order (the last on top), ReportLeaf from the top down.
+ * Where that shows (one of them is opaque), they go in a layered container, which keeps the file's order. So does an
+ * item that starts above its band (a negative top), which would fall out of the page.
+ */
+function layers(items, cx) {
+  if (items.length > 500) return items;
+  const drawnFirst = (a, b) => a.y - b.y || a.x - b.x;
+  const meet = (a, b) => a.x < b.x + b.w - 0.01 && b.x < a.x + a.w - 0.01 && a.y < b.y + b.h - 0.01 && b.y < a.y + a.h - 0.01;
+  /** @type {Set<any>} */
+  const wrong = new Set();
+  items.forEach((b, j) => {
+    if (b.y < 0 && WHOLE(b)) wrong.add(b);
+    for (let i = 0; i < j; i++) {
+      const a = items[i];
+      if (drawnFirst(a, b) <= 0 || !meet(a, b) || !(COVERS(a) || COVERS(b))) continue;
+      if (WHOLE(a) && WHOLE(b)) { wrong.add(a); wrong.add(b); } else cx.warn(`${b.name}: it lies over "${a.name}" in the original; here "${a.name}" may cover it.`);
+    }
+  });
+  if (!wrong.size) return items;
+  let out = items;
+  while (wrong.size) {
+    // the items over or under it, and those over or under them
+    const first = [...wrong][0], group = new Set([first]);
+    for (const a of group) for (const b of out) if (!group.has(b) && WHOLE(b) && meet(a, b)) group.add(b);
+    const list = out.filter(i => group.has(i));
+    for (const i of list) wrong.delete(i);
+    const x = list.reduce((m, i) => Math.min(m, i.x), Infinity), y = Math.max(0, list.reduce((m, i) => Math.min(m, i.y), Infinity));
+    const box = { type: 'container', name: uniq(cx, 'Layers', true), x, y, w: r2(list.reduce((m, i) => Math.max(m, i.x + i.w), 0) - x), h: r2(Math.max(0.01, list.reduce((m, i) => Math.max(m, i.y + i.h), 0) - y)), layered: true, keepTogether: false,
+      style: {}, items: list.map(i => ({ ...i, x: r2(i.x - x), y: r2(i.y - y) })) };
+    out = out.flatMap(i => (i === list[0] ? [box] : group.has(i) ? [] : [i]));
   }
   return out;
 }
@@ -2083,9 +2150,18 @@ function tablixMatrix(ar, cx, ctx) {
     /** @type {Record<string, any>} */
     const v = { value: vi ? ex(cx, t, vi.Value ?? '', rctx, { what: 'its cell value' }) ?? '=Count(Fields)' : '=Count(Fields)' };
     // a value column (or row, or its text box) hidden by a condition: its values are blank then
-    const hv = hiddenRow([rLeaf, cm].filter(m => m && !isDyn(m)).map(m => ({ v: m.Visibility })).concat({ v: vi?.Visibility }), `the value "${cm.Header?.Item?.Value ?? vi?.Name ?? ''}"`, cx, t, rctx);
+    const valueName = (!isDyn(cm) && !isExpr(cm.Header?.Item?.Value) && cm.Header?.Item?.Value) || vi?.Name || '';
+    const hv = hiddenRow([rLeaf, cm].filter(m => m && !isDyn(m)).map(m => ({ v: m.Visibility })).concat({ v: vi?.Visibility }), `the value "${valueName}"`, cx, t, rctx);
     const shows = v.value;
-    if (hv === true) { v.value = '=null'; } else if (hv) { v.value = `=IIF(${inner(hv)}, null, ${inner(shows)})`; t.approx(`the value "${cm.Header?.Item?.Value ?? vi?.Name ?? ''}" is hidden by a condition: its cells are blank then, but keep their place.`); }
+    const none = vi && emptyValue(vi.Value, ar.__sumZero === true, cx.scopes);
+    if (none !== undefined) v.empty = none;
+    // a cell hidden by a condition of its own is blank and keeps its place, there as here ("" and not null, which JasperReports prints)
+    const blank = vi?.Style?.NullText ? '""' : 'null';
+    if (hv === true) { v.value = `=${blank}`; delete v.empty; } else if (hv) {
+      v.value = `=IIF(${inner(hv)}, ${blank}, ${inner(shows)})`;
+      if (none !== undefined) { const h = emptyValue(`=IIF(${String(vi.Visibility?.Hidden ?? 'False').replace(/^\s*=/, '')}, ${blank === 'null' ? 'Nothing' : '""'}, ${vi.Value.trimStart().slice(1)})`, ar.__sumZero === true, cx.scopes); if (h) v.empty = h; }
+      if ([rLeaf, cm].some(m => m && !isDyn(m) && m.Visibility && !isFalse(m.Visibility.Hidden))) t.approx(`the value "${valueName}" is hidden by a condition: its cells are blank then, but keep their place.`);
+    }
     if (vi) formula.add(shows);
     if (vi) { used.add(vi); const f = formatOf(vi.Style?.Format) || (vi.Style?.__general ? 'G' : undefined); if (f) v.format = f; const va = action(vi.Action ?? vi.ActionInfo, cx, t, rctx); if (va) v.action = va; }
     if (cLeaves.length > 1 && cm.Header?.Item) { used.add(cm.Header.Item); v.label = ex(cx, t, cm.Header.Item.Value ?? '', rctx, { text: true }); }
@@ -2094,6 +2170,19 @@ function tablixMatrix(ar, cx, ctx) {
   { const col = ar.Body.Columns[cIdx.get(cLeaves[0]) ?? 0]; it.columnWidth = toPt(col?.Width ?? col, 64); } // RDL: { Width }
   // total cells: ReportLeaf totals use the value formulas
   const totRows = rc.levels.filter(L => L.tm).map(L => rIdx.get(L.tm)), totCols = cc.levels.filter(L => L.tm).map(L => cIdx.get(L.tm));
+  // a formula, or a condition that hides it, of the total cells' own: when they agree, the value has it for its totals
+  const cellValue = (ti) => {
+    const tv = translateExpression(ti.Value, { scopes: cx.scopes }).value, h = ti.Visibility?.Hidden;
+    if (tv === undefined || isFalse(h) || ti.Visibility?.ToggleItem) return tv;
+    const nothing = ti.Style?.NullText ? '""' : 'null', hv = isTrue(h) ? 'true' : translateExpression(h, { scopes: cx.scopes }).value;
+    return hv === undefined ? undefined : hv === 'true' ? `=${nothing}` : `=IIF(${inner(hv)}, ${nothing}, ${inner(tv)})`;
+  };
+  it.values.forEach((v, k) => {
+    const at = [...totRows.map(r => cellAt(r, cIdx.get(cLeaves[k]))), ...(cLeaves.length === 1 ? totCols.flatMap(c => [ri, ...totRows].map(r => cellAt(r, c))) : [])].filter(x => x && x.Value != null);
+    const own = [...new Set(at.map(cellValue))];
+    if (own.length === 1 && own[0] !== undefined && own[0] !== v.value) { v.totalValue = own[0]; for (const x of at) { const f = translateExpression(x.Value, { scopes: cx.scopes }).value; if (f !== undefined) formula.add(f); } }
+    else if (own.length > 1 && at.some(x => x.Visibility && !isFalse(x.Visibility.Hidden))) t.approx('some of its total cells are hidden by a condition; ReportLeaf totals have one formula, so check them.');
+  });
   for (const r of [ri, ...totRows]) for (const c of [...cLeaves.map(m => cIdx.get(m)), ...totCols]) {
     const ti = cellAt(r, c);
     if (!ti || used.has(ti)) continue;
@@ -2107,15 +2196,7 @@ function tablixMatrix(ar, cx, ctx) {
   if (crow.length > 1 && it.rowGroups.length > 1) {
     crow.forEach((c, k) => { if (c?.Item && k < it.rowGroups.length) { used.add(c.Item); it.rowGroups[k].header = ex(cx, t, c.Item.Value ?? '', rctx, { text: true }); } });
   } else if (corner) { used.add(corner); it.corner = ex(cx, t, corner.Value ?? '', rctx, { text: true }); }
-  const colDyn = cc.levels[0]?.m;
-  const hs = colDyn?.Header?.Item ? textStyle(colDyn.Header.Item.Style, cx, t, rctx) : null;
-  if (hs && Object.keys(hs).length) it.headerStyle = hs;
-  const valueItem = cellAt(ri, cIdx.get(cLeaves[0]) ?? 0);
-  if (valueItem) { const cs2 = textStyle(valueItem.Style, cx, t, rctx); delete cs2.format; if (Object.keys(cs2).length) it.cellStyle = cs2; }
-  const tItem = totRows.length ? cellAt(totRows[0], cIdx.get(cLeaves[0]) ?? 0) : null;
-  if (tItem) { const ts = textStyle(tItem.Style, cx, t, rctx); delete ts.format; if (Object.keys(ts).length) it.totalStyle = ts; }
-  const rhs = rc.levels[0]?.m.Header?.Item?.Style;
-  if (rhs && Object.keys(textStyle(rhs, cx, t, rctx)).length) it.style = { padding: textStyle(rhs, cx, t, rctx).padding ?? 0 };
+  matrixStyles(ar, it, cx, t, rctx, { rc, cc, cLeaves, ri, cIdx, rIdx, cellAt, corner: corner || crow.find(c => c?.Item)?.Item });
   if (isFalse(ar.RepeatColumnHeaders)) it.repeatHeader = false;
   regionData(ar, it, cx, t, rctx, ctx);
   if (hideFilters.length) it.filters = [...(it.filters || []), ...hideFilters];
@@ -2127,6 +2208,74 @@ function tablixMatrix(ar, cx, ctx) {
     finish(cx, ti, null);
   }
   return finish(cx, t, it);
+}
+
+/** What a cell needs to undo of the style of its row: the settings the row has and the cell's own style has not. */
+const PLAIN = { padding: 0, color: '#000000', backgroundColor: 'transparent', fontWeight: 'normal', fontStyle: 'normal', textDecoration: 'none', border: 'none', borderTop: 'none', borderRight: 'none', borderBottom: 'none', borderLeft: 'none' };
+/**
+ * The styles of a matrix. Its header row, body rows and total rows have one each (headerStyle, cellStyle, totalStyle: the
+ * first column group's header, the cell, the total cell); the corner, each group's headers and total labels, and each
+ * value's cells have their own where they differ.
+ */
+function matrixStyles(ar, it, cx, t, rctx, { rc, cc, cLeaves, ri, cIdx, rIdx, cellAt, corner }) {
+  const of = (item, cell) => { if (!item) return null; const s = textStyle(item.Style, cx, t, rctx); delete s.format; if (!cell) delete s.nullText; return s; };
+  const some = (s) => !!s && Object.keys(s).length > 0;
+  /** own, over a row styled as any of the bases; undefined when the row has it all */
+  const over = (bases, own, label) => {
+    bases = [bases].flat().map(b => b || {});
+    if (!own) return undefined;
+    /** @type {Record<string, any>} */
+    const out = {};
+    for (const [k, v] of Object.entries(own)) {
+      // a header or label is not a cell of the rows a condition reads
+      if (label && typeof v === 'string' && v.startsWith('=')) { t.approx(`the ${k} of ${label} is set by an expression; it is left out.`); continue; }
+      if (bases.some(b => JSON.stringify(b[k]) !== JSON.stringify(v))) out[k] = v;
+    }
+    for (const b of bases) {
+      for (const k of Object.keys(b)) if (own[k] === undefined && PLAIN[k] !== undefined && b[k] !== PLAIN[k]) out[k] = PLAIN[k];
+      if (b.fontSize !== undefined && own.fontSize === undefined) out.fontSize = 10;
+    }
+    return some(out) ? out : undefined;
+  };
+  const put = (o, k, v) => { if (v) o[k] = v; };
+  it.style = { padding: 0 }; // each cell's own padding is in its style
+  const heads = cc.levels.map(L => of(L.m.Header?.Item)), hs = heads[0];
+  if (some(hs)) it.headerStyle = hs;
+  it.columnGroups.forEach((g, l) => {
+    if (l) put(g, 'style', over(hs, heads[l], 'a column header')); else if (hs?.textAlign) g.style = { textAlign: hs.textAlign };
+    put(g, 'totalStyle', over(hs, of(cc.levels[l].tm?.Header?.Item), 'a total label'));
+  });
+  if (some(hs) || corner) put(it, 'cornerStyle', over(hs, of(corner) || {}, 'the corner'));
+  // the cells, and the totals: rows and columns
+  const cells = cLeaves.map(m => of(cellAt(ri, cIdx.get(m) ?? 0), true));
+  const cs = cells[0], look = (s) => JSON.stringify(['color', 'backgroundColor', 'fontWeight', 'fontStyle', 'fontSize', 'textDecoration'].map(k => s?.[k] ?? PLAIN[k] ?? null));
+  if (cs) it.cellStyle = cs; // {}: no lines between the rows, as designed
+  const totRow = rc.levels.filter(L => L.tm).map(L => rIdx.get(L.tm)), totCol = cc.levels.filter(L => L.tm).map(L => cIdx.get(L.tm));
+  const c0 = cIdx.get(cLeaves[0]) ?? 0;
+  const rowTotals = totRow.map(r => of(cellAt(r, c0), true)), ts = rowTotals[0];
+  if (ts) it.totalStyle = ts;
+  if (rowTotals.some(s => s && ts && look(s) !== look(ts))) t.approx('its subtotals are styled apart from its grand total; all totals have the style of the first here.');
+  const colTotals = totCol.map(c => of(cellAt(ri, c), true));
+  if (colTotals.some(s => s && look(s) !== look(colTotals[0]))) t.approx('its column totals are styled apart from each other; all have the style of the first here.');
+  it.values.forEach((v, k) => {
+    const own = cells[k];
+    if (!own) return;
+    const st = { ...(k ? over(cs, own) : {}), ...(own.textAlign ? { textAlign: own.textAlign } : {}) };
+    if (some(st)) v.style = st;
+    // total cells: the value's own settings are undone in them, a column total has the style of its cell
+    const tk = of(cellAt(totRow[0], cIdx.get(cLeaves[k]) ?? 0)) || (k ? null : ts), ck = colTotals[0];
+    // the format of the total cells, when it is not the cells' own
+    const fmt = (cell) => (cell && Object.keys(cell.Style || {}).length ? formatOf(isExpr(cell.Style?.Format) ? null : cell.Style?.Format) || (cell.Style?.__general ? 'G' : '') : v.format || '');
+    const rowCell = totRow.length ? cellAt(totRow[0], cIdx.get(cLeaves[k]) ?? 0) : null, colCell = k ? null : totCol.length ? cellAt(ri, totCol[0]) : null;
+    if (ck && Object.keys(ck).length + Object.keys(cellAt(ri, totCol[0])?.Style || {}).length) v.columnTotalStyle = { ...over({ ...cs, ...st }, ck), ...(ck.textAlign ? { textAlign: ck.textAlign } : {}) };
+    if (tk && Object.keys(st).length > (own.textAlign ? 1 : 0)) put(v, 'totalStyle', over({ ...ts, ...st }, tk));
+    if (fmt(rowCell) !== (v.format || '')) v.totalStyle = { ...v.totalStyle, format: fmt(rowCell) };
+    if (colCell && fmt(colCell) !== (v.format || '')) v.columnTotalStyle = { ...(v.columnTotalStyle || { fontWeight: 'bold' }), format: fmt(colCell) };
+  });
+  it.rowGroups.forEach((g, l) => {
+    put(g, 'style', over(ts ? [cs, ts] : cs, of(rc.levels[l].m.Header?.Item), 'a row header'));
+    put(g, 'totalStyle', over(ts, of(rc.levels[l].tm?.Header?.Item), 'a total label'));
+  });
 }
 
 /* ================================================================ list, banded list */

@@ -690,6 +690,10 @@ export const REPORT_SCHEMA = {
       "type": {
        "const": "container"
       },
+      "layered": {
+       "type": "boolean",
+       "description": "its items lie over each other: drawn in the order of the list, the last on top"
+      },
       "items": {
        "type": "array",
        "items": {
@@ -1193,6 +1197,10 @@ export const REPORT_SCHEMA = {
        "type": "string",
        "description": "total bar label"
       },
+    "totalStyle": {
+     "$ref": "#/$defs/Style",
+     "description": "the total's label"
+    },
       "totalColor": {
        "type": "string",
        "description": "total colour"
@@ -1740,6 +1748,22 @@ export const REPORT_SCHEMA = {
     "label": {
      "type": "string"
     },
+    "totalValue": {
+     "x-ts": "Expr",
+     "description": "the formula of its total cells, when it is not value"
+    },
+    "empty": {
+     "x-ts": "Expr",
+     "description": "shown where a row and a column have no data (blank when absent)"
+    },
+    "totalStyle": {
+     "$ref": "#/$defs/Style",
+     "description": "the value's cells in the total rows"
+    },
+    "columnTotalStyle": {
+     "$ref": "#/$defs/Style",
+     "description": "the value's cells in the total columns (bold when absent)"
+    },
     "format": {
      "type": "string"
     },
@@ -1854,6 +1878,9 @@ export const REPORT_SCHEMA = {
        "$ref": "#/$defs/Style"
       },
       "cellStyle": {
+       "$ref": "#/$defs/Style"
+      },
+      "cornerStyle": {
        "$ref": "#/$defs/Style"
       },
       "totalStyle": {
@@ -2014,6 +2041,10 @@ export const REPORT_SCHEMA = {
     },
     "printOnLastPage": {
      "type": "boolean"
+    },
+    "printInSubreport": {
+     "type": "boolean",
+     "description": "page header and footer: in a subreport, printed once, before and after its body (left out when absent)"
     },
     "columns": {
      "type": "object",

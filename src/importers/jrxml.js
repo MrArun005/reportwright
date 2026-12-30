@@ -68,8 +68,11 @@ export function importJrxml(input, opts = {}) {
   r.definition.nullOrder = 'low'; // a null sorts first ascending, as Java comparators and BIRT do
   r.definition.arithmetic = 'double'; // Java computes with IEEE doubles: 1.005 * 100 is 100.49999999999999
   placeCharts(r.definition, charts);
-  const warnings = [...notes, ...r.warnings].map(w => w.replace(/ActiveReports/g, 'JasperReports'));
-  return { definition: r.definition, warnings: [...new Set(warnings)], stats: r.stats, items: rewordItems(r.items, w => w.replace(/ActiveReports/g, 'JasperReports')) };
+  // JasperReports prints the page and column headers and footers of a subreport too
+  for (const s of [r.definition.sections?.pageHeader, r.definition.sections?.pageFooter]) if (s?.items?.length) s.printInSubreport = true;
+  const reword = (w) => w.replace(/ActiveReports/g, 'JasperReports').replace(/pwchart§\d+/g, k => charts.get(k)?.name ?? k);
+  const warnings = [...notes, ...r.warnings].map(reword);
+  return { definition: r.definition, warnings: [...new Set(warnings)], stats: r.stats, items: rewordItems(r.items, reword) };
 }
 
 /**
@@ -373,7 +376,7 @@ function toRdlx(root, notes, charts, reportName, resolve) {
     if (a.forecolor) st.Color = a.forecolor;
     const opaque = a.mode ? a.mode === 'Opaque' : kind === 'rectangle' || kind === 'ellipse';
     if (opaque) st.BackgroundColor = a.backcolor || '#FFFFFF';
-    if (a.hAlign) st.TextAlign = { Left: 'Left', Center: 'Center', Right: 'Right', Justified: 'Justify' }[a.hAlign] || undefined;
+    if (a.hAlign || kind === 'text') st.TextAlign = { Left: 'Left', Center: 'Center', Right: 'Right', Justified: 'Justify' }[a.hAlign || 'Left'] || undefined; // numbers too are at the left by default
     if (a.vAlign) st.VerticalAlign = { Top: 'Top', Middle: 'Middle', Bottom: 'Bottom', Justified: 'Top' }[a.vAlign] || undefined;
     for (const side of ['', 'Top', 'Left', 'Bottom', 'Right']) {
       const v = a[`pad${side}`];
@@ -395,9 +398,14 @@ function toRdlx(root, notes, charts, reportName, resolve) {
       }
       const iif = (k, v, base) => { st[k] = `=IIF(${ce}, "${v}", ${base == null ? '""' : String(base).startsWith('=') ? String(base).slice(1) : `"${base}"`})`; };
       if (sa.forecolor) iif('Color', sa.forecolor, st.Color ?? '#000000');
-      if (sa.backcolor) iif('BackgroundColor', sa.backcolor, st.BackgroundColor ?? 'Transparent');
+      if (sa.backcolor && (sa.mode ? sa.mode === 'Opaque' : opaque)) iif('BackgroundColor', sa.backcolor, st.BackgroundColor ?? 'Transparent');
       if (sa.bold != null) iif('FontWeight', sa.bold ? 'Bold' : 'Normal', st.FontWeight ?? 'Normal');
       if (sa.italic != null) iif('FontStyle', sa.italic ? 'Italic' : 'Normal', st.FontStyle ?? 'Normal');
+      if (sa.fontSize) iif('FontSize', pt(sa.fontSize), st.FontSize ?? '10pt');
+      if (sa.underline != null || sa.strike != null) iif('TextDecoration', sa.underline ? 'Underline' : sa.strike ? 'LineThrough' : 'None', st.TextDecoration ?? 'None');
+      if (sa.hAlign) iif('TextAlign', sa.hAlign === 'Justified' ? 'Justify' : sa.hAlign, st.TextAlign ?? 'Left');
+      const more = [sa.fontName && 'the font', sa.mode === 'Transparent' && st.BackgroundColor && 'a transparent background', sa.pattern && 'the pattern', sa.rotation && 'the rotation', sa.vAlign && 'the vertical alignment', kid(cs, 'box') || kid(kid(cs, 'style'), 'box') ? 'the borders and padding' : null, kid(cs, 'pen') || kid(kid(cs, 'style'), 'pen') ? 'the pen' : null].filter(Boolean);
+      if (more.length) (item.__notes ||= []).push(`a conditional style also changes ${more.join(', ')}, which is left out.`);
     }
     return st;
   }
@@ -525,6 +533,21 @@ function toRdlx(root, notes, charts, reportName, resolve) {
     else it.Angle = angle;
   }
 
+  /** The id of a subreport whose name an expression gives: one for each expression, told apart from every other. */
+  const runTime = new Map();
+  const literalSubs = new Set();
+  (function walk(e, d) { if (d > 200) return; for (const x of e.children) { const s = /[Ss]ubreport|^element$/.test(e.name) && x.text && /"([^"]+)\.(?:jasper|jrxml)"\s*$/.exec(x.text); if (s) literalSubs.add(reportId(s[1])); walk(x, d + 1); } })(root, 0);
+  function runTimeName(src) {
+    const key = src.trim();
+    if (runTime.has(key)) return runTime.get(key);
+    const base = /\$[PFV]\{([^}]+)\}/.exec(key)?.[1] || 'subreport';
+    const used = new Set([...runTime.values()].map(reportId).concat([...literalSubs]));
+    let name = base, k = 2;
+    while (used.has(reportId(name))) name = `${base}_${k++}`;
+    runTime.set(key, name);
+    return name;
+  }
+
   function item(n, c) {
     const a = n.a, re = n.re, e = n.el;
     const base = { __pos: e.pos, Name: nameFor(n, n.kind), Left: pt(a.x), Top: pt(a.y), Width: pt(a.width), Height: pt(a.height) };
@@ -560,7 +583,8 @@ function toRdlx(root, notes, charts, reportName, resolve) {
         // the pattern as Jasper formats it (DecimalFormat / SimpleDateFormat, expr/javafmt.js); no pattern: String.valueOf,
         // so a Double prints 2.0 and a Boolean true (an integral value prints the same either way)
         if (st.pattern) style.Format = `java:${st.pattern}`.replace(/[{}]/g, '$&$&'); // a style value is a template: braces stay text
-        else if (k && (k.t === 'bool' || k.t === 'date' || (k.t === 'num' && !k.i))) style.Format = 'java:';
+        else if (k && (k.t === 'bool' || (k.t === 'num' && !k.i))) style.Format = 'java:';
+        else if (k?.t === 'date') style.Format = 'icu:@date=short;time=short'; // a date: the locale's short date and time
         if (!st.blankWhenNull) style.NullText = 'null'; // Jasper prints a null value as "null" unless blankWhenNull
         if (pat) (it.__notes ||= []).push('its format is set by an expression (patternExpression); it is left out.');
         it.Style = style;
@@ -623,10 +647,13 @@ function toRdlx(root, notes, charts, reportName, resolve) {
         it.Type = 'subreport';
         const src = exprOf(e, 'expression', 'subreportExpression') ?? '';
         const lit = /^\s*"([^"]+)"\s*$/.exec(src);
-        if (lit) it.ReportName = lit[1];
+        // one file name as text, its folder from an expression: $P{SUBREPORT_DIR} + "lines.jasper", getResourceAsStream("lines.jasper")
+        // ($F{kind} + "_lines.jasper" and a choice between names are only known at run time)
+        const named = lit || src.includes('?') ? [] : src.match(/"[^"]*\.(?:jasper|jrxml)"/g) || [];
+        const file = named.length === 1 && !/\$[FV]\{/.test(src) ? /^"((?:[^"]*[\\/])?[A-Za-z0-9][^"\\/]*)"$/.exec(named[0]) : null;
+        if (lit || file) it.ReportName = (lit || file)[1];
         else {
-          const pm = /^\s*\$P\{([^}]+)\}\s*$/.exec(src);
-          it.ReportName = pm ? pm[1] : 'subreport';
+          it.ReportName = runTimeName(src);
           (it.__notes ||= []).push(`the subreport is chosen at run time (${src.trim().slice(0, 120)}); it shows the report "${reportId(it.ReportName)}", so import that one under this id.`);
         }
         it.Parameters = [];
@@ -744,8 +771,17 @@ function toRdlx(root, notes, charts, reportName, resolve) {
         const all = items(ct, cc);
         const t = all.filter(i => i.Type === 'textbox');
         extra += all.length - t.length;
-        const bg = ct.attrs.mode === 'Opaque' && ct.attrs.backcolor;
-        if (bg) for (const i of t) { i.Style ||= {}; if (!i.Style.BackgroundColor || i.Style.BackgroundColor === 'Transparent') i.Style.BackgroundColor = bg; }
+        // the cell's own colours and borders, or those of its style; a colour without mode Opaque is not painted
+        const ca = { ...(ct.attrs.style ? styleAttrs(ct.attrs.style) : {}), ...normAttrs(ct.attrs), ...boxAttrs(kid(ct, 'box')) };
+        const bg = ca.mode === 'Opaque' && (ca.backcolor || '#FFFFFF'), own = rdlxStyle({ ...ca, mode: 'Transparent', __cond: undefined }, 'frame', it, cc);
+        if (ca.__cond?.length) notes.push('a cell of it has a conditional style, which is left out.');
+        for (const i of t) {
+          i.Style ||= {};
+          if (bg && (!i.Style.BackgroundColor || i.Style.BackgroundColor === 'Transparent')) i.Style.BackgroundColor = bg;
+          for (const k of ['Border', 'TopBorder', 'LeftBorder', 'BottomBorder', 'RightBorder']) if (own[k]) i.Style[k] ??= own[k];
+          i.Style.TextAlign ??= 'Left';
+          i.Style.VerticalAlign ??= 'Top';
+        }
         return t;
       };
       const cellOf = (rg, cg) => cells.find(x => (x.attrs.rowTotalGroup || null) === rg && (x.attrs.columnTotalGroup || null) === cg);
@@ -765,7 +801,7 @@ function toRdlx(root, notes, charts, reportName, resolve) {
         const own = new RegExp(`\\$V\\{${String(g.attrs.name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\}`);
         const src = new Map(elementsOf(el).map(x => [x.pos, exprOf(x, 'expression', 'textFieldExpression') || '']));
         let hit = list.find(i => own.test(src.get(i.__pos) || '')) || list.find(i => !literal(i));
-        const last = which === 'column' && g === colGs[colGs.length - 1];
+        const last = which === 'column' && g === colGs[colGs.length - 1] && values.length > 1; // over several values its texts head the value columns
         if (!hit && !(last && list.length)) hit = list[0];
         if (last) for (const i of list) if (i !== hit) labels.push(i);
         if (hit) { unused.delete(hit); return literal(hit) ? { ...hit, Value: `="${String(hit.Value).replace(/"/g, '""')}"` } : hit; }
@@ -812,7 +848,7 @@ function toRdlx(root, notes, charts, reportName, resolve) {
       if (values.length === 1) for (const i of labels) if (!taken.has(i)) unused.set(i, true); // one value has no heading in a matrix
       if (unused.size) notes.push(`${unused.size === 1 ? 'a text' : `${unused.size} texts`} of its headers ${unused.size === 1 ? 'is' : 'are'} not shown (a matrix has one text per header): ${[...unused.keys()].slice(0, 6).map(i => `"${words(i).slice(0, 60)}"`).join(', ')}${unused.size > 6 ? ', …' : ''}.`);
       if (extra) notes.push(`${extra} shapes or other elements in its cells are not shown: a ReportLeaf matrix shows group headers, values and totals.`);
-      Object.assign(it, tx, { Name: it.Name, __notes: [...notes, ...tx.__notes] });
+      Object.assign(it, tx, { Name: it.Name, __sumZero: true, __notes: [...notes, ...tx.__notes] });
       return it;
     } finally { xtab = saved; }
   }
@@ -857,6 +893,21 @@ function toRdlx(root, notes, charts, reportName, resolve) {
     };
     /** @type {Record<string, any>} */
     const out = { type: 'chart', name: chartName, chartType: pwType, dataSet, series: [], legend: e.attrs.isShowLegend === 'false' || e.attrs.showLegend === 'false' || kid(e, 'chart')?.attrs.isShowLegend === 'false' ? 'none' : 'bottom' };
+    const lg = kid(kid(e, 'chart'), 'chartLegend') || kid(e, 'chartLegend') || kid(e, 'legend');
+    const at = lg?.attrs.position || kid(e, 'chart')?.attrs.legendPosition || e.attrs.legendPosition;
+    if (out.legend !== 'none' && at && at !== 'Bottom') (it.__notes ||= []).push(`its legend is at the ${at.toLowerCase()} in JasperReports; here it is under the chart.`);
+    if (pwType === 'pie') {
+      // JFreeChart labels each slice outside the pie: {0} the key, {1} the value, {2} the percentage; the key alone by default
+      const lf = plot.labelFormat || '{0}', lf2 = plot.legendLabelFormat;
+      if ((plot.isShowLabels ?? plot.showLabels) === 'false') out.showValues = false;
+      else {
+        out.labelTemplate = lf.replace(/\{([012])\}/g, (_, k) => ['{category}', '{value}', '{percent}'][k]);
+        out.labelPosition = 'outside';
+        if (/\{value\}/.test(out.labelTemplate)) out.valueFormat = '#,##0.###'; // Java's default number format
+        if (/\{3\}/.test(lf)) { out.labelTemplate = out.labelTemplate.replace(/\{3\}/g, ''); (it.__notes ||= []).push(`its slice labels ("${lf.slice(0, 60)}") show the total too; ReportLeaf leaves the total out.`); }
+      }
+      if (lf2 && lf2 !== '{0}' && out.legend !== 'none') (it.__notes ||= []).push(`its legend shows "${lf2.slice(0, 60)}" ({1} the value, {2} the percentage) in JasperReports; here it shows the names.`);
+    }
     if (/^stacked/.test(type)) out.stacked = true;
     if ((type === 'bar' || type === 'bar3D' || type === 'stackedBar' || type === 'stackedBar3D') && /Horizontal/i.test(plot.orientation || '')) out.chartType = 'bar';
     if (/3D/.test(type)) (it.__notes ||= []).push('it is a 3D chart in JasperReports; ReportLeaf draws it flat.');
@@ -1294,9 +1345,16 @@ function toRdlx(root, notes, charts, reportName, resolve) {
   const pageHeader = stack(kid(root, 'pageHeader'), { page: true });
   const colHeader = stack(kid(root, 'columnHeader'), { page: true });
   const colFooter = stack(kid(root, 'columnFooter'), { page: true });
-  const pageFooter = stack(kid(root, 'pageFooter'), { page: true });
-  const lastPageFooter = kid(root, 'lastPageFooter');
-  if (lastPageFooter && bandH(bandOf(lastPageFooter))) note('The last page footer is not converted: every page gets the page footer.');
+  let pageFooter = stack(kid(root, 'pageFooter'), { page: true });
+  if (kid(root, 'lastPageFooter')) {
+    // the last page has a footer of its own in the place of the page footer: both are in the band, one shows
+    const last = stack(kid(root, 'lastPageFooter'), { page: true }), h = Math.max(pageFooter.h, last.h);
+    const IS_LAST = 'Globals!PageNumber = Globals!TotalPages';
+    if (last.h > 0) {
+      if (last.h > pageFooter.h) note(`The last page footer is ${last.h - pageFooter.h} points higher than the page footer; every page keeps that space.`);
+      pageFooter = { h, full: h, items: [...(pageFooter.items.length ? [box(h - pageFooter.h, pageFooter.h, pageFooter.items, `=${IS_LAST}`)] : []), ...(last.items.length ? [box(h - last.h, last.h, last.items, `=Not (${IS_LAST})`)] : [])] };
+    }
+  }
   const summary = stack(kid(root, 'summary'), { band: 'summary', last: true });
   const detail = stack(kid(root, 'detail'), { inDetail: true, band: 'detail', last: true });
   for (const [k, what] of [['background', 'The background band (a watermark)'], ['noData', 'The "no data" band']]) if (kid(root, k) && bandH(bandOf(kid(root, k)))) note(`${what} is not converted.`);
@@ -1487,7 +1545,7 @@ export function placeCharts(def, charts) {
         let nm = c.name, k = 2;
         while (names.has(nm)) nm = `${c.name}_${k++}`;
         names.add(nm);
-        list[i] = { ...c, name: nm, x: it.x, y: it.y, w: it.w, h: it.h, ...(it.hidden !== undefined ? { hidden: it.hidden } : {}), ...(it.layer ? { layer: it.layer } : {}) };
+        list[i] = { ...c, name: nm, x: it.x, y: it.y, w: it.w, h: it.h, ...(it.hidden !== undefined ? { hidden: it.hidden } : {}), ...(it.pageBreakBefore ? { pageBreakBefore: true } : {}), ...(it.pageBreakAfter ? { pageBreakAfter: true } : {}), ...(it.layer ? { layer: it.layer } : {}) };
         continue;
       }
       swap(it.items);

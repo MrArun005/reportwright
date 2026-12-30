@@ -197,7 +197,15 @@ export async function render(def0, opts = {}) {
 
   const sec = def.sections || {};
   // sections.body: one body, or an array of body sections each with its own page (spec §3.8)
-  const bodies = Array.isArray(sec.body) ? (sec.body.length ? sec.body : [{}]) : [sec.body || {}];
+  let bodies = Array.isArray(sec.body) ? (sec.body.length ? sec.body : [{}]) : [sec.body || {}];
+  if (opts.bodyOnly) {
+    // a subreport has no pages: a page header or footer that says so prints once, around the body
+    const hd = sec.pageHeader?.printInSubreport && sec.pageHeader.printOnFirstPage !== false ? sec.pageHeader : null, ft = sec.pageFooter?.printInSubreport ? sec.pageFooter : null;
+    if (hd || ft) {
+      const hh = hd?.height || 0, down = (/** @type {any[]} */ list, dy) => (list || []).map(i => ({ ...i, y: (i.y || 0) + dy }));
+      bodies = [{ ...bodies[0], items: [...(hd?.items || []), ...down(bodies[0].items, hh), ...down(ft?.items, hh + (bodies[0].height || 0))] }, ...bodies.slice(1)];
+    }
+  }
   const allBody = bodies.flatMap(b => b.items || []);
   const header = sec.pageHeader?.height ? sec.pageHeader : null;
   const footer = sec.pageFooter?.height ? sec.pageFooter : null;
