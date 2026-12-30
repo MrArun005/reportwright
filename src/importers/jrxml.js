@@ -449,28 +449,31 @@ function toRdlx(root, notes, charts, reportName, resolve) {
       const it = guarded(() => item(n, c), (why) => ({ __pos: e.pos, Type: n.kind, Name: nameFor(n, n.kind), __drop: `it could not be converted (${why}), so it was left out.` }));
       if (it) {
         if (!it.__drop) printing(n, it, c);
-        if ((it.Type === 'line' || it.Type === 'shape') && n.a.positionType !== 'Float') fixed.add(it);
+        if (n.a.positionType !== 'Float') fixed.add(it);
         out.push(it);
       }
     }
     return behindTables(out, fixed);
   }
   /**
-   * Lines and shapes under a table that are not set to float: JasperReports keeps them where they are while the table
-   * grows over them (a ruled form behind it). Here a growing table moves what is under it, so they go in a box that
-   * starts at the table's top, which nothing moves.
+   * Elements under a table that are not set to float: JasperReports keeps them where they are while the table grows over
+   * them (a ruled form behind it, the totals at its foot). Here a growing table moves what is under it, so they go in a
+   * box that starts at the table's top, which nothing moves. Not when another table or list is under it: those would
+   * print over each other.
    */
   function behindTables(list, fixed) {
     const tb = fixed.size ? list.find(i => i.Type === 'table' && !i.__drop) : null;
     if (!tb) return list;
     const num = (v) => parseFloat(v) || 0;
     const y0 = num(tb.Top), under = list.filter(i => fixed.has(i) && num(i.Top) >= y0 + num(tb.Height) - 0.5);
-    if (!under.length) return list;
+    if (!under.some(i => i.Type === 'line' || i.Type === 'shape') || list.some(i => i !== tb && num(i.Top) > y0 && GROWS.has(i.Type))) return list; // no ruled form
     const right = under.reduce((m, i) => Math.max(m, num(i.Left) + num(i.Width)), 1), bottom = under.reduce((m, i) => Math.max(m, num(i.Top) + num(i.Height)), y0 + 1);
-    const form = { __own: true, Type: 'rectangle', Name: `Lines${++seq}`, Left: '0pt', Top: pt(y0), Width: pt(right), Height: pt(bottom - y0), ReportItems: under.map(i => shift(i, -y0)) };
+    const form = { __own: true, Type: 'rectangle', Name: `Under${++seq}`, Left: '0pt', Top: pt(y0), Width: pt(right), Height: pt(bottom - y0), ReportItems: under.map(i => shift(i, -y0)) };
     const gone = new Set(under);
     return [form].concat(list.filter(i => !gone.has(i)));
   }
+
+  const GROWS = new Set(['table', 'list', 'tablix', 'subreport', 'bandedlist']);
 
   const orElse = (list) => (list.length === 1 ? list[0] : list.map(x => `(${x})`).join(' OrElse '));
   /**

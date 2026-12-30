@@ -74,6 +74,21 @@ describe('jr:table', () => {
     expect(await out(' whenNoDataType="AllSectionsNoDetail"')).toBe('Item');
     expect(await out(' whenNoDataType="NoDataCell"', cell('noData', st('Nothing sold')))).toMatch(/Nothing sold/);
   });
+  it('a ruled form under the table and what stands at its foot stay in place while the table grows', async () => {
+    const line = (y) => `<line>${el(0, y, 300, 1)}</line>`;
+    const { d } = conv(jr(summary(comp(col(cell('detailCell', tf('$F{item}')))) + line(60) + line(75) + st('Sum', 100, 0, 180)), { sets: sub(F) }));
+    const y = async (rows) => { const m = await render(d, { fontStore, sources: { JasperDataSource: [{ id: 1 }], LinesSource: rows } }); const t = m.pages[0].items.find(i => i.t === 'text' && texts({ ...m.pages[0], items: [i] }).join('') === 'Sum'); return [m.pages.length, Math.round(t.lines[0].y + (t.y || 0))]; };
+    expect(await y(Array.from({ length: 9 }, () => LINES[0]))).toEqual(await y([LINES[0]]));
+  });
+  it('a header over two rows keeps its text above the background of the second', async () => {
+    const styles = '<style name="Head" mode="Opaque" backcolor="#808080" vAlign="Middle"/>';
+    const { d } = conv(jr(summary(comp(col(cell('columnHeader', `<textField><reportElement x="0" y="0" width="100" height="30" style="Head"/>${E('textFieldExpression', '"Tall"')}</textField>`, ' style="Head" rowSpan="2"', 30) + cell('detailCell', tf('$F{item}')))
+      + `<jr:columnGroup width="100">${cell('columnHeader', st('A'))}${col(cell('columnHeader', st('B')) + cell('detailCell', tf('$F{qty}')))}</jr:columnGroup>`)), { styles, sets: sub(F) }));
+    const m = await render(d, { fontStore, sources: { JasperDataSource: [{ id: 1 }], LinesSource: LINES } });
+    const it = m.pages[0].items, fills = it.map((x, i) => (x.t === 'rect' && x.fill === '#808080' ? i : -1)).filter(i => i >= 0), text = it.findIndex(x => x.t === 'text' && JSON.stringify(x).includes('Tall'));
+    expect(fills.length).toBeGreaterThan(0);
+    expect(fills.every(i => i < text)).toBe(true);
+  });
   it('the 7.x format', async () => {
     const x = `<jasperReport name="x" pageWidth="595" pageHeight="842" columnWidth="555" leftMargin="20" rightMargin="20" topMargin="20" bottomMargin="20"><dataset name="Lines"><query language="sql">select 1</query><field name="item" class="java.lang.String"/></dataset><query language="sql">select 1</query><field name="id" class="java.lang.Integer"/>
       <summary height="60"><element kind="component" x="0" y="0" width="200" height="30"><component kind="table"><datasetRun subDataset="Lines"/><column kind="single" width="100"><columnHeader height="15"><element kind="staticText" x="0" y="0" width="100" height="15"><text>Item</text></element></columnHeader><detailCell height="15"><element kind="textField" x="0" y="0" width="100" height="15"><expression><![CDATA[$F{item}]]></expression></element></detailCell></column></component></element></summary></jasperReport>`;
