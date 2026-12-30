@@ -12,7 +12,7 @@ const go = async (imp, src, rows, opts = {}) => {
   expect(r.error).toBeUndefined();
   expect(validate(r.definition).errors).toEqual([]);
   const sources = Object.fromEntries(r.definition.dataSources.map(s => [s.name, rows]));
-  const m = await render(r.definition, { fontStore, sources, ...opts });
+  const m = await render(r.definition, { timeZone: 'UTC', fontStore, sources, ...opts });
   return { r, m, pages: m.pages.map(p => texts(p).join(' ')), notes: r.warnings.filter(w => !/PW_DB|data source\); point/.test(w)), all: r.definition.sections.body.items };
 };
 const lineOf = (m, word) => { for (const p of m.pages) for (const i of p.items) if (i.t === 'text') for (const l of i.lines) if (l.text === word) return { ...l, item: i, page: p }; throw new Error(`no text "${word}"`); };
