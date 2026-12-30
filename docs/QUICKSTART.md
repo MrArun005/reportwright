@@ -6,17 +6,17 @@ No server, no account: the npm packages render reports in Node and in the browse
 
 ```bash
 mkdir my-reports && cd my-reports && npm init -y && npm pkg set type=module
-npm i @reportwright/engine @reportwright/fonts
+npm i @reportleaf/engine @reportleaf/fonts
 ```
 
 ## 2. A report
 
 A report is JSON: data sources, data sets, and items placed in points (1/72 inch). Save this as `invoice.pw.json`
-(the full reference: [SCHEMA.md](SCHEMA.md); editors can validate against `@reportwright/engine/schema.json`):
+(the full reference: [SCHEMA.md](SCHEMA.md); editors can validate against `@reportleaf/engine/schema.json`):
 
 ```json
 {
-  "$schema": "reportwright/report@1",
+  "$schema": "reportleaf/report@1",
   "name": "Invoice",
   "page": { "size": "A4", "margins": [36, 36, 36, 36] },
   "dataSources": [{ "name": "orders", "type": "json", "data": { "rows": [] } }],
@@ -42,12 +42,12 @@ A report is JSON: data sources, data sets, and items placed in points (1/72 inch
 
 ```js
 import fs from 'node:fs';
-import { render, defaultFontStore, exportPdf, exportXlsx, validate } from '@reportwright/engine';
+import { render, defaultFontStore, exportPdf, exportXlsx, validate } from '@reportleaf/engine';
 
 const def = JSON.parse(fs.readFileSync('invoice.pw.json', 'utf8'));
 console.log(validate(def).warnings);                          // [] when the definition is clean
 def.dataSources[0].data = { rows: [{ item: 'Design', amount: 1200 }, { item: 'Hosting', amount: 99.5 }] }; // your data
-const fonts = defaultFontStore();                             // from @reportwright/fonts
+const fonts = defaultFontStore();                             // from @reportleaf/fonts
 const model = await render(def, { fontStore: fonts, exportData: true });
 fs.writeFileSync('invoice.pdf', await exportPdf(model, { fonts, title: 'Invoice' }));
 fs.writeFileSync('invoice.xlsx', await exportXlsx(model, { fonts }));
@@ -57,25 +57,25 @@ fs.writeFileSync('invoice.xlsx', await exportXlsx(model, { fonts }));
 node render.js && open invoice.pdf
 ```
 
-Or with no code: `npx -p @reportwright/cli pw render invoice.pw.json -d orders=data.json -f pdf -o invoice.pdf`.
+Or with no code: `npx -p @reportleaf/cli pw render invoice.pw.json -d orders=data.json -f pdf -o invoice.pdf`.
 
 ## 4. Show it in a web page
 
 ```bash
-npm i @reportwright/viewer
-cp -r node_modules/@reportwright/fonts/public public/pw     # serve the fonts as static files
+npm i @reportleaf/viewer
+cp -r node_modules/@reportleaf/fonts/public public/pw     # serve the fonts as static files
 ```
 
 ```js
-import { mountViewer } from '@reportwright/viewer';
+import { mountViewer } from '@reportleaf/viewer';
 mountViewer('#report', { definition, data: { orders: { rows } }, fontsUrl: '/pw/fonts/' });
 ```
 
-React, Vue, Svelte and Angular: `@reportwright/react` and friends, see [examples/](../examples).
+React, Vue, Svelte and Angular: `@reportleaf/react` and friends, see [examples/](../examples).
 
 ## Next
 
 - [SCHEMA.md](SCHEMA.md): every item and property. [FUNCTIONS.md](FUNCTIONS.md): the expression functions.
 - [FROM-JASPER.md](FROM-JASPER.md): coming from JasperReports.
-- Many reports at once: `createPool` from `@reportwright/engine/pool`.
+- Many reports at once: `createPool` from `@reportleaf/engine/pool`.
 - The self-hosted server (saved reports, SQL, schedules, users): this repository's README, run with Docker.

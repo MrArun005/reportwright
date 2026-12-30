@@ -27,7 +27,7 @@ export function safeUrl(v) {
 }
 
 /**
- * A drill-through's address in the ReportWright viewer: `<base>/viewer/<report>?<parameters>` (a list parameter
+ * A drill-through's address in the ReportLeaf viewer: `<base>/viewer/<report>?<parameters>` (a list parameter
  * repeats its name), checked by safeUrl; null without a base URL or a report. The HTML and PDF exports link to it.
  * @param {string|undefined|null} base @param {{ report?: string, params?: Record<string, any> }} a @returns {string|null}
  */

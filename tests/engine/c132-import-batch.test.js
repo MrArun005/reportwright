@@ -160,7 +160,7 @@ describe('pw --version', () => {
     for (const flag of ['--version', '-v']) {
       const r = run([flag]);
       expect(r.status).toBe(0);
-      expect(r.stdout.trim()).toBe(`pw ${version} (reportwright), engine ${version}`);
+      expect(r.stdout.trim()).toBe(`pw ${version} (reportleaf), engine ${version}`);
     }
     expect(run(['--help']).stderr).toContain('pw --version');
   });

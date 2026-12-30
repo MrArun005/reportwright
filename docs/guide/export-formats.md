@@ -51,7 +51,7 @@ curl -sS -X POST http://localhost:3000/api/v1/render \
 - `formulas: false`: Excel totals as values instead of live `SUBTOTAL` formulas.
 - `static: true`: an HTML file without its Tables view. The API has no other HTML mode switch.
 
-Response: the file bytes, with the `x-reportwright-*` headers.
+Response: the file bytes, with the `x-reportleaf-*` headers.
 
 ## Notes
 

@@ -52,7 +52,7 @@ describe('relationGuess', () => {
 describe('the filter it adds', () => {
   it('shows each order its own lines', async () => {
     const def = {
-      $schema: 'reportwright/report@1',
+      $schema: 'reportleaf/report@1',
       name: 'T',
       page: { size: 'A4', margins: [36, 36, 36, 36] },
       dataSources: [

@@ -1,5 +1,5 @@
 {
-  "$schema": "reportwright/report@1",
+  "$schema": "reportleaf/report@1",
   "name": "Platform showcase",
   "locale": "en-IN",
   "currency": "INR",
@@ -126,7 +126,7 @@
           "w": 150,
           "h": 70,
           "symbology": "qrcode",
-          "value": "https://reportwright.dev/p7",
+          "value": "https://reportleaf.dev/p7",
           "qrErrorLevel": "H"
         },
         {
@@ -150,7 +150,7 @@
           "w": 150,
           "h": 70,
           "symbology": "datamatrix",
-          "value": "REPORTWRIGHT-P7",
+          "value": "REPORTLEAF-P7",
           "dmShape": "square"
         },
         {
@@ -174,7 +174,7 @@
           "w": 180,
           "h": 70,
           "symbology": "pdf417",
-          "value": "ReportWright PDF417",
+          "value": "ReportLeaf PDF417",
           "pdfColumns": 3
         },
         {

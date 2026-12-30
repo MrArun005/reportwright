@@ -9,11 +9,11 @@ import { shapeErrors, MAX_NESTING } from '../../src/engine/schema/shape.js';
 import { render, ReportError } from '../../src/engine/index.js';
 import { fontStore, texts } from '../helpers.js';
 
-const head = '{"$schema":"reportwright/report@1","name":"H","page":{"size":"A4"},"sections":{"body":{"items":[';
+const head = '{"$schema":"reportleaf/report@1","name":"H","page":{"size":"A4"},"sections":{"body":{"items":[';
 const tail = ']}}}';
 const tb = (extra = {}) => ({ type: 'textbox', name: 'T', x: 0, y: 0, w: 100, h: 20, value: 'x', ...extra });
 const def = (items, extra = {}) => ({
-  $schema: 'reportwright/report@1',
+  $schema: 'reportleaf/report@1',
   name: 'H',
   page: { size: 'A4' },
   sections: { body: { items } },
@@ -194,7 +194,7 @@ describe('large strings', () => {
 
 describe('prototype pollution', () => {
   const text =
-    '{"$schema":"reportwright/report@1","name":"H","page":{"size":"A4"},"__proto__":{"polluted":1},"constructor":{"prototype":{"polluted":2}},' +
+    '{"$schema":"reportleaf/report@1","name":"H","page":{"size":"A4"},"__proto__":{"polluted":1},"constructor":{"prototype":{"polluted":2}},' +
     '"sections":{"__proto__":{"polluted":3},"body":{"items":[{"type":"textbox","name":"T","x":0,"y":0,"w":10,"h":10,"value":"=Fields.__proto__","__proto__":{"polluted":4},' +
     '"style":{"__proto__":{"polluted":5},"constructor":{"prototype":{"polluted":6}}}}]}},' +
     '"dataSources":[{"name":"s","type":"json","data":{"rows":[{"__proto__":{"polluted":7},"constructor":{"prototype":{"polluted":8}}}]}}],' +

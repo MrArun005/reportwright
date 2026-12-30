@@ -30,7 +30,7 @@ describe('isPublicBase', () => {
 
 describe('report definition `export`', async () => {
   const { validate } = await import('../../src/engine/schema/validate.js');
-  const def = (x) => ({ $schema: 'https://reportwright.dev/schema/report@1', name: 'r', sections: { body: { height: 10, items: [] } }, export: x });
+  const def = (x) => ({ $schema: 'https://reportleaf.dev/schema/report@1', name: 'r', sections: { body: { height: 10, items: [] } }, export: x });
   it('a valid export is clean; bad values warn', () => {
     expect(validate(def({ html: 'tables', drillLinks: 'off' })).warnings.filter(w => /export/i.test(w))).toEqual([]);
     const w = validate(def({ html: 'pdf', drill: 1 })).warnings.join('\n');

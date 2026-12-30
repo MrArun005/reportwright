@@ -12,17 +12,17 @@ const workerWithBwip = async (dir, o = {}) => {
   return r;
 };
 // 1. Everything in one classic script: the interactive HTML export inlines this one (it must work offline).
-await build({ ...common, format: 'iife', outfile: path.join(root, 'public/embed/reportwright-viewer.full.js') });
+await build({ ...common, format: 'iife', outfile: path.join(root, 'public/embed/reportleaf-viewer.full.js') });
 // 2. For other sites: ES modules split in chunks, so PDF export (pdf-lib) and barcodes (bwip-js) load only when used.
 fs.rmSync(path.join(root, 'public/embed/esm'), { recursive: true, force: true });
 //    The designer is a second entry: it shares React, the engine and the viewer with it.
 const esmBuild = await build({ ...common, entryPoints: ENTRIES, format: 'esm', ...readable, splitting: true, metafile: true, outdir: path.join(root, 'public/embed/esm'), entryNames: '[name]', chunkNames: 'chunk-[hash]' });
 await workerWithBwip(path.join(root, 'public/embed/esm'));
-//    The same ES modules with React left to the host app (@reportwright/viewer/react-peer, used by @reportwright/react).
+//    The same ES modules with React left to the host app (@reportleaf/viewer/react-peer, used by @reportleaf/react).
 fs.rmSync(path.join(root, 'public/embed/esm-peer'), { recursive: true, force: true });
 await build({ ...common, entryPoints: ENTRIES, format: 'esm', ...readable, splitting: true, outdir: path.join(root, 'public/embed/esm-peer'), entryNames: '[name]', chunkNames: 'chunk-[hash]', external: ['react', 'react-dom', 'react/*', 'react-dom/*'] });
 await workerWithBwip(path.join(root, 'public/embed/esm-peer'), { external: ['react', 'react-dom', 'react/*', 'react-dom/*'] });
-//    What @reportwright/viewer publishes: the same two builds with the third-party libraries that carry data blobs
+//    What @reportleaf/viewer publishes: the same two builds with the third-party libraries that carry data blobs
 //    (pdf-lib's standard fonts, fontkit's brotli dictionary, bwip-js's barcode tables, bidi-js's Unicode data) and
 //    @reportwright/pdf (with its fflate, @reportwright/pdf/fflate) left as imports: they are the package's pinned
 //    dependencies, so the tarball holds only our code.
@@ -34,12 +34,12 @@ for (const [dir, ext] of [['esm-pkg', []], ['esm-pkg-peer', ['react', 'react-dom
   // bare imports in it; bwip-js is a file of its own next to it, as in esm
   await workerWithBwip(path.join(root, 'public/embed', dir), { external: ext });
 }
-// 3. The script tag people paste: a tiny loader that keeps the ReportWright.mountViewer(...) call working.
-fs.writeFileSync(path.join(root, 'public/embed/reportwright-viewer.js'), `/* ReportWright viewer loader: the viewer itself is in esm/ */
+// 3. The script tag people paste: a tiny loader that keeps the ReportLeaf.mountViewer(...) call working.
+fs.writeFileSync(path.join(root, 'public/embed/reportleaf-viewer.js'), `/* ReportLeaf viewer loader: the viewer itself is in esm/ */
 (function () {
   var s = document.currentScript, base = s && s.src ? s.src.replace(/[^/]*$/, '') : '/embed/';
   var ready = import(base + 'esm/viewer.js'), designer = null;
-  window.ReportWright = {
+  window.ReportLeaf = window.ReportWright = { // ReportWright: the name before the rename
     mountViewer: function (t, o) { return ready.then(function (m) { return m.mountViewer(t, o); }); },
     // the designer loads only when a page asks for it
     mountDesigner: function (t, o) { designer = designer || import(base + 'esm/designer.js'); return designer.then(function (m) { return m.mountDesigner(t, o); }); },
@@ -48,7 +48,8 @@ fs.writeFileSync(path.join(root, 'public/embed/reportwright-viewer.js'), `/* Rep
 })();
 `);
 // the old /embed/pagewright-*.js files were removed in 1.0: a stale copy from an earlier build goes too
-for (const f of ['viewer.js', 'viewer.full.js']) fs.rmSync(path.join(root, `public/embed/pagewright-${f}`), { force: true });
+// (/embed/reportwright-*.js still answers: next.config.mjs sends it to the new file)
+for (const n of ['pagewright', 'reportwright']) for (const f of ['viewer.js', 'viewer.full.js']) fs.rmSync(path.join(root, `public/embed/${n}-${f}`), { force: true });
 fs.rmSync(path.join(root, 'public/embed/exceljs.min.js'), { force: true }); // the Excel export has its own writer now
 // no backslash line continuation in a string (lineLimit makes them; Vite 7 broke one): fails the build if one is left
 fixDist(path.join(root, 'public/embed'));
@@ -61,4 +62,4 @@ const lazy = fs.readdirSync(dir).filter(f => !first.has(f) && !['designer.js', '
 console.log(`embed designer entry ${kb(size('designer.js'))} (+ shared chunks)`);
 const gz = [...first].reduce((s, f) => s + zlib.gzipSync(fs.readFileSync(path.join(dir, f)), { level: 9 }).length, 0);
 const gzOf = (f) => zlib.gzipSync(fs.readFileSync(path.join(dir, f)), { level: 9 }).length;
-console.log(`embed: first load ${kb([...first].reduce((s, f) => s + size(f), 0))} (${kb(gz)} gzipped), then the render worker ${kb(size('engine.worker.js'))} (${kb(gzOf('engine.worker.js'))} gzipped); on demand ${lazy.map(f => kb(size(f))).join(', ')}; offline single file ${kb(fs.statSync(path.join(root, 'public/embed/reportwright-viewer.full.js')).size)}`);
+console.log(`embed: first load ${kb([...first].reduce((s, f) => s + size(f), 0))} (${kb(gz)} gzipped), then the render worker ${kb(size('engine.worker.js'))} (${kb(gzOf('engine.worker.js'))} gzipped); on demand ${lazy.map(f => kb(size(f))).join(', ')}; offline single file ${kb(fs.statSync(path.join(root, 'public/embed/reportleaf-viewer.full.js')).size)}`);

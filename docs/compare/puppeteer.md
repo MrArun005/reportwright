@@ -1,12 +1,12 @@
-# PDF without Chromium: ReportWright vs Puppeteer
+# PDF without Chromium: ReportLeaf vs Puppeteer
 
-Puppeteer prints HTML to PDF by driving a headless Chromium. ReportWright lays pages out itself in JavaScript (HarfBuzz for shaping, its own PDF writer) and writes the PDF directly: no browser download, no browser process, and the same code runs in Node, a worker, or the browser.
+Puppeteer prints HTML to PDF by driving a headless Chromium. ReportLeaf lays pages out itself in JavaScript (HarfBuzz for shaping, its own PDF writer) and writes the PDF directly: no browser download, no browser process, and the same code runs in Node, a worker, or the browser.
 
 ## Numbers
 
-GitHub run [38317309719](https://github.com/MrArun005/reportwright/actions/runs/38317309719) (create-engines job, ubuntu-latest, every contestant in the same job). Median wall time · peak memory. ReportWright is the 1.0 code (`main@944e09eb`); Puppeteer 25.13 with Chrome 155. Bold is the fastest.
+GitHub run [38317309719](https://github.com/MrArun005/reportwright/actions/runs/38317309719) (create-engines job, ubuntu-latest, every contestant in the same job). Median wall time · peak memory. ReportLeaf is the 1.0 code (`main@944e09eb`); Puppeteer 25.13 with Chrome 155. Bold is the fastest.
 
-| job | ReportWright | Puppeteer |
+| job | ReportLeaf | Puppeteer |
 |---|---|---|
 | Grouped report, 100 rows | **271 ms · 94 MB** | 911 ms · 213 MB |
 | Grouped report, 1,000 rows | **399 ms · 118 MB** | 1861 ms · 268 MB |
@@ -20,11 +20,11 @@ GitHub run [38317309719](https://github.com/MrArun005/reportwright/actions/runs/
 
 ## The 100,000-row failure
 
-In an earlier run (GitHub run [38108358599](https://github.com/MrArun005/reportwright/actions/runs/38108358599), 10 Oct 2026; not repeated for 1.0) Puppeteer did not produce the 100,000-row file: the page building the 2,084-page document was detached from Chromium mid-render (`Error: Navigating frame was detached`). ReportWright streams pages to the PDF as they are laid out; on the 1.0 code it wrote the grouped report at 1,000,000 rows in 52.4 s at 718 MB, or 48.0 s at 1,560 MB with parallel paint (GitHub run [38312329287](https://github.com/MrArun005/reportwright/actions/runs/38312329287)).
+In an earlier run (GitHub run [38108358599](https://github.com/MrArun005/reportwright/actions/runs/38108358599), 10 Oct 2026; not repeated for 1.0) Puppeteer did not produce the 100,000-row file: the page building the 2,084-page document was detached from Chromium mid-render (`Error: Navigating frame was detached`). ReportLeaf streams pages to the PDF as they are laid out; on the 1.0 code it wrote the grouped report at 1,000,000 rows in 52.4 s at 718 MB, or 48.0 s at 1,560 MB with parallel paint (GitHub run [38312329287](https://github.com/MrArun005/reportwright/actions/runs/38312329287)).
 
 ## Where Puppeteer wins
 
-- HTML/CSS input. ReportWright has no HTML/CSS layout: on Puppeteer's own showcase (gradient header, flexbox card grid, rounded corners, shadows; run [38317309719](https://github.com/MrArun005/reportwright/actions/runs/38317309719)) there is nothing to compare, because linear-gradient, flexbox and box-shadow cannot be expressed in a report (rich text is an HTML subset of paragraphs, spans and lists).
+- HTML/CSS input. ReportLeaf has no HTML/CSS layout: on Puppeteer's own showcase (gradient header, flexbox card grid, rounded corners, shadows; run [38317309719](https://github.com/MrArun005/reportwright/actions/runs/38317309719)) there is nothing to compare, because linear-gradient, flexbox and box-shadow cannot be expressed in a report (rich text is an HTML subset of paragraphs, spans and lists).
 
 ## Where Puppeteer is the right tool
 

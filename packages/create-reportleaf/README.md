@@ -1,12 +1,12 @@
-# create-reportwright
+# create-reportleaf
 
-A working ReportWright app in one command:
+A working ReportLeaf app in one command:
 
 ```bash
-npm create reportwright@latest my-app
+npm create reportleaf@latest my-app
 ```
 
-It asks for a template, or pass it: `npm create reportwright@latest my-app -- --template react --yes`.
+It asks for a template, or pass it: `npm create reportleaf@latest my-app -- --template react --yes`.
 
 | Template | What you get | Run |
 |---|---|---|
@@ -16,7 +16,7 @@ It asks for a template, or pass it: `npm create reportwright@latest my-app -- --
 | `svelte` | Svelte + Vite, the viewer | `npm i && npm run dev` |
 | `angular` | Angular (JIT) + Vite, the viewer | `npm i && npm run dev` |
 
-Each app has `report.pw.json` (the report) and `data.json` (its data, inline: no server). The `@reportwright/*`
+Each app has `report.pw.json` (the report) and `data.json` (its data, inline: no server). The `@reportleaf/*`
 packages are pinned to this package's version. The target folder must be new or empty.
 
 Zero dependencies; Node 20.16 or later. MIT.

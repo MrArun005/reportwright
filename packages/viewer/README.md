@@ -1,12 +1,12 @@
-# @reportwright/viewer
+# @reportleaf/viewer
 
 An embeddable report viewer and drag-and-drop report designer for any web page: view, page, search, drill down and export PDF, Excel, Word, PowerPoint, HTML or CSV in the browser.
 
-[![npm](https://img.shields.io/npm/v/%40reportwright%2Fviewer)](https://www.npmjs.com/package/@reportwright/viewer) [![license](https://img.shields.io/badge/license-MIT-blue)](https://github.com/MrArun005/reportwright/blob/main/LICENSE) [![Socket](https://socket.dev/api/badge/npm/package/@reportwright/viewer)](https://socket.dev/npm/package/@reportwright/viewer)
+[![npm](https://img.shields.io/npm/v/%40reportleaf%2Fviewer)](https://www.npmjs.com/package/@reportleaf/viewer) [![license](https://img.shields.io/badge/license-MIT-blue)](https://github.com/MrArun005/reportwright/blob/main/LICENSE) [![Socket](https://socket.dev/api/badge/npm/package/@reportleaf/viewer)](https://socket.dev/npm/package/@reportleaf/viewer)
 
 **Live demo:** [mrarun005.github.io/reportwright-demo](https://mrarun005.github.io/reportwright-demo): the [gallery](https://mrarun005.github.io/reportwright-demo/#gallery) is this viewer, the [designer playground](https://mrarun005.github.io/reportwright-demo/play.html) is `mountDesigner` with your own pasted JSON or CSV, and [made by hand in the designer](https://mrarun005.github.io/reportwright-demo/learn.html) walks through building reports step by step.
 
-The ReportWright report viewer in any web app (React is bundled inside, in a shadow root, so your styles do not leak in). A React app imports `@reportwright/viewer/react-peer` (and `/react-peer/designer`) instead, the same viewer using the app's own React, so the page loads React once; `@reportwright/react` does this for you:
+The ReportLeaf report viewer in any web app (React is bundled inside, in a shadow root, so your styles do not leak in). A React app imports `@reportleaf/viewer/react-peer` (and `/react-peer/designer`) instead, the same viewer using the app's own React, so the page loads React once; `@reportleaf/react` does this for you:
 
 ## Screenshots
 
@@ -15,8 +15,8 @@ The ReportWright report viewer in any web app (React is bundled inside, in a sha
 ## Install
 
 ```bash
-npm i @reportwright/viewer @reportwright/fonts
-cp -r node_modules/@reportwright/fonts/public public/pw     # serve fonts/, harfbuzz-subset.wasm, icc/ as static files
+npm i @reportleaf/viewer @reportleaf/fonts
+cp -r node_modules/@reportleaf/fonts/public public/pw     # serve fonts/, harfbuzz-subset.wasm, icc/ as static files
 ```
 
 React and React DOM 18+ are peer dependencies (the default build carries its own copy inside the shadow root; `/react-peer` uses yours).
@@ -32,7 +32,7 @@ React and React DOM 18+ are peer dependencies (the default build carries its own
 
 ```js
 // main.js
-import { mountViewer } from '@reportwright/viewer';
+import { mountViewer } from '@reportleaf/viewer';
 import definition from './orders.pw.json';       // copy it from github.com/MrArun005/reportwright/blob/main/examples/report.pw.json
 
 const viewer = mountViewer('#report', {
@@ -52,7 +52,7 @@ with Vite 7.
 **Embed the designer and keep the definition in your app.**
 
 ```js
-import { mountDesigner } from '@reportwright/viewer/designer';
+import { mountDesigner } from '@reportleaf/viewer/designer';
 const designer = mountDesigner('#designer', {
   definition,
   fontsUrl: '/pw/fonts/',
@@ -76,8 +76,8 @@ viewer.on('parameters', (p) => history.replaceState(null, '', '?' + new URLSearc
 mountViewer('#report', { definition, data, fontsUrl: '/pw/fonts/', toolbar: { hide: ['powerpoint', 'csv', 'sidebar'] }, showWarnings: true });
 ```
 
-**React, Vue, Svelte, Angular:** use [`@reportwright/react`](https://github.com/MrArun005/reportwright/tree/main/packages/react), [`@reportwright/vue`](https://github.com/MrArun005/reportwright/tree/main/packages/vue),
-[`@reportwright/svelte`](https://github.com/MrArun005/reportwright/tree/main/packages/svelte) or [`@reportwright/angular`](https://github.com/MrArun005/reportwright/tree/main/packages/angular); they take the same options.
+**React, Vue, Svelte, Angular:** use [`@reportleaf/react`](https://github.com/MrArun005/reportwright/tree/main/packages/react), [`@reportleaf/vue`](https://github.com/MrArun005/reportwright/tree/main/packages/vue),
+[`@reportleaf/svelte`](https://github.com/MrArun005/reportwright/tree/main/packages/svelte) or [`@reportleaf/angular`](https://github.com/MrArun005/reportwright/tree/main/packages/angular); they take the same options.
 
 ## Features
 
@@ -99,7 +99,7 @@ From `dist/viewer.d.ts` and `dist/designer.d.ts`.
 |---|---|---|
 | `definition` | object | the report JSON |
 | `data` | `Record<string, unknown>` | JSON by data source name (a definition with one source also takes the JSON itself) |
-| `fontsUrl` | string | URL of the served copy of `@reportwright/fonts/public/fonts` |
+| `fontsUrl` | string | URL of the served copy of `@reportleaf/fonts/public/fonts` |
 | `server`, `report`, `params` | string, string, object | a self-hosted server, a saved report id and its parameters |
 | `reports` | `Record<string, object>` | definitions by id for drill-through and subreports without a server |
 | `lang`, `title`, `height` | string | interface language, document title, element height |
@@ -126,14 +126,14 @@ From `dist/viewer.d.ts` and `dist/designer.d.ts`.
 - Without the worker (a bundler that does not copy it) the report renders on the main thread: it works, but large
   reports make the page janky.
 - Sorted or grouped exports in the browser hold every row in memory (about 1.3 KB a row measured): keep them under
-  about 100,000 rows, or render on the server with [`@reportwright/engine`](https://github.com/MrArun005/reportwright/tree/main/packages/engine).
+  about 100,000 rows, or render on the server with [`@reportleaf/engine`](https://github.com/MrArun005/reportwright/tree/main/packages/engine).
 - A browser cannot resolve DNS, so the private-address guard cannot catch a public name that points at a private
   address (see [Data sources and private addresses](#data-sources-and-private-addresses)).
 
 ## Related packages
 
-[`@reportwright/engine`](https://github.com/MrArun005/reportwright/tree/main/packages/engine) (the same rendering in Node), [`@reportwright/fonts`](https://github.com/MrArun005/reportwright/tree/main/packages/fonts) (required),
-[`@reportwright/fonts-cjk`](https://github.com/MrArun005/reportwright/tree/main/packages/fonts-cjk), [`@reportwright/cli`](https://github.com/MrArun005/reportwright/tree/main/packages/cli), and the wrappers
+[`@reportleaf/engine`](https://github.com/MrArun005/reportwright/tree/main/packages/engine) (the same rendering in Node), [`@reportleaf/fonts`](https://github.com/MrArun005/reportwright/tree/main/packages/fonts) (required),
+[`@reportleaf/fonts-cjk`](https://github.com/MrArun005/reportwright/tree/main/packages/fonts-cjk), [`@reportleaf/cli`](https://github.com/MrArun005/reportwright/tree/main/packages/cli), and the wrappers
 [`react`](https://github.com/MrArun005/reportwright/tree/main/packages/react), [`vue`](https://github.com/MrArun005/reportwright/tree/main/packages/vue), [`svelte`](https://github.com/MrArun005/reportwright/tree/main/packages/svelte), [`angular`](https://github.com/MrArun005/reportwright/tree/main/packages/angular).
 
 ## Bundler setup (read this first)
@@ -144,29 +144,29 @@ The viewer renders in a Web Worker (`engine.worker.js`, one self-contained file 
 - **Vite 7**: set `worker: { format: 'es' }` in `vite.config.js`. Without it the build fails with
   `Invalid value "iife" for option "worker.format"`.
 - **esbuild** (plain bundling) does not follow `new Worker(new URL(...))`: copy the worker files next to your bundle:
-  `cp node_modules/@reportwright/viewer/dist/engine.worker*.js dist/`. `engine.worker.js` has no static imports (its libraries are
+  `cp node_modules/@reportleaf/viewer/dist/engine.worker*.js dist/`. `engine.worker.js` has no static imports (its libraries are
   inside it); it dynamically imports `./engine.worker.bwip.js` (barcodes, a file next to it) only when a report
   needs it, so copy both. Without it those reports render on the main thread, with the warning below.
 
 If the worker cannot load, the viewer still renders, on the main thread (slow and janky at 100k rows), and logs once
-`[reportwright] worker did not load (<reason>); rendering on the main thread`. `handle.usesWorker` tells you which one you got.
+`[reportleaf] worker did not load (<reason>); rendering on the main thread`. `handle.usesWorker` tells you which one you got.
 
 Import it through your bundler (Vite, webpack, esbuild, Rollup, Next…). Its third-party libraries (@reportwright/pdf,
 @pdf-lib/fontkit, bwip-js, bidi-js) are ordinary dependencies, pinned to the versions the tests ran
-against, so the package itself holds only ReportWright's own readable code.
+against, so the package itself holds only ReportLeaf's own readable code.
 
 ## Without a server (library only)
 
 ```bash
-npm i @reportwright/viewer @reportwright/fonts
+npm i @reportleaf/viewer @reportleaf/fonts
 # serve the fonts as static files, e.g. from your app's public folder
-cp -r node_modules/@reportwright/fonts/public public/pw     # fonts/, harfbuzz-subset.wasm, icc/
+cp -r node_modules/@reportleaf/fonts/public public/pw     # fonts/, harfbuzz-subset.wasm, icc/
 ```
 
 ```js
-import { mountViewer } from '@reportwright/viewer';
+import { mountViewer } from '@reportleaf/viewer';
 mountViewer('#report', {
-  definition,                         // the report JSON (see @reportwright/engine/report)
+  definition,                         // the report JSON (see @reportleaf/engine/report)
   // data: JSON for each data source, by name. Match the data set's path: { orders: { rows: [...] } } when it reads "$.rows"
   // (docs/QUICKSTART.md), or { orders: [...] } when it has no path (the array is the rows). A mismatch gives empty tables.
   data: { orders: { rows: [...] } },
@@ -188,7 +188,7 @@ Serve `fontsUrl` with `Cache-Control: public, max-age=31536000, immutable`: the 
 
 ## What works standalone, what needs the server
 
-The npm packages are a library: nothing here needs a ReportWright server. The server is a separate, self-hosted app
+The npm packages are a library: nothing here needs a ReportLeaf server. The server is a separate, self-hosted app
 (not on npm): [github.com/MrArun005/reportwright](https://github.com/MrArun005/reportwright), run it with Docker
 ([instructions](https://github.com/MrArun005/reportwright#docker)). Options that need it are optional and hidden without it.
 
@@ -203,7 +203,7 @@ The npm packages are a library: nothing here needs a ReportWright server. The se
 | SQL data sources (the server holds the connections) | no | yes |
 | Server-side PDF for very large reports, schedules and e-mail, uploaded fonts, AI drafts, users and roles | no | yes |
 
-In Node, `@reportwright/engine` renders and exports with no server and no browser.
+In Node, `@reportleaf/engine` renders and exports with no server and no browser.
 
 ## Data sources and private addresses
 
@@ -241,22 +241,22 @@ This is the policy the viewer's standalone page is tested under (PDF export incl
 file (`<script type="module" src="…">`), not inline. The viewer adds a `<style>` element only in browsers without
 constructable stylesheets, and gives it the `nonce` you pass (`mountViewer(el, { nonce })`).
 
-## With the self-hosted ReportWright server
+## With the self-hosted ReportLeaf server
 
 ```js
 mountViewer('#report', { server: 'https://reports.example.com', report: 'loan-statement', params: { accountId: 'LN-1' } });
 ```
 
-The ReportWright server must allow your site's origin (`PW_EMBED_ORIGINS`). PDF export and barcodes load only when used. MIT.
+The ReportLeaf server must allow your site's origin (`PW_EMBED_ORIGINS`). PDF export and barcodes load only when used. MIT.
 
 The designer is a second entry, loaded only by pages that use it:
 
 ```js
-import { mountDesigner } from '@reportwright/viewer/designer';
+import { mountDesigner } from '@reportleaf/viewer/designer';
 const designer = mountDesigner('#designer', {
   server: 'https://reports.example.com',
   definition,                                   // or report: 'id' to load it from the server
-  onSave: (def) => saveToMyApp(def),            // without onSave, Save writes to the ReportWright server
+  onSave: (def) => saveToMyApp(def),            // without onSave, Save writes to the ReportLeaf server
   onOpen: () => pickAReport(),                  // shows an Open… button; return a definition
   readOnly: false,
   toolbox: { hide: ['map', 'chart'] },
@@ -266,7 +266,7 @@ const designer = mountDesigner('#designer', {
 designer.getDefinition();
 ```
 
-Types are included (`ViewerOptions`, `DesignerOptions`, …). Framework wrappers: `@reportwright/react`, `@reportwright/vue`, `@reportwright/svelte`, `@reportwright/angular`.
+Types are included (`ViewerOptions`, `DesignerOptions`, …). Framework wrappers: `@reportleaf/react`, `@reportleaf/vue`, `@reportleaf/svelte`, `@reportleaf/angular`.
 
 ### Viewer toolbar: `toolbar.hide`
 
@@ -328,11 +328,11 @@ What a page downloads when the viewer mounts: **847 KB gzipped** (0.7.3: 877 KB)
 source maps. Loaded only when used: other interface languages (about 20 KB gzipped each), PDF export (@reportwright/pdf),
 barcodes (bwip-js), Excel/HTML/CSV export, the designer. Most of the first load is the font engine (fontkit) the
 layout measures text with, and React. The package is larger unpacked (two builds: React inside, and React from your
-app at `@reportwright/viewer/react-peer`, plus source maps); only one build reaches your page. PDF export, fontkit,
+app at `@reportleaf/viewer/react-peer`, plus source maps); only one build reaches your page. PDF export, fontkit,
 barcodes, zip and bidi come from the dependencies above, so your bundler can share them with the rest of your app.
 
 What a bundler writes is more than what a page loads: the lazy chunks are emitted too. Measured with esbuild (minified,
-code splitting) on 1.0.1: a viewer-only app (`import { mountViewer } from '@reportwright/viewer'`) has a 126 KB entry
+code splitting) on 1.0.1: a viewer-only app (`import { mountViewer } from '@reportleaf/viewer'`) has a 126 KB entry
 chunk and emits 4.2 MB in all: mounting fetches the React viewer (~960 KB), while the barcode library (~945 KB) is
 fetched only for a report with barcodes; the designer (~970 KB) is not in that build. With a framework wrapper it is
 emitted too (5.2 MB in all), as a lazy chunk fetched only when the designer component mounts.

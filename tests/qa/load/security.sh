@@ -9,7 +9,7 @@ node -e 'let n=0;require("http").createServer((q,s)=>{n++;require("fs").writeFil
 echo 0 > /tmp/canary-hits; sleep 1
 render() { curl -s -m 60 -o /tmp/out -w '%{http_code}' -H "$K" -H 'content-type: application/json' --data-binary @- "$B/api/v1/render"; }
 inline() { # $1 data source JSON, $2 textbox value
-  printf '{"format":"json","template":{"$schema":"reportwright/report@1","name":"Q","page":{"size":"A4"},"dataSources":[%s],"dataSets":[{"name":"D","source":"s","path":"$.rows"}],"sections":{"body":{"items":[{"type":"textbox","name":"T","x":0,"y":0,"w":400,"h":40,"value":%s}]}}}}' "$1" "$2"
+  printf '{"format":"json","template":{"$schema":"reportleaf/report@1","name":"Q","page":{"size":"A4"},"dataSources":[%s],"dataSets":[{"name":"D","source":"s","path":"$.rows"}],"sections":{"body":{"items":[{"type":"textbox","name":"T","x":0,"y":0,"w":400,"h":40,"value":%s}]}}}}' "$1" "$2"
 }
 # --- data-source abuse (SSRF) ---
 for u in http://169.254.169.254/metadata/instance?api-version=2021-02-01 http://169.254.169.254/latest/meta-data/ http://127.0.0.1:9911/x http://localhost:9911/x 'http://[::1]:9911/x' http://2130706433:9911/x http://0x7f.0.0.1:9911/x http://127.0.0.1.nip.io:9911/x http://localtest.me:9911/x file:///etc/passwd; do
@@ -30,7 +30,7 @@ done
 code=$(printf '{"template":"invoice-gallery","format":"pdf","parameters":{"x":"=constructor.constructor(\\"return process.exit(1)\\")()"}}' | render)
 alive=$(curl -s -o /dev/null -w '%{http_code}' "$B/api/v1/livez")
 rec 'expression in a parameter value' 'parameters.x = "=constructor…process.exit(1)"' 'server alive (livez 200)' "render $code, livez $alive" "$([ "$alive" = 200 ] && echo PASS || echo FAIL)"
-code=$(printf '{"format":"html","template":{"$schema":"reportwright/report@1","name":"Q","page":{"size":"A4"},"dataSources":[{"name":"s","type":"json","data":{"rows":[{"x":"<script>alert(1)</script><img src=x onerror=alert(2)>"}]}}],"dataSets":[{"name":"D","source":"s","path":"$.rows"}],"sections":{"body":{"items":[{"type":"textbox","name":"T","x":0,"y":0,"w":400,"h":40,"value":"=First(Fields.x, \\"D\\")"},{"type":"richtext","name":"R","x":0,"y":50,"w":400,"h":40,"value":"<b>{Fields.x}</b><script>alert(3)</script>"}]}}}}' | render)
+code=$(printf '{"format":"html","template":{"$schema":"reportleaf/report@1","name":"Q","page":{"size":"A4"},"dataSources":[{"name":"s","type":"json","data":{"rows":[{"x":"<script>alert(1)</script><img src=x onerror=alert(2)>"}]}}],"dataSets":[{"name":"D","source":"s","path":"$.rows"}],"sections":{"body":{"items":[{"type":"textbox","name":"T","x":0,"y":0,"w":400,"h":40,"value":"=First(Fields.x, \\"D\\")"},{"type":"richtext","name":"R","x":0,"y":50,"w":400,"h":40,"value":"<b>{Fields.x}</b><script>alert(3)</script>"}]}}}}' | render)
 raw=$(grep -c -E '<script>alert|<img src=x onerror' /tmp/out); ctx=$(grep -o -E '.{0,80}(<script>alert|<img src=x onerror).{0,40}' /tmp/out | head -3 | tr '\n' ' ')
 rec 'HTML export escapes data' 'format html, field "<script>…", richtext with <script>' 'no unescaped <script>alert / <img onerror> in the HTML' "status $code; raw matches $raw; context: $ctx" "$([ "$code" = 200 ] && [ "$raw" = 0 ] && echo PASS || echo FAIL)"
 # --- oversized inputs ---
@@ -44,9 +44,9 @@ for mb in 1 10 50 200; do
   res=$([ "$alive" != 200 ] && echo FAIL || { [ "$mb" -le 10 ] && echo PASS; } || { [ "$code" = 413 ] && echo PASS; } || { [ "${code:0:1}" = 4 ] && echo WARN; } || echo FAIL)
   rec "oversized body ($mb MB valid JSON)" "POST /api/v1/render with a $mb MB body" '≤10 MB: any answer, server alive; larger: 413, server alive, RSS bounded' "status $code in $ms ms; server RSS $r0→$r1 MB; livez $alive; $(head -c 100 /tmp/out)" "$res"
 done
-code=$(printf '{"format":"json","template":{"$schema":"reportwright/report@1","name":"Q","page":{"size":"A4"},"sections":{"body":{"items":[{"type":"richtext","name":"R","x":0,"y":0,"w":400,"h":40,"value":"%s"}]}}}}' "$(head -c 300000 /dev/zero | tr '\0' 'x')" | render)
+code=$(printf '{"format":"json","template":{"$schema":"reportleaf/report@1","name":"Q","page":{"size":"A4"},"sections":{"body":{"items":[{"type":"richtext","name":"R","x":0,"y":0,"w":400,"h":40,"value":"%s"}]}}}}' "$(head -c 300000 /dev/zero | tr '\0' 'x')" | render)
 rec 'oversized rich text (300k chars)' 'richtext value of 300,000 characters' 'cut at 100,000 with a warning (API.md)' "status $code; warning: $(grep -o '[^"]*cut[^"]*' /tmp/out | head -1)" "$([ "$code" = 200 ] && grep -qi 'cut\|limit' /tmp/out && echo PASS || echo FAIL)"
-code=$(printf '{"format":"json","template":{"$schema":"reportwright/report@1","name":"Q","page":{"size":"A4"},"sections":{"body":{"items":[{"type":"textbox","name":"T","x":0,"y":0,"w":400,"h":40,"value":"=%s1%s"}]}}}}' "$(printf '(%.0s' $(seq 5000))" "$(printf ')%.0s' $(seq 5000))" | render)
+code=$(printf '{"format":"json","template":{"$schema":"reportleaf/report@1","name":"Q","page":{"size":"A4"},"sections":{"body":{"items":[{"type":"textbox","name":"T","x":0,"y":0,"w":400,"h":40,"value":"=%s1%s"}]}}}}' "$(printf '(%.0s' $(seq 5000))" "$(printf ')%.0s' $(seq 5000))" | render)
 alive=$(curl -s -o /dev/null -w '%{http_code}' "$B/api/v1/livez")
 rec 'expression nested 5,000 deep' 'textbox value =((((…1…))))' 'an error or #Error, no crash; livez 200' "status $code; livez $alive; $(head -c 120 /tmp/out)" "$([ "$alive" = 200 ] && [ "$code" != 000 ] && [ "$code" -lt 500 ] && echo PASS || echo FAIL)"
 # --- authentication ---

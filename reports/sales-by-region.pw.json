@@ -1,5 +1,5 @@
 {
-  "$schema": "reportwright/report@1",
+  "$schema": "reportleaf/report@1",
   "name": "Sales by region",
   "locale": "en-IN",
   "currency": "INR",
@@ -136,7 +136,7 @@
           "y": 0,
           "w": 300,
           "h": 16,
-          "value": "ReportWright Finance · Sales",
+          "value": "ReportLeaf Finance · Sales",
           "canGrow": true,
           "style": {
             "fontSize": 11,

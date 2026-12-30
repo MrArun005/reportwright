@@ -56,14 +56,14 @@ jobs:
         run: npm run build:packages && npm run scan:packages
       - name: "npm packages' types in a new project (packed, installed, tsc --noEmit with skipLibCheck false, 0 errors)"
         run: node scripts/check-package-types.mjs
-      - name: create-reportwright, node template (a new app with this build's engine and fonts renders a PDF qpdf accepts)
+      - name: create-reportleaf, node template (a new app with this build's engine and fonts renders a PDF qpdf accepts)
         # qpdf only here: installed before vitest it would turn on tests/engine/parity-tiers.test.js (pinned to another pdftoppm)
         run: |
           sudo apt-get install -y qpdf
           T=$(mktemp -d)
           npm pack ./packages/engine ./packages/fonts --pack-destination "$T" --silent
-          node packages/create-reportwright/src/bin.mjs "$T/app" --template node --yes
-          cd "$T/app" && npm i --no-audit --no-fund "$T"/reportwright-engine-*.tgz "$T"/reportwright-fonts-*.tgz
+          node packages/create-reportleaf/src/bin.mjs "$T/app" --template node --yes
+          cd "$T/app" && npm i --no-audit --no-fund "$T"/reportleaf-engine-*.tgz "$T"/reportleaf-fonts-*.tgz
           npm start && qpdf --check orders.pdf
       - run: npm run build
 

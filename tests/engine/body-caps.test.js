@@ -14,7 +14,7 @@ const KB = 1024;
 
 beforeAll(async () => {
   const ENV = { PW_AUTH: 'users', PW_SESSION_SECRET: 'b'.repeat(40), PW_BASE_URL: BASE, PW_STORAGE: `sqlite:${path.join(tmp, 'b.db')}`,
-    PW_SMTP_URL: 'smtp://127.0.0.1:9', PW_MAIL_FROM: 'ReportWright <noreply@pw.test>', PW_MAX_BODY_KB: '64',
+    PW_SMTP_URL: 'smtp://127.0.0.1:9', PW_MAIL_FROM: 'ReportLeaf <noreply@pw.test>', PW_MAX_BODY_KB: '64',
     PW_SAML_ENTRY_POINT: 'https://idp.example.com/sso', PW_SAML_IDP_CERT: 'x', PW_SAML_IDP_ISSUER: 'https://idp.example.com/saml', PW_AUDIT_ANON_PER_SOURCE: '100000' };
   for (const [k, v] of Object.entries(ENV)) { saved[k] = process.env[k]; process.env[k] = v; }
   const users = await import('../../src/server/users.js');

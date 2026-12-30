@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// @reportwright/fonts-cjk: the Chinese, Japanese, Korean and emoji fonts (Noto, SIL Open Font License), about 40 MB.
+// @reportleaf/fonts-cjk: the Chinese, Japanese, Korean and emoji fonts (Noto, SIL Open Font License), about 40 MB.
 // The package itself is small: the fonts are downloaded on demand from google/fonts at a pinned commit and checked
 // against their SHA-256 before they are written. No install script runs.
-//   npx reportwright-fonts-cjk [folder]          (default: the cache folder, cacheDir(), where the engine looks)
-//   import { fetchCjkFonts } from '@reportwright/fonts-cjk'; await fetchCjkFonts();
+//   npx reportleaf-fonts-cjk [folder]          (default: the cache folder, cacheDir(), where the engine looks)
+//   import { fetchCjkFonts } from '@reportleaf/fonts-cjk'; await fetchCjkFonts();
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -21,14 +21,15 @@ export const CJK_FONTS = [
 ];
 /**
  * Where the fonts go by default: a cache folder outside the package, so upgrading or reinstalling it keeps them.
- * REPORTWRIGHT_FONTS_DIR if set, else $XDG_CACHE_HOME/reportwright/fonts-cjk, else %LOCALAPPDATA%\reportwright\fonts-cjk
- * on Windows, else ~/.cache/reportwright/fonts-cjk. @reportwright/engine's defaultFontStore() looks in the same place
+ * REPORTLEAF_FONTS_DIR if set, else $XDG_CACHE_HOME/reportleaf/fonts-cjk, else %LOCALAPPDATA%\reportleaf\fonts-cjk
+ * on Windows, else ~/.cache/reportleaf/fonts-cjk. @reportleaf/engine's defaultFontStore() looks in the same place
  * (packages/engine/entry.js computes it the same way: keep the two in step).
  */
 export function cacheDir(env = process.env, platform = process.platform, home = os.homedir()) {
-  if (env.REPORTWRIGHT_FONTS_DIR) return path.resolve(env.REPORTWRIGHT_FONTS_DIR);
+  const own = env.REPORTLEAF_FONTS_DIR || env.REPORTWRIGHT_FONTS_DIR; // the second: its name before the rename
+  if (own) return path.resolve(own);
   const base = env.XDG_CACHE_HOME || (platform === 'win32' && env.LOCALAPPDATA) || path.join(home, '.cache');
-  return path.join(base, 'reportwright', 'fonts-cjk');
+  return path.join(base, 'reportleaf', 'fonts-cjk');
 }
 /** The default folder when this module loaded (cacheDir()). */
 export const FONTS_DIR = cacheDir();
@@ -54,9 +55,9 @@ export async function fetchCjkFonts(dir = cacheDir(), { log = () => {}, fetch: g
     const file = path.join(dir, name);
     if (fs.existsSync(file) && sha(fs.readFileSync(file)) === hash) continue;
     const r = await get(`https://github.com/google/fonts/raw/${COMMIT}/ofl/${src}`);
-    if (!r.ok) throw new Error(`@reportwright/fonts-cjk: could not download ${name}: HTTP ${r.status}`);
+    if (!r.ok) throw new Error(`@reportleaf/fonts-cjk: could not download ${name}: HTTP ${r.status}`);
     const b = Buffer.from(await r.arrayBuffer());
-    if (sha(b) !== hash) throw new Error(`@reportwright/fonts-cjk: ${name} does not match its SHA-256; not written`);
+    if (sha(b) !== hash) throw new Error(`@reportleaf/fonts-cjk: ${name} does not match its SHA-256; not written`);
     fs.writeFileSync(file, b);
     log(`${name}: ${(b.length / 1e6).toFixed(1)} MB`);
   }

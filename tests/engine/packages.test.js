@@ -14,14 +14,14 @@ const json = (f) => JSON.parse(fs.readFileSync(path.join(root, f), 'utf8'));
 describe('npm packages', () => {
   beforeAll(() => { node('scripts/build-embed.mjs'); node('scripts/build-packages.mjs'); }, 240000);
 
-  it.each([['react', ['react']], ['vue', ['vue']], ['svelte', []], ['angular', []]])('@reportwright/%s imports the framework and the viewer, bundles neither', (name, frameworks) => {
+  it.each([['react', ['react']], ['vue', ['vue']], ['svelte', []], ['angular', []]])('@reportleaf/%s imports the framework and the viewer, bundles neither', (name, frameworks) => {
     const src = fs.readFileSync(path.join(root, `packages/${name}/dist/index.js`), 'utf8');
     expect(src.length).toBeLessThan(8000); // a thin wrapper, not a bundle
-    expect(src).toMatch(/import\('@reportwright\/viewer(\/react-peer)?'\)/);
+    expect(src).toMatch(/import\('@reportleaf\/viewer(\/react-peer)?'\)/);
     for (const f of frameworks) expect(src).toMatch(new RegExp(`from '${f}'`));
     const pkg = json(`packages/${name}/package.json`);
     expect(pkg.dependencies).toBeUndefined();
-    expect(Object.keys(pkg.peerDependencies)).toEqual(expect.arrayContaining(['@reportwright/viewer', ...frameworks]));
+    expect(Object.keys(pkg.peerDependencies)).toEqual(expect.arrayContaining(['@reportleaf/viewer', ...frameworks]));
     expect(fs.existsSync(path.join(root, `packages/${name}`, pkg.types))).toBe(true);
   });
 
@@ -43,7 +43,7 @@ describe('npm packages', () => {
     expect(w).toMatch(/import \{ __streamPaint \} from "\.\/index\.js"/);
     expect(w.length).toBeLessThan(20000); // the worker only, no bundled engine
     expect(fs.readFileSync(path.join(root, 'packages/engine/dist/index.js'), 'utf8')).toMatch(/__streamPaint/);
-    expect(fs.readFileSync(path.join(root, 'packages/viewer/dist/designer.d.ts'), 'utf8')).toMatch(/onSave\?: \(definition: import\(["']@reportwright\/engine\/report["']\)\.Report\)/);
+    expect(fs.readFileSync(path.join(root, 'packages/viewer/dist/designer.d.ts'), 'utf8')).toMatch(/onSave\?: \(definition: import\(["']@reportleaf\/engine\/report["']\)\.Report\)/);
     for (const pk of ['engine', 'cli', 'viewer']) {
       const dir = path.join(root, 'packages', pk, 'dist');
       for (const f of fs.readdirSync(dir, { recursive: true }).filter(f => /\.m?js$/.test(f))) {
@@ -54,14 +54,14 @@ describe('npm packages', () => {
     }
   });
 
-  it('R12: import \'@reportwright/fonts\' works and names its files; the subpath exports still resolve', () => {
+  it('R12: import \'@reportleaf/fonts\' works and names its files; the subpath exports still resolve', () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rw-fonts-root-'));
     try {
-      fs.mkdirSync(path.join(tmp, 'node_modules/@reportwright'), { recursive: true });
-      fs.symlinkSync(path.join(root, 'packages/fonts'), path.join(tmp, 'node_modules/@reportwright/fonts'));
+      fs.mkdirSync(path.join(tmp, 'node_modules/@reportleaf'), { recursive: true });
+      fs.symlinkSync(path.join(root, 'packages/fonts'), path.join(tmp, 'node_modules/@reportleaf/fonts'));
       const out = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', `
-        import * as f from '@reportwright/fonts'; import fs from 'node:fs'; import { fileURLToPath } from 'node:url';
-        const sub = import.meta.resolve('@reportwright/fonts/public/harfbuzz-subset.wasm');
+        import * as f from '@reportleaf/fonts'; import fs from 'node:fs'; import { fileURLToPath } from 'node:url';
+        const sub = import.meta.resolve('@reportleaf/fonts/public/harfbuzz-subset.wasm');
         console.log(JSON.stringify({ keys: Object.keys(f).sort(), ok: [f.fontsUrl + 'Inter-Regular.ttf', f.subsetWasmUrl, f.iccUrl, sub].map(u => fs.existsSync(fileURLToPath(u))) }));`], { cwd: tmp, encoding: 'utf8' }));
       expect(out).toEqual({ keys: ['fontsUrl', 'iccUrl', 'subsetWasmUrl'], ok: [true, true, true, true] });
     } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
@@ -76,7 +76,7 @@ describe('npm packages', () => {
     expect(json('packages/engine/package.json').files).toEqual(expect.arrayContaining(['index.d.ts', 'report.d.ts']));
   });
 
-  it('the engine subsets fonts (harfbuzz-subset.wasm from @reportwright/fonts); subset: false embeds them whole', async () => {
+  it('the engine subsets fonts (harfbuzz-subset.wasm from @reportleaf/fonts); subset: false embeds them whole', async () => {
     const m = await import(path.join(root, 'packages/engine/dist/index.js'));
     const fonts = new m.FontStore((key) => fs.readFileSync(path.join(root, 'packages/fonts/public/fonts', m.fontFile(key))));
     const model = await m.render(m.blankReport(), { fontStore: fonts });
@@ -85,8 +85,8 @@ describe('npm packages', () => {
     expect(small.length * 4).toBeLessThan(full.length);
   }, 60000);
 
-  it('1.0.1: every package needs Node 20.16+ (what @reportwright/pdf needs); "use client" only in @reportwright/react; no pdf-lib in the engine\'s types', () => {
-    for (const p of ['engine', 'fonts-cjk', 'cli', 'viewer', 'react', 'vue', 'svelte', 'angular', 'create-reportwright']) expect(json(`packages/${p}/package.json`).engines?.node, p).toBe('>=20.16');
+  it('1.0.1: every package needs Node 20.16+ (what @reportwright/pdf needs); "use client" only in @reportleaf/react; no pdf-lib in the engine\'s types', () => {
+    for (const p of ['engine', 'fonts-cjk', 'cli', 'viewer', 'react', 'vue', 'svelte', 'angular', 'create-reportleaf']) expect(json(`packages/${p}/package.json`).engines?.node, p).toBe('>=20.16');
     const js = (d) => fs.readdirSync(path.join(root, d)).filter(f => f.endsWith('.js')).map(f => fs.readFileSync(path.join(root, d, f), 'utf8'));
     for (const src of [...js('packages/viewer/dist'), ...js('packages/viewer/dist/peer')]) expect(src).not.toMatch(/^["']use client["']/);
     expect(fs.readFileSync(path.join(root, 'packages/react/dist/index.js'), 'utf8')).toMatch(/^'use client';/);
@@ -118,13 +118,13 @@ describe('npm packages', () => {
     execFileSync(process.execPath, ['quick.mjs'], { cwd: tmp, stdio: 'pipe' });
     const pdf = fs.readFileSync(path.join(tmp, 'invoice.pdf'));
     expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
-    expect(pdf.length).toBeLessThan(400000); // subset: harfbuzz-subset.wasm came from @reportwright/fonts
-    // pdfa: true finds the sRGB profile in @reportwright/fonts by itself (B5 item 10)
-    fs.writeFileSync(path.join(tmp, 'pdfa.mjs'), "import { render, defaultFontStore, exportPdf, blankReport } from '@reportwright/engine'; import fs from 'node:fs'; const fonts = defaultFontStore(); fs.writeFileSync('a.pdf', await exportPdf(await render(blankReport(), { fontStore: fonts }), { fonts, pdfa: true }));");
+    expect(pdf.length).toBeLessThan(400000); // subset: harfbuzz-subset.wasm came from @reportleaf/fonts
+    // pdfa: true finds the sRGB profile in @reportleaf/fonts by itself (B5 item 10)
+    fs.writeFileSync(path.join(tmp, 'pdfa.mjs'), "import { render, defaultFontStore, exportPdf, blankReport } from '@reportleaf/engine'; import fs from 'node:fs'; const fonts = defaultFontStore(); fs.writeFileSync('a.pdf', await exportPdf(await render(blankReport(), { fontStore: fonts }), { fonts, pdfa: true }));");
     execFileSync(process.execPath, ['pdfa.mjs'], { cwd: tmp, stdio: 'pipe' });
     expect(fs.readFileSync(path.join(tmp, 'a.pdf')).toString('latin1')).toMatch(/<pdfaid:part>2<\/pdfaid:part>/); // no icc passed: without the profile exportPdf throws
     // N40: no store, one on render only, one on export only (a different one), or both: each makes the PDF
-    fs.writeFileSync(path.join(tmp, 'n40.mjs'), `import { render, defaultFontStore, exportPdf, blankReport } from '@reportwright/engine';
+    fs.writeFileSync(path.join(tmp, 'n40.mjs'), `import { render, defaultFontStore, exportPdf, blankReport } from '@reportleaf/engine';
       const out = [];
       for (const family of ['Helvetica', 'Inter']) for (const [r, e] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
         const def = blankReport(); def.styles.base.fontFamily = family;
@@ -148,15 +148,15 @@ describe('npm packages', () => {
     fs.rmSync(tmp, { recursive: true, force: true });
   }, 240000);
 
-  it('@reportwright/react uses the viewer build that takes React as a peer: an app bundle has one React (the host app\'s)', async () => {
+  it('@reportleaf/react uses the viewer build that takes React as a peer: an app bundle has one React (the host app\'s)', async () => {
     const { build } = await import('esbuild');
     const nm = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'pw-nm-')), 'node_modules');
-    fs.mkdirSync(path.join(nm, '@reportwright'), { recursive: true });
-    fs.symlinkSync(path.join(root, 'packages/viewer'), path.join(nm, '@reportwright/viewer')); // resolved through its package.json exports
+    fs.mkdirSync(path.join(nm, '@reportleaf'), { recursive: true });
+    fs.symlinkSync(path.join(root, 'packages/viewer'), path.join(nm, '@reportleaf/viewer')); // resolved through its package.json exports
     const out = await build({
-      stdin: { contents: "import { ReportWrightViewer, ReportWrightDesigner } from '@reportwright/react'; console.log(ReportWrightViewer, ReportWrightDesigner);", resolveDir: root },
+      stdin: { contents: "import { ReportLeafViewer, ReportLeafDesigner } from '@reportleaf/react'; console.log(ReportLeafViewer, ReportLeafDesigner);", resolveDir: root },
       bundle: true, format: 'esm', write: false, splitting: true, outdir: '/out', logLevel: 'silent',
-      alias: { '@reportwright/react': path.join(root, 'packages/react/dist/index.js') },
+      alias: { '@reportleaf/react': path.join(root, 'packages/react/dist/index.js') },
       nodePaths: [nm],
       external: ['react', 'react-dom', 'react/*', 'react-dom/*', 'scheduler', 'exceljs', 'sharp'],
     });
@@ -169,7 +169,7 @@ describe('npm packages', () => {
     expect(json('packages/viewer/package.json').exports['./react-peer'].default).toBe('./dist/peer/viewer.js');
   }, 120000);
 
-  it.each(['engine', 'fonts', 'cli', 'viewer', 'react', 'vue', 'svelte', 'angular'])('@reportwright/%s has the metadata npm and Socket read', (name) => {
+  it.each(['engine', 'fonts', 'cli', 'viewer', 'react', 'vue', 'svelte', 'angular'])('@reportleaf/%s has the metadata npm and Socket read', (name) => {
     const p = json(`packages/${name}/package.json`);
     expect(p.repository).toEqual({ type: 'git', url: 'git+https://github.com/MrArun005/reportwright.git', directory: `packages/${name}` });
     for (const k of ['homepage', 'bugs', 'keywords', 'author', 'license', 'sideEffects', 'files']) expect(p[k], k).toBeDefined();
@@ -237,7 +237,7 @@ describe('npm packages', () => {
     expect(env.filter(n => !/^PW_/.test(n))).toEqual([]);
   });
 
-  it('the Pagewright aliases are gone (1.0); the CLI answers to reportwright and pw', async () => {
+  it('the Pagewright aliases are gone (1.0); the CLI answers to reportleaf and pw', async () => {
     const src = (n) => fs.readFileSync(path.join(root, `packages/${n}/dist/index.js`), 'utf8');
     for (const n of ['react', 'vue', 'svelte', 'angular']) expect(src(n)).not.toMatch(/pagewright/i);
     // the Angular elements: the two tag names, each its own class
@@ -248,12 +248,12 @@ describe('npm packages', () => {
     try {
       const m = await import(path.join(root, 'packages/angular/dist/index.js'));
       expect(m.definePagewrightElements).toBeUndefined();
-      m.defineReportWrightElements();
-      m.defineReportWrightElements();
-      expect([...defined.keys()].sort()).toEqual(['reportwright-designer', 'reportwright-viewer']);
+      m.defineReportLeafElements();
+      m.defineReportLeafElements();
+      expect([...defined.keys()].sort()).toEqual(['reportleaf-designer', 'reportleaf-viewer']);
     } finally { globalThis.customElements = prev; }
-    expect(json('packages/cli/package.json').bin).toEqual({ reportwright: 'dist/pw.mjs', pw: 'dist/pw.mjs' });
-    expect(Object.keys(json('packages/fonts-cjk/package.json').bin)).toEqual(['reportwright-fonts-cjk']);
+    expect(json('packages/cli/package.json').bin).toEqual({ reportleaf: 'dist/pw.mjs', pw: 'dist/pw.mjs' });
+    expect(Object.keys(json('packages/fonts-cjk/package.json').bin)).toEqual(['reportleaf-fonts-cjk']);
     expect(fs.existsSync(path.join(root, 'packages/fonts-cjk/src/index.d.ts'))).toBe(true);
     for (const n of ['engine', 'viewer', 'react']) expect(json(`packages/${n}/package.json`).repository.url).toBe('git+https://github.com/MrArun005/reportwright.git');
   });

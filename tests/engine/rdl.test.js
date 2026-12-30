@@ -327,7 +327,7 @@ describe('expressions', () => {
       const { value, warnings } = valueOf(src);
       expect(value).toBe(want);
       expect(checkValue(value)).toBeNull();
-      expect(warnings.join(' ')).not.toMatch(/no ReportWright equivalent|could not be read/);
+      expect(warnings.join(' ')).not.toMatch(/no ReportLeaf equivalent|could not be read/);
     });
   }
   it('Parameters!p.Label gives the value, with a note', () => {
@@ -364,7 +364,7 @@ describe('kitchen sink (RDL 2016)', () => {
   const W = warnings.join('\n');
   it('is a valid report, with every item counted', () => {
     expect(validate(def).errors).toEqual([]);
-    expect(def).toMatchObject({ $schema: 'reportwright/report@1', name: 'Kitchen sink', locale: 'en-GB', currency: 'GBP' });
+    expect(def).toMatchObject({ $schema: 'reportleaf/report@1', name: 'Kitchen sink', locale: 'en-GB', currency: 'GBP' });
     expect(stats.items).toBe(stats.mapped + stats.approximated + stats.dropped);
     expect(stats.dropped).toBe(0); // the map is kept (its shapes need GeoJSON)
   });

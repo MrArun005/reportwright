@@ -35,7 +35,7 @@ describe('JasperReports markup → rich text, rotation → rotate', () => {
     expect(rich[1]).toBe('<span style="color:#0000ff;font-style:italic">Styled blue</span> plain');
     expect(rich[2]).toBe('Rtf <span style="font-weight:bold">strong</span> text');
     expect(rich[3]).toBe('<span style="font-style:italic">Literal</span> html');
-    expect(r.warnings.join('\n')).toMatch(/marquee, which ReportWright leaves out/);
+    expect(r.warnings.join('\n')).toMatch(/marquee, which ReportLeaf leaves out/);
   });
   it('maps rotation Left / Right / UpsideDown to clockwise degrees', () => {
     const rot = Object.fromEntries(its.filter(i => i.rotate).map(i => [i.value, i.rotate]));
@@ -70,7 +70,7 @@ describe('JasperReports markup → rich text, rotation → rotate', () => {
   });
 });
 
-describe('BIRT charts → ReportWright charts', () => {
+describe('BIRT charts → ReportLeaf charts', () => {
   const r = importBirt(read('birt/charts.rptdesign'), { name: 'Charts' });
   const charts = all(r.definition).filter(i => i.type === 'chart');
   it('maps type, series, category, series grouping, titles, legend and axes', () => {
@@ -82,7 +82,7 @@ describe('BIRT charts → ReportWright charts', () => {
   });
   it('notes an unsupported chart type and drops nothing silently', () => {
     expect(charts.length).toBe(2);
-    expect(r.warnings.join('\n')).toMatch(/Gantt Chart chart has no ReportWright equivalent/);
+    expect(r.warnings.join('\n')).toMatch(/Gantt Chart chart has no ReportLeaf equivalent/);
   });
   it('renders the charts', async () => {
     const data = [{ REGION: 'North', YEAR: 2023, AMOUNT: 10 }, { REGION: 'South', YEAR: 2024, AMOUNT: 5 }];

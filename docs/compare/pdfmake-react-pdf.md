@@ -1,12 +1,12 @@
-# ReportWright vs pdfmake, @react-pdf/renderer and jsPDF
+# ReportLeaf vs pdfmake, @react-pdf/renderer and jsPDF
 
-All four are JavaScript. pdfmake and @react-pdf/renderer lay out a document from a description (like ReportWright's engine); jsPDF is a lower-level drawing API, so it is compared with ReportWright's own PDF writer, [`@reportwright/pdf`](https://www.npmjs.com/package/@reportwright/pdf).
+All four are JavaScript. pdfmake and @react-pdf/renderer lay out a document from a description (like ReportLeaf's engine); jsPDF is a lower-level drawing API, so it is compared with ReportLeaf's own PDF writer, [`@reportwright/pdf`](https://www.npmjs.com/package/@reportwright/pdf).
 
-Median wall time · peak memory (warm invoice: in-process median). Bold is the fastest. ReportWright is the 1.0 code (`main@944e09eb`); everything below is GitHub run [38317309719](https://github.com/MrArun005/reportwright/actions/runs/38317309719) (ubuntu-latest, every contestant in the same job) unless noted.
+Median wall time · peak memory (warm invoice: in-process median). Bold is the fastest. ReportLeaf is the 1.0 code (`main@944e09eb`); everything below is GitHub run [38317309719](https://github.com/MrArun005/reportwright/actions/runs/38317309719) (ubuntu-latest, every contestant in the same job) unless noted.
 
 ## Report engines
 
-| job | ReportWright | pdfmake 0.3 | @react-pdf/renderer |
+| job | ReportLeaf | pdfmake 0.3 | @react-pdf/renderer |
 |---|---|---|---|
 | Grouped report, 100 rows | **271 ms · 94 MB** | 564 ms · 119 MB | 1236 ms · 162 MB |
 | Grouped report, 1,000 rows | **399 ms · 118 MB** | 1439 ms · 141 MB | 10.14 s · 360 MB |
@@ -21,7 +21,7 @@ Median wall time · peak memory (warm invoice: in-process median). Bold is the f
 
 Bulk, 1,000 files (GitHub run [38312325290](https://github.com/MrArun005/reportwright/actions/runs/38312325290), same code), files per second:
 
-| job | ReportWright, pool | ReportWright, one process | pdfmake |
+| job | ReportLeaf, pool | ReportLeaf, one process | pdfmake |
 |---|---:|---:|---:|
 | report | **158.9** | 128.5 | 6.3 |
 | invoice | **136.8** | 83.2 | 11.1 |
@@ -29,7 +29,7 @@ Bulk, 1,000 files (GitHub run [38312325290](https://github.com/MrArun005/reportw
 | plain | **87.3** | 60.0 | 3.4 |
 | unicode | **399.6** | 327.8 | 18.0 (output failed the check) |
 
-Where they win: pdfmake and @react-pdf/renderer both handle the large-image job the engine skips. On pdfmake's own showcase (30 orders with nested 5-line tables; run [38317309719](https://github.com/MrArun005/reportwright/actions/runs/38317309719)) pdfmake took 261 ms against our 455 ms. The ReportWright worker pool uses about 3× the memory of one process (416 to 497 MB on the bulk jobs).
+Where they win: pdfmake and @react-pdf/renderer both handle the large-image job the engine skips. On pdfmake's own showcase (30 orders with nested 5-line tables; run [38317309719](https://github.com/MrArun005/reportwright/actions/runs/38317309719)) pdfmake took 261 ms against our 455 ms. The ReportLeaf worker pool uses about 3× the memory of one process (416 to 497 MB on the bulk jobs).
 
 ## jsPDF vs @reportwright/pdf (low-level writers)
 

@@ -30,7 +30,7 @@ export const common = {
     }) }],
   logOverride: { 'empty-import-meta': 'silent', 'unsupported-dynamic-import': 'silent' },
 };
-// The ES modules are what @reportwright/viewer publishes: readable (not minified, names kept) with source maps, so a
+// The ES modules are what @reportleaf/viewer publishes: readable (not minified, names kept) with source maps, so a
 // reviewer (or Socket's scanner) reads the same code we wrote. The single-file IIFE below stays minified.
 // lineLimit and utf8: no line over a few hundred characters (long lines read as obfuscated to a scanner; \u escapes
 // made translated strings six times longer)

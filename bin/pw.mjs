@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// pw: render, test and diff ReportWright reports from the command line. No server needed.
+// pw: render, test and diff ReportLeaf reports from the command line. No server needed.
 // The same engine and exporters as the app; fonts come from public/fonts.
 import { resolveHtmlExport, envHtmlExport, HTML_MODES, DRILL_LINKS } from '../src/engine/htmlExport.js';
 import fs from 'node:fs';
@@ -22,14 +22,14 @@ import { textRows } from '../src/exporters/regions.js';
 import enginePkg from '../package.json' with { type: 'json' }; // bundled into the npm CLI: the version of the engine it carries
 
 const ROOT = path.join(import.meta.dirname, '..');
-// fonts, harfbuzz-subset.wasm and the colour profile: the repo's public/, or the @reportwright/fonts package (the npm CLI)
+// fonts, harfbuzz-subset.wasm and the colour profile: the repo's public/, or the @reportleaf/fonts package (the npm CLI)
 const PUB = fs.existsSync(path.join(ROOT, 'public', 'fonts')) ? path.join(ROOT, 'public')
-  : path.join(path.dirname(createRequire(import.meta.url).resolve('@reportwright/fonts/package.json')), 'public');
+  : path.join(path.dirname(createRequire(import.meta.url).resolve('@reportleaf/fonts/package.json')), 'public');
 const HELP = `pw render <report.pw.json> [-p name=value]… [-d source=data.json]… [-f pdf|xlsx|docx|pptx|html|csv|json|txt] [-o file|-] [--base URL [--allow-internal]] [--pdfa] [--ua]
           [--values] [--html interactive|tables|static] [--drill-links inline|new-tab|off] [--static] [--layout]
           [--password PW] [--owner-password PW] [--deny print|modify|copy|annotate|fillForms|accessibility|assemble|printHighQuality]…
 pw import <report.jrxml|.rdl|.rptdesign> [-o out.pw.json]
-                                   convert a JasperReports, SSRS or BIRT report to a ReportWright definition
+                                   convert a JasperReports, SSRS or BIRT report to a ReportLeaf definition
 pw import <folder> -o <outDir> [--recursive] [--force] [--verify] [--report path] [--max-files N] [--max-bytes N]
                                    bulk import (.rdl, .rdlc, .rds, .jrxml, .jrtx, .rptdesign, .rdlx-json and images) into
                                    outDir with import-report.json and .html; never overwrites an output edited since the
@@ -452,7 +452,7 @@ async function cmdCompare(args) {
 
 const commands = { assess: cmdAssess, compare: cmdCompare, render: cmdRender, import: cmdImport, test: cmdTest, diff: cmdDiff, audit: cmdAudit, 'migrate-storage': cmdMigrateStorage };
 if (cmd === '--version' || cmd === '-v') {
-  // the CLI's package.json (the repository's, or @reportwright/cli's next to dist/), and the engine bundled with it
+  // the CLI's package.json (the repository's, or @reportleaf/cli's next to dist/), and the engine bundled with it
   const cli = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   console.log(`pw ${cli.version} (${cli.name}), engine ${enginePkg.version}`);
   process.exit(0);

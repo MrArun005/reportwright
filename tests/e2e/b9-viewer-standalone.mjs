@@ -19,14 +19,14 @@ for (const d of ['packages/viewer/dist', 'packages/viewer/dist/peer']) {
   if (fs.existsSync(f)) assert.equal(/from\s*["']\.\/chunk-/.test(fs.readFileSync(f, 'utf8')), false, `${d}/engine.worker.js imports a chunk`);
 }
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pw-b9-'));
-fs.mkdirSync(path.join(tmp, 'node_modules/@reportwright'), { recursive: true });
-fs.symlinkSync(path.join(root, 'packages/viewer'), path.join(tmp, 'node_modules/@reportwright/viewer'));
-fs.writeFileSync(path.join(tmp, 'viewer.js'), "export { mountViewer } from '@reportwright/viewer';");
+fs.mkdirSync(path.join(tmp, 'node_modules/@reportleaf'), { recursive: true });
+fs.symlinkSync(path.join(root, 'packages/viewer'), path.join(tmp, 'node_modules/@reportleaf/viewer'));
+fs.writeFileSync(path.join(tmp, 'viewer.js'), "export { mountViewer } from '@reportleaf/viewer';");
 await build({ entryPoints: [path.join(tmp, 'viewer.js')], bundle: true, format: 'esm', splitting: true, outdir: path.join(tmp, 'out'),
   nodePaths: [path.join(tmp, 'node_modules')], define: { 'process.env.NODE_ENV': '"production"' }, logLevel: 'error' });
 const FONTS = path.join(root, 'packages/fonts/public/fonts/');
 const definition = {
-  $schema: 'reportwright/report@1', name: 'B9', page: { size: 'A4', margins: [36, 36, 36, 36] },
+  $schema: 'reportleaf/report@1', name: 'B9', page: { size: 'A4', margins: [36, 36, 36, 36] },
   parameters: [{ name: 'region', type: 'string', default: 'North', options: ['North', 'South'] },
     { name: 'city', type: 'string', default: 'Delhi', optionsFrom: { dataSet: 'Cities', value: '=Fields.city' } }],
   dataSources: [{ name: 'c', type: 'json', data: { rows: [{ region: 'North', city: 'Delhi' }, { region: 'North', city: 'Jaipur' }, { region: 'South', city: 'Chennai' }, { region: 'South', city: 'Kochi' }] } }],
@@ -62,7 +62,7 @@ try {
   assert.deepEqual([...fonts].sort(), ['Inter-Bold.ttf', 'Inter-Regular.ttf']);
   // N1
   assert.equal(await p.evaluate(() => window.h.usesWorker), false);
-  assert.equal(warns.filter(w => /\[reportwright\] worker did not load \(.+\); rendering on the main thread/.test(w)).length, 1, warns.join('|'));
+  assert.equal(warns.filter(w => /\[reportleaf\] worker did not load \(.+\); rendering on the main thread/.test(w)).length, 1, warns.join('|'));
   // A11Y-3
   await p.evaluate(() => window.h.setParameters({ region: 'North' }));
   const thumb = await p.evaluate(() => { const t = document.querySelector('#r').shadowRoot.querySelector('.vthumb'); return t && { label: t.getAttribute('aria-label') }; });

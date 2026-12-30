@@ -1,9 +1,9 @@
-// Embeddable viewer: <script src=".../embed/reportwright-viewer.js"></script>
-// ReportWright.mountViewer('#el', { server: 'https://reports.example.com', report: 'loan-statement', params: {...} })
+// Embeddable viewer: <script src=".../embed/reportleaf-viewer.js"></script>
+// ReportLeaf.mountViewer('#el', { server: 'https://reports.example.com', report: 'loan-statement', params: {...} })
 //
 // The interactive HTML export uses the same entry point with everything bundled in:
 //   { definition, reports: {id: def}, fonts: {key: base64}, customFonts: [uploaded font info], uiFontCss, snapshot: {url: json} }
-// so the file keeps working (filters, open/close, sort, chart clicks, drill-through) without the ReportWright server.
+// so the file keeps working (filters, open/close, sort, chart clicks, drill-through) without the ReportLeaf server.
 import { createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import ReportViewer from '../viewer/ReportViewer.jsx';
@@ -27,7 +27,7 @@ function installSnapshot(snapshot) {
       const res = await live(input, init);
       if (res.ok || !(url in snapshot)) return res;
     } catch (e) { if (!(url in snapshot)) throw e; }
-    return new Response(JSON.stringify(snapshot[url]), { status: 200, headers: { 'content-type': 'application/json', 'x-reportwright-snapshot': '1' } });
+    return new Response(JSON.stringify(snapshot[url]), { status: 200, headers: { 'content-type': 'application/json', 'x-reportleaf-snapshot': '1' } });
   };
 }
 
@@ -61,9 +61,9 @@ export function withData(def, data) {
  *   on: (event: ViewerEvent, fn: (detail: any) => void) => () => void }} ViewerHandle
  */
 /**
- * Mount the ReportWright viewer in an element. With `server` (a self-hosted ReportWright server), fonts and saved reports
+ * Mount the ReportLeaf viewer in an element. With `server` (a self-hosted ReportLeaf server), fonts and saved reports
  * load from it. Without one (standalone): pass `definition` (and `data`, keyed by data source name), and `fontsUrl`, the
- * URL of a copy of @reportwright/fonts/public/fonts; nothing calls /api, and the interface uses the system font.
+ * URL of a copy of @reportleaf/fonts/public/fonts; nothing calls /api, and the interface uses the system font.
  * Data sources on other hosts may reach public http(s) addresses only (literal private, loopback, link-local and CGNAT
  * addresses and "localhost" names are refused; a parameter may not make the host): `allowHosts` names private hosts that
  * may be reached, `unsafeFetch: true` turns the check off. A browser cannot resolve DNS, so a public name that points at
@@ -135,5 +135,5 @@ export function mountViewer(target, opts = {}) {
 }
 
 if (typeof window !== 'undefined') {
-  window.ReportWright = { mountViewer };
+  window.ReportLeaf = window.ReportWright = { mountViewer }; // ReportWright: the name before the rename
 }

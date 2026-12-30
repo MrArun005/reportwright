@@ -2,15 +2,17 @@
 
 <img src="site/favicon.svg" width="72" alt="">
 
-# ReportWright
+# ReportLeaf
 
 ### Beautiful reports from JSON. No Chromium. No Java. No licence fees.
 
 Drag it together in the browser. Ship it as PDF, Excel, Word or PowerPoint.
 
+<sub>Formerly ReportWright. [What changed](docs/CHANGELOG.md#110)</sub>
+
 [**▶ Try it live, no sign-up**](https://mrarun005.github.io/reportwright-demo/play.html) &nbsp;·&nbsp; [Gallery](https://mrarun005.github.io/reportwright-demo/) &nbsp;·&nbsp; [Docs](docs/guide/README.md)
 
-[![npm](https://img.shields.io/npm/v/%40reportwright%2Fengine?label=npm&color=c8321a)](https://www.npmjs.com/package/@reportwright/engine)
+[![npm](https://img.shields.io/npm/v/%40reportleaf%2Fengine?label=npm&color=c8321a)](https://www.npmjs.com/package/@reportleaf/engine)
 [![CI](https://github.com/MrArun005/reportwright/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MrArun005/reportwright/actions/workflows/ci.yml)
 [![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
@@ -21,7 +23,7 @@ Drag it together in the browser. Ship it as PDF, Excel, Word or PowerPoint.
 ## Start with one command
 
 ```bash
-npm create reportwright@latest my-app
+npm create reportleaf@latest my-app
 ```
 
 Node, React, Vue, Svelte or Angular. You get a working report to change. [Prefer to write the code yourself?](docs/QUICKSTART.md)
@@ -43,11 +45,11 @@ Node, React, Vue, Svelte or Angular. You get a working report to change. [Prefer
 
 ## Fast
 
-<img src="docs/img/speed.png" alt="Seconds to make a 10,000-row grouped PDF: ReportWright 1.1, QuestPDF 3.1, JasperReports 5.4, pdfmake 8.2, Puppeteer 20.3" width="100%">
+<img src="docs/img/speed.png" alt="Seconds to make a 10,000-row grouped PDF: ReportLeaf 1.1, QuestPDF 3.1, JasperReports 5.4, pdfmake 8.2, Puppeteer 20.3" width="100%">
 
 Measured on GitHub Actions, every output checked. [All the numbers, including where we lose](docs/BENCHMARKS.md).
 
-## Why ReportWright
+## Why ReportLeaf
 
 | | |
 |---|---|
@@ -63,7 +65,7 @@ Measured on GitHub Actions, every output checked. [All the numbers, including wh
 Want the full server, with users, schedules and an API?
 
 ```bash
-docker build -t reportwright -f deploy/Dockerfile . && docker run -p 3000:3000 -e PW_BASIC_AUTH=admin:change-me reportwright
+docker build -t reportleaf -f deploy/Dockerfile . && docker run -p 3000:3000 -e PW_BASIC_AUTH=admin:change-me reportleaf
 ```
 
 Reports are lost with the container unless you add volumes: [server guide](docs/SERVER.md#docker).
@@ -76,6 +78,6 @@ Reports are lost with the container unless you add volumes: [server guide](docs/
 
 Just need PDFs, without the reports? See [**@reportwright/pdf**](https://github.com/MrArun005/reportwright-pdf).
 
-**If ReportWright saves you a licence fee, [give it a ⭐](https://github.com/MrArun005/reportwright)**
+**If ReportLeaf saves you a licence fee, [give it a ⭐](https://github.com/MrArun005/reportwright)**
 
 </div>

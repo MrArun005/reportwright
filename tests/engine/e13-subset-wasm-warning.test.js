@@ -1,5 +1,5 @@
 // E13: when harfbuzz-subset.wasm cannot load, fonts embed in full (PDFs ~50x bigger). That is said once, on the console
-// and in the result's warnings, naming where the file was expected and how to configure it. (Here @reportwright/fonts
+// and in the result's warnings, naming where the file was expected and how to configure it. (Here @reportleaf/fonts
 // does not resolve from the source tree, which is the missing-WASM case.)
 import { it, expect, vi } from 'vitest';
 import fs from 'node:fs';
@@ -19,7 +19,7 @@ it('warns once, naming the expected path and the subset option', async () => {
     const r = await exportPdfStream(blankReport(), { fonts }, { write() {} });
     const ours = warn.mock.calls.map(c => String(c[0])).filter(s => /harfbuzz-subset\.wasm/.test(s));
     expect(ours).toHaveLength(1);
-    expect(ours[0]).toMatch(/@reportwright\/fonts\/public\/harfbuzz-subset\.wasm/);
+    expect(ours[0]).toMatch(/@reportleaf\/fonts\/public\/harfbuzz-subset\.wasm/);
     expect(ours[0]).toMatch(/createSubsetter/);
     for (const w of [m1.warnings, m2.warnings, r.warnings]) expect(w.filter(s => /harfbuzz-subset\.wasm/.test(s))).toHaveLength(1);
   } finally { warn.mockRestore(); }

@@ -21,7 +21,7 @@ public/fonts/cjk/
 packages/*/CHANGELOG.md
 packages/engine/schema.json
 packages/fonts-cjk/fonts
-packages/create-reportwright/templates
+packages/create-reportleaf/templates
 !packages/vscode/package.json
 !packages/vscode/LICENSE
 packages/vscode/out

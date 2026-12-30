@@ -1,7 +1,7 @@
 {
-  "name": "reportwright-example-node",
+  "name": "reportleaf-example-node",
   "private": true,
   "type": "module",
   "scripts": { "start": "node render.js" },
-  "dependencies": { "@reportwright/engine": "1.0.2", "@reportwright/fonts": "1.0.2" }
+  "dependencies": { "@reportleaf/engine": "1.1.0", "@reportleaf/fonts": "1.1.0" }
 }

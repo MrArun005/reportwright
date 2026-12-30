@@ -1,5 +1,5 @@
 {
-  "$schema": "reportwright/report@1",
+  "$schema": "reportleaf/report@1",
   "name": "Tablix showcase",
   "locale": "en-IN",
   "currency": "INR",

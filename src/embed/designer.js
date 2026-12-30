@@ -1,5 +1,5 @@
-// Embeddable designer: <script src=".../embed/reportwright-viewer.js"></script>
-// ReportWright.mountDesigner('#el', { server, definition | report, onSave(def), onOpen(), readOnly,
+// Embeddable designer: <script src=".../embed/reportleaf-viewer.js"></script>
+// ReportLeaf.mountDesigner('#el', { server, definition | report, onSave(def), onOpen(), readOnly,
 //   toolbox: { hide: ['map', …] }, panels: { data: false, inspector: false }, dataSourceTemplates: [{ label, source }],
 //   warnOnLeave = true, onDirtyChange(dirty) }) → { unmount, getDefinition, save, isDirty }
 // A second entry of the ESM build: it shares chunks with the viewer; the offline single-file viewer has no designer.
@@ -15,12 +15,12 @@ import { setShadowStyles, declareDocumentStyles } from './styles.js';
 
 /* global __PW_CSS__ */
 const CSS = typeof __PW_CSS__ === 'string' ? __PW_CSS__ : '';
-const BLANK = { $schema: 'reportwright/report@1', name: 'Untitled report', page: { size: 'A4', margins: [36, 36, 36, 36] }, dataSources: [], dataSets: [], sections: { body: { items: [] } } };
+const BLANK = { $schema: 'reportleaf/report@1', name: 'Untitled report', page: { size: 'A4', margins: [36, 36, 36, 36] }, dataSources: [], dataSets: [], sections: { body: { items: [] } } };
 
 /**
  * @typedef {{ label?: string, source: { name: string, type: string, [key: string]: unknown } }} DataSourceTemplate
  * @typedef {{ server?: string, fontsUrl?: string, report?: string, definition?: object, lang?: string, height?: string,
- *   onSave?: (definition: import('@reportwright/engine/report').Report) => unknown, onOpen?: () => object | null | undefined | Promise<object | null | undefined>, readOnly?: boolean,
+ *   onSave?: (definition: import('@reportleaf/engine/report').Report) => unknown, onOpen?: () => object | null | undefined | Promise<object | null | undefined>, readOnly?: boolean,
  *   toolbox?: { hide?: string[] }, panels?: { data?: boolean, inspector?: boolean }, dataSourceTemplates?: DataSourceTemplate[], nonce?: string,
  *   allowHosts?: string[], unsafeFetch?: boolean, fetch?: typeof fetch, warnOnLeave?: boolean, onDirtyChange?: (dirty: boolean) => void }} DesignerOptions
  *   (allowHosts, unsafeFetch, fetch: as mountViewer's). warnOnLeave (default true): the browser asks before the page is
@@ -29,8 +29,8 @@ const BLANK = { $schema: 'reportwright/report@1', name: 'Untitled report', page:
  * @typedef {{ unmount: () => void, getDefinition: () => object, save: () => Promise<void>, isDirty: () => boolean }} DesignerHandle
  */
 /**
- * Mount the ReportWright designer in an element. With onSave the host app saves; without it, the server named
- * (with neither, there is no Save button). Without `server`, fonts load from `fontsUrl` (a copy of @reportwright/fonts/public/fonts).
+ * Mount the ReportLeaf designer in an element. With onSave the host app saves; without it, the server named
+ * (with neither, there is no Save button). Without `server`, fonts load from `fontsUrl` (a copy of @reportleaf/fonts/public/fonts).
  * @param {string|HTMLElement} target
  * @param {DesignerOptions} opts
  * @returns {DesignerHandle}

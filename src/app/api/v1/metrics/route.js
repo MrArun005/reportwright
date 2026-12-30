@@ -22,21 +22,21 @@ function metricsText() {
   const s = poolStats(), q = sqliteStats();
   const out = [];
   const metric = (name, type, help, rows) => { out.push(`# HELP ${name} ${help}`, `# TYPE ${name} ${type}`); for (const [labels, v] of rows) out.push(`${name}${labels} ${Number(v) || 0}`); };
-  metric('reportwright_renders_total', 'counter', 'Renders by outcome.', Object.entries({ done: s.totals.done, failed: s.totals.failed, rejected: s.totals.rejected, timed_out: s.totals.timedOut, crashed: s.totals.crashed, dropped: s.totals.dropped }).map(([k, v]) => [`{outcome="${k}"}`, v]));
-  out.push('# HELP reportwright_render_duration_seconds Time a render held a worker.', '# TYPE reportwright_render_duration_seconds histogram');
-  s.durations.buckets.forEach((b, i) => out.push(`reportwright_render_duration_seconds_bucket{le="${b}"} ${s.durations.counts[i]}`));
-  out.push(`reportwright_render_duration_seconds_bucket{le="+Inf"} ${s.durations.count}`, `reportwright_render_duration_seconds_sum ${s.durations.sum}`, `reportwright_render_duration_seconds_count ${s.durations.count}`);
-  metric('reportwright_render_queue', 'gauge', 'Renders waiting, by class.', [['{class="interactive"}', s.queue.interactive], ['{class="background"}', s.queue.background]]);
-  metric('reportwright_render_workers', 'gauge', 'Render worker threads.', [['{state="size"}', s.workers.size], ['{state="alive"}', s.workers.alive], ['{state="ready"}', s.workers.ready], ['{state="busy"}', s.workers.busy]]);
-  metric('reportwright_render_worker_restarts_total', 'counter', 'Render workers replaced (recycled, crashed, timed out).', [['', s.totals.restarts]]);
-  metric('reportwright_render_held_for_memory_total', 'counter', 'Times a render waited because memory was near the limit.', [['', s.totals.heldForMemory]]);
-  metric('reportwright_memory_bytes', 'gauge', 'Resident memory and the limit the pool plans for.', [['{kind="rss"}', process.memoryUsage.rss()], ['{kind="limit"}', s.memory.memMB * 1048576]]);
-  metric('reportwright_sqlite_queries_total', 'counter', 'SQLite queries run in child processes, and those killed (deadline, memory) or crashed.', [['{outcome="all"}', q.queries], ['{outcome="killed"}', q.killed], ['{outcome="crashed"}', q.crashed]]);
+  metric('reportleaf_renders_total', 'counter', 'Renders by outcome.', Object.entries({ done: s.totals.done, failed: s.totals.failed, rejected: s.totals.rejected, timed_out: s.totals.timedOut, crashed: s.totals.crashed, dropped: s.totals.dropped }).map(([k, v]) => [`{outcome="${k}"}`, v]));
+  out.push('# HELP reportleaf_render_duration_seconds Time a render held a worker.', '# TYPE reportleaf_render_duration_seconds histogram');
+  s.durations.buckets.forEach((b, i) => out.push(`reportleaf_render_duration_seconds_bucket{le="${b}"} ${s.durations.counts[i]}`));
+  out.push(`reportleaf_render_duration_seconds_bucket{le="+Inf"} ${s.durations.count}`, `reportleaf_render_duration_seconds_sum ${s.durations.sum}`, `reportleaf_render_duration_seconds_count ${s.durations.count}`);
+  metric('reportleaf_render_queue', 'gauge', 'Renders waiting, by class.', [['{class="interactive"}', s.queue.interactive], ['{class="background"}', s.queue.background]]);
+  metric('reportleaf_render_workers', 'gauge', 'Render worker threads.', [['{state="size"}', s.workers.size], ['{state="alive"}', s.workers.alive], ['{state="ready"}', s.workers.ready], ['{state="busy"}', s.workers.busy]]);
+  metric('reportleaf_render_worker_restarts_total', 'counter', 'Render workers replaced (recycled, crashed, timed out).', [['', s.totals.restarts]]);
+  metric('reportleaf_render_held_for_memory_total', 'counter', 'Times a render waited because memory was near the limit.', [['', s.totals.heldForMemory]]);
+  metric('reportleaf_memory_bytes', 'gauge', 'Resident memory and the limit the pool plans for.', [['{kind="rss"}', process.memoryUsage.rss()], ['{kind="limit"}', s.memory.memMB * 1048576]]);
+  metric('reportleaf_sqlite_queries_total', 'counter', 'SQLite queries run in child processes, and those killed (deadline, memory) or crashed.', [['{outcome="all"}', q.queries], ['{outcome="killed"}', q.killed], ['{outcome="crashed"}', q.crashed]]);
   const h = httpStats();
-  metric('reportwright_http_requests_total', 'counter', 'HTTP answers by method, route family and status class.', h.counts.map(([k, v]) => { const [m, r, c] = k.split('|'); return [`{method="${esc(m)}",route="${esc(r)}",status="${esc(c)}"}`, v]; }));
-  out.push('# HELP reportwright_http_request_duration_seconds Time to answer a request.', '# TYPE reportwright_http_request_duration_seconds histogram');
-  h.buckets.forEach((b, i) => out.push(`reportwright_http_request_duration_seconds_bucket{le="${b}"} ${h.hist[i]}`));
-  out.push(`reportwright_http_request_duration_seconds_bucket{le="+Inf"} ${h.n}`, `reportwright_http_request_duration_seconds_sum ${h.sum}`, `reportwright_http_request_duration_seconds_count ${h.n}`);
-  metric('reportwright_uptime_seconds', 'gauge', 'Process uptime.', [['', Math.round(process.uptime())]]);
+  metric('reportleaf_http_requests_total', 'counter', 'HTTP answers by method, route family and status class.', h.counts.map(([k, v]) => { const [m, r, c] = k.split('|'); return [`{method="${esc(m)}",route="${esc(r)}",status="${esc(c)}"}`, v]; }));
+  out.push('# HELP reportleaf_http_request_duration_seconds Time to answer a request.', '# TYPE reportleaf_http_request_duration_seconds histogram');
+  h.buckets.forEach((b, i) => out.push(`reportleaf_http_request_duration_seconds_bucket{le="${b}"} ${h.hist[i]}`));
+  out.push(`reportleaf_http_request_duration_seconds_bucket{le="+Inf"} ${h.n}`, `reportleaf_http_request_duration_seconds_sum ${h.sum}`, `reportleaf_http_request_duration_seconds_count ${h.n}`);
+  metric('reportleaf_uptime_seconds', 'gauge', 'Process uptime.', [['', Math.round(process.uptime())]]);
   return out.join('\n') + '\n'; // the old pagewright_* names were removed in 1.0
 }

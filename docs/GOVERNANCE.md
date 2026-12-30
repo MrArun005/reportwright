@@ -18,7 +18,7 @@ is an environment variable unless it says "Settings page" (`/admin/settings`, ad
   the user's sessions end. CLI-free recovery: a recovery code, or an admin.
 - Secrets are sealed with AES-256-GCM, key from `PW_DATA_KEY` (32+ characters), else `PW_SESSION_SECRET`. Rotating that
   secret makes enrolled authenticators unreadable: reset the users and they enrol again.
-- `PW_TOTP_ISSUER` names the account in the app (default ReportWright).
+- `PW_TOTP_ISSUER` names the account in the app (default ReportLeaf).
 
 ## Revocation: how fast a signed-out or changed account stops working
 
@@ -91,7 +91,7 @@ ask an admin, who sets a new password on the Users page.
 | Setting | |
 |---|---|
 | `PW_SMTP_URL` | `smtp://user:pass@host:587` (STARTTLS, required except to localhost; `PW_SMTP_REQUIRE_TLS=0` allows plain) or `smtps://…:465` |
-| `PW_MAIL_FROM` | `reports@example.com` or `ReportWright <reports@example.com>` |
+| `PW_MAIL_FROM` | `reports@example.com` or `ReportLeaf <reports@example.com>` |
 | `PW_MAIL_ALLOWED_DOMAINS` | `example.com,example.co.uk`, or `*`. Scheduled mail goes only to these domains (exact, no subdomains); unset: scheduled mail is refused |
 | `PW_MAIL_MAX_RECIPIENTS` | per schedule or batch (default 20) |
 | `PW_MAIL_MAX_ATTACHMENT_MB` | larger output is sent as a link (default 10) |
@@ -100,7 +100,7 @@ ask an admin, who sets a new password on the Users page.
 
 Addresses are checked against a strict pattern (no CR, LF, commas, quotes or angle brackets); subjects lose control
 characters; nodemailer may read no file or URL. **SPF, DKIM and DMARC are the mail administrator's job**: publish SPF
-for the relay, sign at the relay (ReportWright does not DKIM-sign), and send from a domain whose DMARC policy the relay
+for the relay, sign at the relay (ReportLeaf does not DKIM-sign), and send from a domain whose DMARC policy the relay
 satisfies, or the mail lands in spam.
 
 ## Scheduled reports by email
@@ -143,7 +143,7 @@ The audit log itself (append-only events, retention `PW_AUDIT_RETENTION_DAYS`, f
 - Security events (sign-ins, accounts, permissions, settings, schedules, mail, exports, deletes) that cannot be written
   make their request fail (503) instead of going on unlogged.
 - **SIEM:** `PW_AUDIT_SIEM=syslog+tls://host:6514` (RFC 5424, octet-counted, TLS; `PW_AUDIT_SIEM_CA` to trust a private
-  CA) or `https://…` (a JSON array per POST, `X-ReportWright-Signature: sha256=<HMAC of the body with PW_AUDIT_SIEM_SECRET>`).
+  CA) or `https://…` (a JSON array per POST, `X-ReportLeaf-Signature: sha256=<HMAC of the body with PW_AUDIT_SIEM_SECRET>`).
   Retried with backoff from 1 s to 5 minutes; at least once (a retried batch may repeat). The Settings page shows the
   queue.
 - Exports made in the viewer are recorded with `serverView`: the server's own `report.view` record behind them.
@@ -172,7 +172,7 @@ Known limits are in [API.md](API.md#known-limits).
 **Settings page → Report snapshot cache:** a TTL in seconds (0, the default, is off) and a size bound in MB. A rendering
 is reused only for the same stored definition, parameters, format and options, the same principal with the same access,
 and no report saved or deleted since. Pushed data, signed and password-protected PDFs are never cached. The render API
-and server links answer `x-reportwright-snapshot: hit|miss|off`; schedules may **Render from snapshot**. Clear it on the
+and server links answer `x-reportleaf-snapshot: hit|miss|off`; schedules may **Render from snapshot**. Clear it on the
 Settings page.
 
 ## Shared batch output

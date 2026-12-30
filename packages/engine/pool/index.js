@@ -1,4 +1,4 @@
-// @reportwright/engine/pool (Node only): render many reports in parallel on worker threads.
+// @reportleaf/engine/pool (Node only): render many reports in parallel on worker threads.
 //   const pool = createPool({ workers: 4 });
 //   const pdf = await pool.render(definition, { format: 'pdf', parameters: { id: 42 } });
 //   await pool.close();
@@ -15,7 +15,7 @@ import os from 'node:os';
 /**
  * A pool of worker threads, each with the engine and its fonts loaded once.
  * @param {{ workers?: number, fontsDir?: string, maxQueue?: number, heapMB?: number, timeoutMs?: number }} [opt]
- *   workers: default the CPU count less one. fontsDir: a folder of the fonts (default @reportwright/fonts).
+ *   workers: default the CPU count less one. fontsDir: a folder of the fonts (default @reportleaf/fonts).
  *   maxQueue: renders waiting beyond it are refused (default 10,000).
  *   heapMB: each worker's heap limit (default 1024): a render past it fails alone (its worker is replaced), instead of
  *   taking the whole process down. timeoutMs: a render running longer is stopped (status 504) and its worker replaced

@@ -8,7 +8,7 @@ import { needsTableData } from './regions.js';
 /**
  * One self-contained HTML file: every page as inline SVG, fonts embedded as
  * base64 (subset when a subsetter is given). URLs open, bookmark jumps and TOC entries scroll to their target, and
- * drill-through opens the ReportWright viewer at drillBase. drillLinks: inline (same tab, the default), new-tab, or off;
+ * drill-through opens the ReportLeaf viewer at drillBase. drillLinks: inline (same tab, the default), new-tab, or off;
  * a drill-through is shown disabled, with a tooltip, when drillLinks is off or drillBase is not a public URL (unset,
  * localhost, 127.x): a file sent to a client never links to a server it cannot reach.
  * Unless static, a file whose report has tables also gets a Tables view (htmldata.js): the tables as HTML, re-sorted on
@@ -50,7 +50,7 @@ async function htmlOf(model, fontStore, opt) {
   }
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); // text content only (attributes use attr())
   // Links: URLs open; bookmark jumps and table-of-contents entries go to an anchor at the target's page and height
-  // (as in the PDF); drill-through opens the report in the ReportWright viewer at opt.drillBase, or is shown disabled.
+  // (as in the PDF); drill-through opens the report in the ReportLeaf viewer at opt.drillBase, or is shown disabled.
   const anchors = new Map(); // `${page}:${y}` → { id, page, y }
   const jumpTo = (a) => {
     const to = a.page ? a : model.bookmarks?.find(b => b.label === a.target) || model.headings?.find(b => b.label === a.target);

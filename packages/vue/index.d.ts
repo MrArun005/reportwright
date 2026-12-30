@@ -1,7 +1,7 @@
 import type { DefineComponent } from 'vue';
-import type { ViewerOptions } from '@reportwright/viewer';
-import type { DesignerOptions } from '@reportwright/viewer/designer';
+import type { ViewerOptions } from '@reportleaf/viewer';
+import type { DesignerOptions } from '@reportleaf/viewer/designer';
 
-export const ReportWrightViewer: DefineComponent<{ options: ViewerOptions }>;
-export const ReportWrightDesigner: DefineComponent<{ options: DesignerOptions }>;
+export const ReportLeafViewer: DefineComponent<{ options: ViewerOptions }>;
+export const ReportLeafDesigner: DefineComponent<{ options: DesignerOptions }>;
 

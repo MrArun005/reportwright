@@ -1,5 +1,5 @@
 {
- "$schema": "reportwright/report@1",
+ "$schema": "reportleaf/report@1",
  "name": "Product catalogue (interactive)",
  "locale": "en-US",
  "currency": "USD",
@@ -454,7 +454,7 @@
      "y": 2,
      "w": 360,
      "h": 14,
-     "value": "ReportWright · Catalogue health",
+     "value": "ReportLeaf · Catalogue health",
      "canGrow": false,
      "style": {
       "fontSize": 10,

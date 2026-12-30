@@ -1,4 +1,4 @@
-// B5 item 8: one export signature in @reportwright/engine: exportPdf/Xlsx/Docx/Pptx(model, { fonts, ... }).
+// B5 item 8: one export signature in @reportleaf/engine: exportPdf/Xlsx/Docx/Pptx(model, { fonts, ... }).
 // The 0.7 positional forms were removed in 1.0 (a TypeError naming the new form); a wrong argument is a clear TypeError.
 import { describe, it, expect, beforeAll } from 'vitest';
 import fs from 'node:fs';

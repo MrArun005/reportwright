@@ -1,7 +1,7 @@
 # Report schema reference
 
 GENERATED from `src/engine/schema/report.schema.js` by `node scripts/gen-docs.mjs`; the same schema is published as
-`@reportwright/engine/schema.json` and is what `packages/engine/report.d.ts` and `validate()` are made from.
+`@reportleaf/engine/schema.json` and is what `packages/engine/report.d.ts` and `validate()` are made from.
 A value of type `Expr` may also be an expression: a string starting with `=` (`"=Sum(Fields.amount)"`).
 
 ## Style
@@ -609,11 +609,11 @@ One of: { name, type, data }, { name, type, data, url }, { name, type, url, meth
 
 ## Report
 
-A ReportWright report definition (reportwright/report@1).
+A ReportLeaf report definition (reportleaf/report@1).
 
 | Property | Type | Required | Description |
 |---|---|---|---|
-| `$schema` | "reportwright/report@1" \\| "pagewright/report@1" | yes | reportwright/report@1; pagewright/report@1 (deprecated, the name before the rename) is the same format. |
+| `$schema` | "reportleaf/report@1" \\| "reportwright/report@1" \\| "pagewright/report@1" | yes | reportleaf/report@1; reportwright/report@1 and pagewright/report@1 (deprecated, the names before the renames) are the same format. |
 | `name` | string |  |  |
 | `description` | string |  |  |
 | `locale` | string |  |  |

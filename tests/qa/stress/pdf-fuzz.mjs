@@ -29,7 +29,7 @@ const { fontStore } = await import('../../helpers.js');
 const DIR = path.join(QA_DIR, 'fuzz');
 fs.mkdirSync(DIR, { recursive: true });
 
-const seed = Buffer.from(await exportPdf(await render({ $schema: 'reportwright/report@1', name: 'Seed', page: { size: 'A4', margins: [36, 36, 36, 36] },
+const seed = Buffer.from(await exportPdf(await render({ $schema: 'reportleaf/report@1', name: 'Seed', page: { size: 'A4', margins: [36, 36, 36, 36] },
   sections: { body: { items: [{ type: 'textbox', name: 'T', x: 0, y: 0, w: 300, h: 14, value: 'seed ✓ हिन्दी' }, { type: 'shape', name: 'S', x: 0, y: 30, w: 100, h: 40 }] } } }, { fontStore }), fontStore, { title: 'seed' }));
 
 const obj = (body) => Buffer.from(`%PDF-1.7\n${body}\n%%EOF\n`, 'latin1');

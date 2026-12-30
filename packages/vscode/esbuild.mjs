@@ -1,7 +1,7 @@
 // Builds the extension into dist/. Three bundles plus copied assets:
 //   extension.js  the VS Code glue (commands, diagnostics, preview) - loaded at activation
 //   engine.js     the report engine (render, exporters, validate, import) - loaded on first use, so opening JSON stays cheap
-//   reportwright-viewer.full.js  the viewer for the preview webview (the same single-file build as the HTML export)
+//   reportleaf-viewer.full.js  the viewer for the preview webview (the same single-file build as the HTML export)
 // Everything comes from this repository's own source (src/, packages/engine/), so the extension always matches the engine.
 import * as esbuild from 'esbuild';
 import fs from 'node:fs';
@@ -24,7 +24,7 @@ await esbuild.build({ ...node, entryPoints: [path.join(here, 'src/engine.ts')], 
 
 // the viewer: scripts/embed-options.mjs is the same option set the embeddable viewer ships with
 const { common } = await import(href('scripts/embed-options.mjs'));
-await esbuild.build({ ...common, format: 'iife', outfile: path.join(dist, 'reportwright-viewer.full.js') });
+await esbuild.build({ ...common, format: 'iife', outfile: path.join(dist, 'reportleaf-viewer.full.js') });
 
 // fonts: the four Inter faces (the engine's default family) + the PDF subsetter + the sRGB profile for PDF/A.
 // A report in another script or family (Noto, JetBrains Mono) falls back to Inter with the engine's warning.
@@ -34,7 +34,7 @@ for (const f of ['Inter-Regular.ttf', 'Inter-Bold.ttf', 'Inter-Italic.ttf', 'Int
 fs.copyFileSync(path.join(pub, 'harfbuzz-subset.wasm'), path.join(dist, 'harfbuzz-subset.wasm'));
 fs.cpSync(path.join(pub, 'icc'), path.join(dist, 'icc'), { recursive: true });
 
-// the report schema (the same one @reportwright/engine publishes) and a snippet from the blank report
+// the report schema (the same one @reportleaf/engine publishes) and a snippet from the blank report
 const { REPORT_SCHEMA } = await import(href('src/engine/schema/report.schema.js'));
 fs.mkdirSync(path.join(dist, 'schemas'), { recursive: true });
 fs.writeFileSync(path.join(dist, 'schemas/report.schema.json'), JSON.stringify(REPORT_SCHEMA, null, 2) + '\n');
@@ -42,6 +42,6 @@ const { blankReport } = await import(href('src/engine/schema/template.js'));
 // "$" and "\" are snippet syntax: escape them so "$schema" is text
 const body = JSON.stringify(blankReport(), null, 2).split('\n').map((l) => l.replace(/\\/g, '\\\\').replace(/\$/g, '\\$'));
 fs.mkdirSync(path.join(dist, 'snippets'), { recursive: true });
-fs.writeFileSync(path.join(dist, 'snippets/report.json'), JSON.stringify({ 'New ReportWright report': { prefix: ['reportwright', 'rw-report'], description: 'A blank ReportWright report (reportwright/report@1)', body } }, null, 2) + '\n');
+fs.writeFileSync(path.join(dist, 'snippets/report.json'), JSON.stringify({ 'New ReportLeaf report': { prefix: ['reportleaf', 'rw-report'], description: 'A blank ReportLeaf report (reportleaf/report@1)', body } }, null, 2) + '\n');
 
 console.log('extension built into', path.relative(root, dist));

@@ -1,6 +1,6 @@
-// @reportwright/angular: <reportwright-viewer> and <reportwright-designer> custom elements.
+// @reportleaf/angular: <reportleaf-viewer> and <reportleaf-designer> custom elements.
 // Angular uses them with CUSTOM_ELEMENTS_SCHEMA: no Angular compiler step, so they work with any Angular version.
-//   defineReportWrightElements();  then  <reportwright-viewer [options]="{ server, report }"></reportwright-viewer>
+//   defineReportLeafElements();  then  <reportleaf-viewer [options]="{ server, report }"></reportleaf-viewer>
 // The designer fires `pw-save` (detail: the definition) when no onSave is given, and `pw-ready` (detail: the handle).
 const ATTRS = ['server', 'report', 'height', 'lang'];
 
@@ -23,7 +23,7 @@ const designerKey = (o) => [o.server, o.report, o.readOnly, keyOf(o.definition)]
 /** The error a viewer that did not load shows in its element. */
 const showError = (el, e) => {
   if (!el) return;
-  el.textContent = `ReportWright did not load: ${e?.message || e}`;
+  el.textContent = `ReportLeaf did not load: ${e?.message || e}`;
   el.setAttribute('role', 'alert');
 };
 
@@ -68,9 +68,9 @@ function element(load, isDesigner) {
   };
 }
 
-/** Register <reportwright-viewer> and <reportwright-designer> (once). */
-export function defineReportWrightElements() {
+/** Register <reportleaf-viewer> and <reportleaf-designer> (once). */
+export function defineReportLeafElements() {
   if (typeof customElements === 'undefined') return; // server rendering
-  if (!customElements.get('reportwright-viewer')) customElements.define('reportwright-viewer', element(() => import('@reportwright/viewer').then(m => m.mountViewer), false));
-  if (!customElements.get('reportwright-designer')) customElements.define('reportwright-designer', element(() => import('@reportwright/viewer/designer').then(m => m.mountDesigner), true));
+  if (!customElements.get('reportleaf-viewer')) customElements.define('reportleaf-viewer', element(() => import('@reportleaf/viewer').then(m => m.mountViewer), false));
+  if (!customElements.get('reportleaf-designer')) customElements.define('reportleaf-designer', element(() => import('@reportleaf/viewer/designer').then(m => m.mountDesigner), true));
 }

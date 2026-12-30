@@ -1,6 +1,6 @@
 {
-  "$schema": "reportwright/report@1",
-  "name": "ReportWright Torture Test",
+  "$schema": "reportleaf/report@1",
+  "name": "ReportLeaf Torture Test",
   "description": "Synthetic lending portfolio (180 loans, 12 months) that exercises every feature a report engine must get right: cover links and QR, numbered contents and PDF outline, KPIs, pivot, combo/donut/bucket charts, a grouped register with sparklines, data bars, interactive sort and drill-down, and drill-through detail pages with Code 128 barcodes.",
   "locale": "en-IN",
   "currency": "INR",
@@ -477,7 +477,7 @@
             "y": 28,
             "w": 460,
             "h": 14,
-            "value": "REPORTWRIGHT · REPORT ENGINE STRESS TEST",
+            "value": "REPORTLEAF · REPORT ENGINE STRESS TEST",
             "style": {
               "fontSize": 8,
               "color": "#9fb3c8",

@@ -1,6 +1,6 @@
 # Import SSRS, JasperReports, BIRT and ActiveReports files
 
-Bring existing reports into ReportWright. Import SSRS `.rdl` or `.rdlc`, JasperReports `.jrxml`, BIRT `.rptdesign`, or ActiveReportsJS `.rdlx-json`. Each import lists every item it could not keep exactly, so you can see what to fix.
+Bring existing reports into ReportLeaf. Import SSRS `.rdl` or `.rdlc`, JasperReports `.jrxml`, BIRT `.rptdesign`, or ActiveReportsJS `.rdlx-json`. Each import lists every item it could not keep exactly, so you can see what to fix.
 
 ## In the UI
 

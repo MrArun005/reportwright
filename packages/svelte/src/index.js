@@ -1,4 +1,4 @@
-// @reportwright/svelte: Svelte actions (no compiler step needed). <div use:reportWrightViewer={{ server, report }} />
+// @reportleaf/svelte: Svelte actions (no compiler step needed). <div use:reportLeafViewer={{ server, report }} />
 // The viewer loads when the element mounts, so SSR never touches `window`.
 
 // A stable key for options: functions left out, object keys sorted, each object turned to text once (cached by
@@ -20,7 +20,7 @@ const designerKey = (o) => [o.server, o.report, o.readOnly, keyOf(o.definition)]
 /** The error a viewer that did not load shows in its element. */
 const showError = (el, e) => {
   if (!el) return;
-  el.textContent = `ReportWright did not load: ${e?.message || e}`;
+  el.textContent = `ReportLeaf did not load: ${e?.message || e}`;
   el.setAttribute('role', 'alert');
 };
 function action(load, sameReport) {
@@ -39,7 +39,7 @@ function action(load, sameReport) {
     };
   };
 }
-export const reportWrightViewer = action(() => import('@reportwright/viewer').then(m => m.mountViewer), (a, b) => viewerKey(a) === viewerKey(b));
+export const reportLeafViewer = action(() => import('@reportleaf/viewer').then(m => m.mountViewer), (a, b) => viewerKey(a) === viewerKey(b));
 // the designer keeps its edits: it remounts only for another report or definition (by content)
-export const reportWrightDesigner = action(() => import('@reportwright/viewer/designer').then(m => m.mountDesigner), (a, b) => designerKey(a) === designerKey(b));
+export const reportLeafDesigner = action(() => import('@reportleaf/viewer/designer').then(m => m.mountDesigner), (a, b) => designerKey(a) === designerKey(b));
 

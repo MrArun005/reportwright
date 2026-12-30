@@ -3,7 +3,7 @@ node_modules
 data
 .git
 *.log
-reportwright.bundle
+reportleaf.bundle
 Claude outputs
 reports/.history
 reports/e2e-*

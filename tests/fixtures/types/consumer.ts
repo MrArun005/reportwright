@@ -1,16 +1,16 @@
 // What a TypeScript app writes against the published types. Each @ts-expect-error line MUST fail to type-check:
 // if one starts to pass, tsc reports the directive as unused and the test fails.
-import type { Report, Item } from '@reportwright/engine';
-import { render, exportPdf, FontStore } from '@reportwright/engine';
-import { mountViewer, type ViewerOptions } from '@reportwright/viewer';
-import { mountDesigner } from '@reportwright/viewer/designer';
-import type { ReportWrightViewerProps } from '@reportwright/react';
-import { ReportWrightViewer } from '@reportwright/react';
-import { reportWrightViewer } from '@reportwright/svelte';
-import { defineReportWrightElements } from '@reportwright/angular';
+import type { Report, Item } from '@reportleaf/engine';
+import { render, exportPdf, FontStore } from '@reportleaf/engine';
+import { mountViewer, type ViewerOptions } from '@reportleaf/viewer';
+import { mountDesigner } from '@reportleaf/viewer/designer';
+import type { ReportLeafViewerProps } from '@reportleaf/react';
+import { ReportLeafViewer } from '@reportleaf/react';
+import { reportLeafViewer } from '@reportleaf/svelte';
+import { defineReportLeafElements } from '@reportleaf/angular';
 
 const report: Report = {
-  $schema: 'reportwright/report@1',
+  $schema: 'reportleaf/report@1',
   name: 'Typed',
   page: { size: 'A4', margins: [36, 36, 36, 36] },
   images: { logo: 'data:image/png;base64,iVBORw0KGgo=' },
@@ -40,7 +40,7 @@ const fit: Item = { type: 'image', x: 0, y: 0, w: 1, h: 1, fit: 'stretch' };
 // @ts-expect-error QR error levels are L, M, Q and H
 const ecc: Item = { type: 'barcode', x: 0, y: 0, w: 1, h: 1, qrErrorLevel: 'Z' };
 // @ts-expect-error the report needs sections
-const noSections: Report = { $schema: 'reportwright/report@1' };
+const noSections: Report = { $schema: 'reportleaf/report@1' };
 
 async function exportIt(store: FontStore) {
   const model = await render(report, { fontStore: store });
@@ -61,12 +61,12 @@ const def: object = d.getDefinition();
 // @ts-expect-error readOnly is a boolean
 mountDesigner('#d', { readOnly: 'yes' });
 
-const props: ReportWrightViewerProps = { server: 'https://r.example.com', report: 'invoice', onReady: (h) => h.unmount() };
-const action = reportWrightViewer(document.body, { server: 'x', report: 'y' });
+const props: ReportLeafViewerProps = { server: 'https://r.example.com', report: 'invoice', onReady: (h) => h.unmount() };
+const action = reportLeafViewer(document.body, { server: 'x', report: 'y' });
 action.destroy?.();
-defineReportWrightElements();
-const el = document.createElement('reportwright-viewer');
+defineReportLeafElements();
+const el = document.createElement('reportleaf-viewer');
 el.options = { report: 'invoice' };
-const renamed: Report = { $schema: 'reportwright/report@1', sections: { body: { items: [] } } };
+const renamed: Report = { $schema: 'reportleaf/report@1', sections: { body: { items: [] } } };
 
-void [typo, str, extra, fit, ecc, noSections, exportIt, def, props, ReportWrightViewer, renamed];
+void [typo, str, extra, fit, ecc, noSections, exportIt, def, props, ReportLeafViewer, renamed];

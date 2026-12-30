@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * JasperReports text markup (markup="html" | "styled" | "rtf") → the HTML subset ReportWright's rich text reads
+ * JasperReports text markup (markup="html" | "styled" | "rtf") → the HTML subset ReportLeaf's rich text reads
  * (src/engine/text/rich.js): b, i, u, sup, sub, br, li and <span style> for font, size and colour.
  *
  * The markup is untrusted (users upload reports): one forward scan per input, nesting and tag count capped, the

@@ -20,7 +20,7 @@ if (process.env.PW_MONITOR_KEY) {
   else {
     let all = 0, bad = 0;
     const text = await r.text();
-    for (const m of text.matchAll(new RegExp(String.raw`^reportwright_http_requests_total\{[^}]*status="(\w+)"[^}]*\} (\d+)`, 'gm'))) { all += +m[2]; if (m[1].startsWith('5')) bad += +m[2]; }
+    for (const m of text.matchAll(new RegExp(String.raw`^reportleaf_http_requests_total\{[^}]*status="(\w+)"[^}]*\} (\d+)`, 'gm'))) { all += +m[2]; if (m[1].startsWith('5')) bad += +m[2]; }
     const max = Number(process.env.PW_MAX_5XX || 0.05);
     if (all >= 20 && bad / all > max) problems.push(`5xx answers: ${bad} of ${all} (${(100 * bad / all).toFixed(1)}%, limit ${100 * max}%)`);
   }

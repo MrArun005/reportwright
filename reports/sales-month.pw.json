@@ -1,5 +1,5 @@
 {
- "$schema": "reportwright/report@1",
+ "$schema": "reportleaf/report@1",
  "name": "Month ranking",
  "locale": "en-IN",
  "currency": "INR",
@@ -276,7 +276,7 @@
      "y": 0,
      "w": 400,
      "h": 16,
-     "value": "ReportWright Finance · Month ranking",
+     "value": "ReportLeaf Finance · Month ranking",
      "canGrow": true,
      "style": {
       "fontSize": 10,

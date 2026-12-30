@@ -1,6 +1,6 @@
-# Start a new app with create-reportwright
+# Start a new app with create-reportleaf
 
-Make a working ReportWright app in one command, with a sample report and a viewer. Use it to try the library, or to start a new app from a template.
+Make a working ReportLeaf app in one command, with a sample report and a viewer. Use it to try the library, or to start a new app from a template.
 
 ## In the UI
 
@@ -9,13 +9,13 @@ Not available in the UI.
 ## From the CLI
 
 ```bash
-npm create reportwright@latest my-app
+npm create reportleaf@latest my-app
 ```
 
 It asks which template to use. To skip the question:
 
 ```bash
-npm create reportwright@latest my-app -- --template react --yes
+npm create reportleaf@latest my-app -- --template react --yes
 ```
 
 - `my-app`: the new folder. It must be new or empty.
@@ -39,7 +39,7 @@ Not available in the API.
 ## Notes
 
 - Each app has `report.pw.json` (the report) and `data.json` (its data, inline: no server needed).
-- The `@reportwright/*` packages are pinned to the version of `create-reportwright`.
+- The `@reportleaf/*` packages are pinned to the version of `create-reportleaf`.
 - Needs Node 20.16 or later.
-- To add the library to an app that exists: `npm i @reportwright/engine @reportwright/fonts` (render and export), or `npm i @reportwright/viewer @reportwright/fonts` (viewer and designer in a page), or `npm i -D @reportwright/cli @reportwright/fonts` (`pw`).
+- To add the library to an app that exists: `npm i @reportleaf/engine @reportleaf/fonts` (render and export), or `npm i @reportleaf/viewer @reportleaf/fonts` (viewer and designer in a page), or `npm i -D @reportleaf/cli @reportleaf/fonts` (`pw`).
 - For the viewer in your own app, see [embedding-the-viewer](embedding-the-viewer.md).

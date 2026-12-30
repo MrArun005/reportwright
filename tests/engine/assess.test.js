@@ -102,7 +102,7 @@ describe('rules', () => {
   it('categories: config is not a blocker; unknown notes are Other', () => {
     expect(categorize('set PW_DB_SALES=<url>').config).toBe(true);
     expect(categorize('something nobody wrote').category).toBe('Other');
-    expect(categorize('the font "Lobster" is not bundled with ReportWright').category).toBe('Fonts not bundled');
+    expect(categorize('the font "Lobster" is not bundled with ReportLeaf').category).toBe('Fonts not bundled');
   });
 
   it('expressions group by the functions they call', () => {

@@ -1,6 +1,22 @@
 # Changelog
 
-All `@reportwright/*` packages (formerly `@pagewrightjs/*`) share one version. The versioning policy is in [CONTRIBUTING.md](../.github/CONTRIBUTING.md#versioning-semver).
+All `@reportleaf/*` packages (formerly `@reportwright/*`, before that `@pagewrightjs/*`) share one version. The versioning policy is in [CONTRIBUTING.md](../.github/CONTRIBUTING.md#versioning-semver).
+
+## 1.1.0
+
+### ReportWright is now ReportLeaf
+Other products use the name ReportWright, so the project has a new one. Nothing about the reports changes.
+
+- **Packages:** `@reportwright/*` → `@reportleaf/*`, `create-reportwright` → `create-reportleaf`. `@reportwright/pdf` keeps its name for now.
+- **In your code:** `ReportWrightViewer` → `ReportLeafViewer`, `ReportWrightDesigner` → `ReportLeafDesigner`,
+  `reportWrightViewer` → `reportLeafViewer` (Svelte), `defineReportWrightElements` → `defineReportLeafElements` and
+  `<reportwright-viewer>` → `<reportleaf-viewer>` (Angular).
+- **Still works under the old name:** saved reports (`reportwright/report@1`), `/embed/reportwright-viewer.js` and
+  `window.ReportWright`, the `x-reportwright-*` headers (webhook signature, proxy secret, answers) and
+  `REPORTWRIGHT_FONTS_DIR`.
+- **Changed on the server:** the metrics are named `reportleaf_*`: update your dashboards. New reports say
+  `reportleaf/report@1`, which ReportWright 1.0 does not know.
+- 1.0.2 was never published to npm: its fixes are in this release.
 
 ## 1.0.2 — 2026-12-30
 

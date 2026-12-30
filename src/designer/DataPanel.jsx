@@ -31,7 +31,7 @@ export async function loadSample(store) {
   api.setState({ sample: { loading: true } });
   try {
     const params = resolveParameters(def, {});
-    const sources = await loadSources(def, { params, baseUrl: origin(), sqlPreview: true, fetch: reportFetch(origin(), undefined, { sqlPreview: true }) }); // the ReportWright server, also when embedded
+    const sources = await loadSources(def, { params, baseUrl: origin(), sqlPreview: true, fetch: reportFetch(origin(), undefined, { sqlPreview: true }) }); // the ReportLeaf server, also when embedded
     const ctx = { params, globals: { ExecutionTime: new Date() }, dataSets: {}, fields: null, locale: def.locale, currency: def.currency, functions: functionTable(def) };
     const dataSets = buildDataSets(def, sources, ctx);
     api.setState({ sample: { dataSets, sources, at: Date.now() } });
@@ -497,7 +497,7 @@ function DataSetDialog({ index, onClose, onSaved }) {
     const params = resolveParameters(useDesigner.getState().def, {});
     const src = useDesigner.getState().def.dataSources.find(s => s.name === name);
     if (!src) throw new Error(T('dsNoSource', { name }));
-    return (await loadSources({ dataSources: [src] }, { params, baseUrl: origin(), sqlPreview: true, fetch: reportFetch(origin(), undefined, { sqlPreview: true }) }))[src.name]; // the ReportWright server, also when embedded
+    return (await loadSources({ dataSources: [src] }, { params, baseUrl: origin(), sqlPreview: true, fetch: reportFetch(origin(), undefined, { sqlPreview: true }) }))[src.name]; // the ReportLeaf server, also when embedded
   };
   /** The raw rows of a data set: its source at its path, or for a nested one each parent row's children. */
   const rawRowsOf = async (ds, seen = new Set()) => {

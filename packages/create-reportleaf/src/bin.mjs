@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// npm create reportwright@latest [dir] -- [--template <name>] [--yes]
+// npm create reportleaf@latest [dir] -- [--template <name>] [--yes]
 import fs from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
@@ -21,8 +21,8 @@ try {
   }
   rl?.close();
   create({ dir, template, version, templatesDir });
-  console.log(`Created ${dir} (${template}, @reportwright/* ${version})${nextSteps(dir, template)}`);
+  console.log(`Created ${dir} (${template}, @reportleaf/* ${version})${nextSteps(dir, template)}`);
 } catch (e) {
-  console.error(`create-reportwright: ${e.message}`);
+  console.error(`create-reportleaf: ${e.message}`);
   process.exit(1);
 }

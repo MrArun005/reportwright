@@ -1,10 +1,10 @@
 # Engine reference
 
-Every option, limit and default of [`@reportwright/engine`](../packages/engine/README.md). New here? Start with the [package README](../packages/engine/README.md).
+Every option, limit and default of [`@reportleaf/engine`](../packages/engine/README.md). New here? Start with the [package README](../packages/engine/README.md).
 
 ## How it works
 
-- A report is a JSON definition (`reportwright/report@1`): page setup, parameters, data sources, data sets and the items in each band.
+- A report is a JSON definition (`reportleaf/report@1`): page setup, parameters, data sources, data sets and the items in each band.
 - `render()` binds the data, evaluates expressions and paginates into a page model (positioned text runs, boxes, lines, images).
 - Text is shaped with HarfBuzz and measured with the real font, so pages break the same in Node and the browser.
 - `exportPdf` writes through [`@reportwright/pdf`](https://www.npmjs.com/package/@reportwright/pdf) with subset fonts; `exportXlsx`, `exportDocx`, `exportPptx`, `exportHtml` and `exportCsv` read the same model.
@@ -14,7 +14,7 @@ Every option, limit and default of [`@reportwright/engine`](../packages/engine/R
 
 Measured on the 1.0 code on GitHub `ubuntu-latest` (4 vCPU), every contestant in the same job, median of 5 runs, every output checked (qpdf, MuPDF, pdf.js, text). Run [38317309719](https://github.com/MrArun005/reportwright/actions/runs/38317309719); the 1,000,000-row row is run [38312329287](https://github.com/MrArun005/reportwright/actions/runs/38312329287).
 
-| Grouped report | ReportWright 1.0 | QuestPDF (.NET) | JasperReports 6.21 | pdfmake | Puppeteer |
+| Grouped report | ReportLeaf 1.0 | QuestPDF (.NET) | JasperReports 6.21 | pdfmake | Puppeteer |
 |---|---|---|---|---|---|
 | 100 rows | **271 ms** | 397 ms | 2,278 ms | 564 ms | 911 ms |
 | 1,000 rows | **399 ms** | 698 ms | 2,921 ms | 1,439 ms | 1,861 ms |
@@ -26,10 +26,10 @@ Measured on the 1.0 code on GitHub `ubuntu-latest` (4 vCPU), every contestant in
 ## Install
 
 ```bash
-npm i @reportwright/engine @reportwright/fonts
+npm i @reportleaf/engine @reportleaf/fonts
 ```
 
-`@reportwright/fonts` is a peer dependency: it holds the fonts, the HarfBuzz text shaper, the PDF font subsetter and the PDF/A colour profile.
+`@reportleaf/fonts` is a peer dependency: it holds the fonts, the HarfBuzz text shaper, the PDF font subsetter and the PDF/A colour profile.
 
 ## Quick start (30 seconds)
 
@@ -37,7 +37,7 @@ Save this as `statement.pw.json` (a minimal report; the repository's `examples/`
 
 ```json
 {
-  "$schema": "reportwright/report@1",
+  "$schema": "reportleaf/report@1",
   "name": "Statement",
   "page": { "size": "A4", "margins": [36, 36, 36, 36] },
   "parameters": [{ "name": "accountId", "type": "string" }],
@@ -56,16 +56,16 @@ Save this as `statement.pw.json` (a minimal report; the repository's `examples/`
 
 ```js
 // render.mjs: node render.mjs
-import { render, defaultFontStore, exportPdf } from '@reportwright/engine';
+import { render, defaultFontStore, exportPdf } from '@reportleaf/engine';
 import fs from 'node:fs';
-// the fonts, the text shaper (Arabic, Hebrew, Indic, Thai…) and the PDF subsetter come from @reportwright/fonts;
+// the fonts, the text shaper (Arabic, Hebrew, Indic, Thai…) and the PDF subsetter come from @reportleaf/fonts;
 // for your own fonts: new FontStore((key) => bytesOf(fontFile(key)))
 const fonts = defaultFontStore();
 const model = await render(JSON.parse(fs.readFileSync('statement.pw.json', 'utf8')), { fontStore: fonts, parameters: { accountId: 'LN-1' } });
 // fonts are subset by default (only the glyphs the PDF uses); { subset: false } embeds every font in full
 fs.writeFileSync('statement.pdf', await exportPdf(model, { fonts, title: 'Statement' }));
 // a bundled browser app (Vite, webpack, Next client code): copy the fonts folder to your site and point at it, since the
-// package's location is not known to the bundler. `cp -r node_modules/@reportwright/fonts/public/fonts public/pw/fonts`
+// package's location is not known to the bundler. `cp -r node_modules/@reportleaf/fonts/public/fonts public/pw/fonts`
 const bundledFonts = defaultFontStore({ fontsUrl: '/pw/fonts/' }); // a missing font is an error; a URL or, in Node, a path
 // the same options object everywhere: exportXlsx(model, { fonts }), exportDocx(model, { fonts }), exportPptx(model, { fonts })
 // Excel, CSV, Word, interactive HTML and the accessible PDF rebuild tables from the table data, which render() keeps
@@ -79,7 +79,7 @@ table of customers and amounts with a total (it is `examples/report.pw.json` in 
 
 ```json
 {
-  "$schema": "reportwright/report@1",
+  "$schema": "reportleaf/report@1",
   "name": "Orders",
   "page": { "size": "A4", "margins": [36, 36, 36, 36] },
   "dataSources": [{ "name": "orders", "type": "json", "data": { "rows": [] } }],
@@ -102,7 +102,7 @@ mismatch gives an empty table, not an error.
 
 ```js
 import fs from 'node:fs';
-import { render, defaultFontStore, validate, exportPdf, exportXlsx, exportDocx, exportPptx, exportHtml, exportCsv } from '@reportwright/engine';
+import { render, defaultFontStore, validate, exportPdf, exportXlsx, exportDocx, exportPptx, exportHtml, exportCsv } from '@reportleaf/engine';
 
 const def = JSON.parse(fs.readFileSync('orders.pw.json', 'utf8'));
 const orders = { rows: [{ customer: 'Asha Rao', amount: 1200.5 }, { customer: 'Ben Ode', amount: 80 }] };
@@ -135,7 +135,7 @@ const model = await render(def, { fontStore: fonts, sources: { orders }, paramet
 
 ```js
 const model = await render(def, { fontStore: fonts, sources: { orders }, exportData: true });
-fs.writeFileSync('orders-pdfa.pdf', await exportPdf(model, { fonts, pdfa: true })); // PDF/A-2b, sRGB profile from @reportwright/fonts
+fs.writeFileSync('orders-pdfa.pdf', await exportPdf(model, { fonts, pdfa: true })); // PDF/A-2b, sRGB profile from @reportleaf/fonts
 ```
 
 From the command line, `pw render orders.pw.json --pdfa --ua` writes PDF/A-2a with PDF/UA-1 tagging.
@@ -143,7 +143,7 @@ From the command line, `pw render orders.pw.json --pdfa --ua` writes PDF/A-2a wi
 ### 4. Stream a large report to a file
 
 ```js
-import { exportPdfStream } from '@reportwright/engine';
+import { exportPdfStream } from '@reportleaf/engine';
 const out = fs.createWriteStream('orders.pdf');
 const r = await exportPdfStream(def, { sources: { orders }, title: 'Orders' }, out);
 out.end();
@@ -155,7 +155,7 @@ Details, memory figures and what streams are under [Streaming PDF for large repo
 ### 5. Many reports in parallel (Node worker pool)
 
 ```js
-import { createPool } from '@reportwright/engine/pool';
+import { createPool } from '@reportleaf/engine/pool';
 const pool = createPool({ workers: 2 });
 const pdf = await pool.render(def, { format: 'pdf' }); // Uint8Array
 await pool.close();
@@ -169,7 +169,7 @@ await pool.close();
 | Items | Text and rich text, images, lines and shapes, charts (incl. sparklines and data bars), barcodes, maps |
 | Expressions | `=Fields.x`, `=Parameters.x`, aggregates (`Sum`, `Count`, `Avg`, `Min`, `Max`, `CountRows()`), `RowNumber()`, lookups; an expression that does not parse draws `#Error` with a warning |
 | Data | Inline JSON, `sources` passed to `render()`, REST, GraphQL, SOAP, OData, CSV, XML; SQL through your own `sql` / `sqlRows` callback |
-| Text | HarfBuzz shaping (Arabic, Hebrew, Indic, Thai), bidi; CJK and emoji with [`@reportwright/fonts-cjk`](https://github.com/MrArun005/reportwright/tree/main/packages/fonts-cjk) |
+| Text | HarfBuzz shaping (Arabic, Hebrew, Indic, Thai), bidi; CJK and emoji with [`@reportleaf/fonts-cjk`](https://github.com/MrArun005/reportwright/tree/main/packages/fonts-cjk) |
 | PDF | Font subsetting, PDF/A-2b, PDF/A-2a and PDF/UA-1 (validated with veraPDF), AES-256 passwords and permissions |
 | Scale | Streaming PDF, Word and Excel export; disk-spilling sort; worker pool and opt-in worker threads |
 | Safety | SSRF guard on data fetches, per-fetch time and size limits, render `timeoutMs`, misspelled options reported |
@@ -179,7 +179,7 @@ await pool.close();
 | Direction | Formats |
 |---|---|
 | Export | PDF (`exportPdf`, `exportPdfStream`), PDF/A-2b and PDF/A-2a, PDF/UA-1, Excel `.xlsx` (`exportXlsx`, `exportXlsxStream`), Word `.docx` (`exportDocx`, `exportDocxStream`), PowerPoint `.pptx` (`exportPptx`), HTML (`exportHtml`, with a sortable Tables view unless `static`), CSV (`exportCsv`), SVG per page (`pageToSvg`) |
-| Import | JasperReports `.jrxml`, SSRS `.rdl` / `.rdlc`, BIRT `.rptdesign`, ActiveReports `.rdlx-json`: with `pw import` in [`@reportwright/cli`](https://github.com/MrArun005/reportwright/tree/main/packages/cli) |
+| Import | JasperReports `.jrxml`, SSRS `.rdl` / `.rdlc`, BIRT `.rptdesign`, ActiveReports `.rdlx-json`: with `pw import` in [`@reportleaf/cli`](https://github.com/MrArun005/reportwright/tree/main/packages/cli) |
 
 ## Options reference
 
@@ -214,7 +214,7 @@ From the package's types (`index.d.ts`); the JSDoc in `dist/` has every option.
 
 Other exports: `validate`, `blankReport`, `blankDashboard`, `FontStore`, `fontFile`, `defaultFontStore`,
 `needsExportData`, `parameterOptions`, `resolveParameters`, `createSubsetter`, `pageToSvg`. Types for the definition
-format: `import type { Report } from '@reportwright/engine/report'`; JSON Schema: `@reportwright/engine/schema.json`.
+format: `import type { Report } from '@reportleaf/engine/report'`; JSON Schema: `@reportleaf/engine/schema.json`.
 
 ## Runtime support
 
@@ -237,7 +237,7 @@ format: `import type { Report } from '@reportwright/engine/report'`; JSON Schema
 
 ## Stability and versioning
 
-From 1.0.0, ReportWright follows [semantic versioning](https://semver.org). All `@reportwright/*` packages share one
+From 1.0.0, ReportLeaf follows [semantic versioning](https://semver.org). All `@reportleaf/*` packages share one
 version.
 
 - **What is covered:** exactly what [docs/PUBLIC-API.md](https://github.com/MrArun005/reportwright/blob/main/docs/PUBLIC-API.md) lists: the report JSON format, the
@@ -254,11 +254,11 @@ version.
 
 | Package | What it is |
 |---|---|
-| [`@reportwright/fonts`](https://github.com/MrArun005/reportwright/tree/main/packages/fonts) | fonts, shaper, subsetter and colour profile (required) |
-| [`@reportwright/fonts-cjk`](https://github.com/MrArun005/reportwright/tree/main/packages/fonts-cjk) | optional Chinese, Japanese, Korean and emoji fonts |
-| [`@reportwright/cli`](https://github.com/MrArun005/reportwright/tree/main/packages/cli) | `pw`: render, test, diff and import reports from the command line |
-| [`@reportwright/viewer`](https://github.com/MrArun005/reportwright/tree/main/packages/viewer) | the in-browser viewer and designer |
-| [`@reportwright/react`](https://github.com/MrArun005/reportwright/tree/main/packages/react), [`/vue`](https://github.com/MrArun005/reportwright/tree/main/packages/vue), [`/svelte`](https://github.com/MrArun005/reportwright/tree/main/packages/svelte), [`/angular`](https://github.com/MrArun005/reportwright/tree/main/packages/angular) | framework wrappers for the viewer and designer |
+| [`@reportleaf/fonts`](https://github.com/MrArun005/reportwright/tree/main/packages/fonts) | fonts, shaper, subsetter and colour profile (required) |
+| [`@reportleaf/fonts-cjk`](https://github.com/MrArun005/reportwright/tree/main/packages/fonts-cjk) | optional Chinese, Japanese, Korean and emoji fonts |
+| [`@reportleaf/cli`](https://github.com/MrArun005/reportwright/tree/main/packages/cli) | `pw`: render, test, diff and import reports from the command line |
+| [`@reportleaf/viewer`](https://github.com/MrArun005/reportwright/tree/main/packages/viewer) | the in-browser viewer and designer |
+| [`@reportleaf/react`](https://github.com/MrArun005/reportwright/tree/main/packages/react), [`/vue`](https://github.com/MrArun005/reportwright/tree/main/packages/vue), [`/svelte`](https://github.com/MrArun005/reportwright/tree/main/packages/svelte), [`/angular`](https://github.com/MrArun005/reportwright/tree/main/packages/angular) | framework wrappers for the viewer and designer |
 
 ## Implicit behaviour, and how to switch it
 
@@ -317,7 +317,7 @@ measured ≈1.8× and +~60 MB). Use "Page N" alone when the time matters.
 
 ```js
 import fs from 'node:fs';
-import { exportPdfStream } from '@reportwright/engine';
+import { exportPdfStream } from '@reportleaf/engine';
 
 const out = fs.createWriteStream('ledger.pdf');
 const r = await exportPdfStream(definition, { parameters: { year: 2026 }, title: 'Ledger' }, out);
@@ -466,13 +466,13 @@ lookups and aggregates outside footers, more than one data set, group sections (
 Grouped and sorted tables sort through a disk spill in Node (above), in memory in a browser.
 
 `examples/stream-1m.mjs` streams a generated million-row ledger to a file and prints its peak memory:
-`node node_modules/@reportwright/engine/examples/stream-1m.mjs 1000000 ledger.pdf` (`--grouped`, `--presorted`,
+`node node_modules/@reportleaf/engine/examples/stream-1m.mjs 1000000 ledger.pdf` (`--grouped`, `--presorted`,
 `--tagged`, `--plain`, `--array`, `--array=text`; serial unless `--parallel=N`).
 
 ## Many reports at once (Node): a worker pool
 
 ```js
-import { createPool } from '@reportwright/engine/pool';
+import { createPool } from '@reportleaf/engine/pool';
 const pool = createPool({ workers: 4 });            // default: CPU count - 1; each worker loads the engine and fonts once
 const pdf = await pool.render(definition, { format: 'pdf', parameters: { id: 42 } });   // Uint8Array
 await pool.close();
@@ -481,11 +481,11 @@ await pool.close();
 Measured on an 8-core laptop, 40 copies of a one-page chart report (`node scripts/bench-pool.mjs`): 1 worker 14.7/s,
 4 workers 40.7/s.
 
-The `pw` command line is in `@reportwright/cli`:
+The `pw` command line is in `@reportleaf/cli`:
 
 ```bash
-npx -p @reportwright/cli pw render statement.pw.json -p accountId=LN-1 -d loans=data.json -f pdf -o statement.pdf
-npx -p @reportwright/cli pw test reports        # snapshot tests for reports-as-code
+npx -p @reportleaf/cli pw render statement.pw.json -p accountId=LN-1 -d loans=data.json -f pdf -o statement.pdf
+npx -p @reportleaf/cli pw test reports        # snapshot tests for reports-as-code
 ```
 
 MIT.

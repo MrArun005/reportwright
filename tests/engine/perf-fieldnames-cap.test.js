@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { validate } from '../../src/engine/schema/validate.js';
 
 const def = (rows) => ({
-  $schema: 'reportwright/report@1',
+  $schema: 'reportleaf/report@1',
   dataSources: [{ name: 'd', type: 'json', data: rows }],
   dataSets: [{ name: 'ds', source: 'd' }],
   sections: { body: { items: [{ type: 'textbox', name: 't', x: 0, y: 0, w: 50, h: 10, dataSet: 'ds', value: '=Fields.late' }] } },

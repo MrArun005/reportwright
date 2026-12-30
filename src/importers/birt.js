@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * BIRT importer: an Eclipse BIRT report design (.rptdesign) becomes a ReportWright report definition.
+ * BIRT importer: an Eclipse BIRT report design (.rptdesign) becomes a ReportLeaf report definition.
  *
  * A front end like rdl.js and jrxml.js: the XML (read safely, see xml.js) is rewritten into the RDLX-JSON shape and
  * rdlx.js does the mapping, the expression translation, the notes and the stats. BIRT lays out in a flow (each item
@@ -8,7 +8,7 @@
  * tables (columns, header, groups, detail, footer, bound columns and their aggregates, sorts, filters, highlight
  * rules), grids, lists, labels, data, text (with <value-of>), dynamic text, auto text, images, the master page's
  * header and footer, parameters (static and data set lists), data sources and data sets (JDBC SQL with its ?
- * parameters, computed columns, filters). Charts become ReportWright charts, crosstabs matrices; scripts are noted. BIRT expressions are JavaScript:
+ * parameters, computed columns, filters). Charts become ReportLeaf charts, crosstabs matrices; scripts are noted. BIRT expressions are JavaScript:
  * row["X"], dataSetRow["X"], params["P"].value, Total.sum(…), BirtStr/BirtMath/BirtDateTime/BirtComp, and the usual
  * string methods become VB (java.js, with BIRT's hooks).
  *
@@ -44,7 +44,7 @@ export function importBirt(input, opts = {}) {
   const notes = [];
   let ar;
   PAGE_BREAKS.clear();
-  /** @type {Map<string, any>} chart placeholders → ReportWright charts */
+  /** @type {Map<string, any>} chart placeholders → ReportLeaf charts */
   const charts = new Map();
   try { ar = toRdlx(root, notes, name, charts); } catch (e) {
     if (e instanceof ImportBudgetError) {
@@ -170,7 +170,7 @@ function toRdlx(root, notes, reportName, charts) {
       memberOf: (n, E) => {
         if (n.obj.k === 'index' && n.obj.obj.k === 'id' && n.obj.obj.name === 'params') {
           if (n.name === 'value') return paramRef(String(n.obj.key));
-          if (n.name === 'displayText') { note('params["…"].displayText gives the value, not its label, in ReportWright.'); return paramRef(String(n.obj.key)); }
+          if (n.name === 'displayText') { note('params["…"].displayText gives the value, not its label, in ReportLeaf.'); return paramRef(String(n.obj.key)); }
         }
         if (n.obj.k === 'id' && n.obj.name === 'params' && paramNames.has(n.name)) return paramRef(n.name); // params.P (then .value)
         if (n.name === 'value' && n.obj.k === 'member' && n.obj.obj.k === 'id' && n.obj.obj.name === 'params') return paramRef(n.obj.name);
@@ -276,7 +276,7 @@ function toRdlx(root, notes, reportName, charts) {
     try { return '=' + vb(s, c); } catch (e) {
       if (!(e instanceof Untranslatable)) throw e;
       (item.__exprs ||= []).push(s);
-      (item.__notes ||= []).push(`${e.message} has no ReportWright equivalent, so the expression ${s.length > 200 ? s.slice(0, 200) + '…' : s} is shown as text.`);
+      (item.__notes ||= []).push(`${e.message} has no ReportLeaf equivalent, so the expression ${s.length > 200 ? s.slice(0, 200) + '…' : s} is shown as text.`);
       return s.startsWith('=') ? `="${s.replace(/"/g, '""')}"` : s;
     }
   }
@@ -284,7 +284,7 @@ function toRdlx(root, notes, reportName, charts) {
     try { return '=' + vb(src, c); } catch (e) {
       if (!(e instanceof Untranslatable)) throw e;
       (item.__exprs ||= []).push(String(src));
-      (item.__notes ||= []).push(`${what} uses ${e.message}, which has no ReportWright equivalent, so it is left out.`);
+      (item.__notes ||= []).push(`${what} uses ${e.message}, which has no ReportLeaf equivalent, so it is left out.`);
       return undefined;
     }
   }
@@ -319,7 +319,7 @@ function toRdlx(root, notes, reportName, charts) {
     const s = String(f).split(',')[0].trim().replace(/^["']|["']$/g, '');
     return /^(sans-serif|serif|cursive|fantasy)$/i.test(s) ? 'Inter' : /^monospace$/i.test(s) ? 'JetBrains Mono' : s;
   };
-  /** A BIRT numberFormat / dateTimeFormat as a ReportWright format: "icu:<pattern>" or an ICU style; undefined: none. */
+  /** A BIRT numberFormat / dateTimeFormat as a ReportLeaf format: "icu:<pattern>" or an ICU style; undefined: none. */
   function icuFormat0(f, kind) {
     if (!f || (!f.category && !f.pattern)) return undefined;
     const cat = f.category || 'Custom', p = f.pattern || '';
@@ -589,7 +589,7 @@ function toRdlx(root, notes, reportName, charts) {
       case 'text': case 'text-data': {
         if (e.name === 'text-data') {
           const ve = prop(e, 'valueExpr') ?? '';
-          if ((prop(e, 'contentType') || 'html') === 'html') (it.__notes ||= []).push('its value is HTML in BIRT; ReportWright shows it as text.');
+          if ((prop(e, 'contentType') || 'html') === 'html') (it.__notes ||= []).push('its value is HTML in BIRT; ReportLeaf shows it as text.');
           return textItem(value(ve, it, c), given || textH('', st));
         }
         const content = prop(e, 'content') ?? '';
@@ -606,13 +606,13 @@ function toRdlx(root, notes, reportName, charts) {
           v = `=${pieces.join(' & ') || '""'}`;
         } else v = parts.map(p => p.t).join('');
         if (typeof v === 'string' && !v.startsWith('=') && v.startsWith('=')) v = `="${v}"`;
-        if (html && /<(table|img|ul|ol)\b/i.test(content)) (it.__notes ||= []).push('its HTML has tables, images or lists; ReportWright keeps the text only.');
+        if (html && /<(table|img|ul|ol)\b/i.test(content)) (it.__notes ||= []).push('its HTML has tables, images or lists; ReportLeaf keeps the text only.');
         return textItem(v, given || textH(parts.map(p => p.t ?? 'x').join(''), st));
       }
       case 'auto-text': {
         const t = prop(e, 'type') || 'page-number';
         const v = t === 'total-page' || t === 'unfiltered-total-page' ? '=Globals!TotalPages' : t === 'page-number-of-total-page' ? '=Globals!PageNumber & " of " & Globals!TotalPages' : t === 'page-variable' ? '' : '=Globals!PageNumber';
-        if (t === 'page-variable') (it.__notes ||= []).push('it shows a page variable, which ReportWright does not have.');
+        if (t === 'page-variable') (it.__notes ||= []).push('it shows a page variable, which ReportLeaf does not have.');
         return textItem(v, given || textH('1', st));
       }
       case 'image': {
@@ -652,7 +652,7 @@ function toRdlx(root, notes, reportName, charts) {
         it.Height = pt(given || 144);
         if (ext === 'Crosstab') return crosstab(e, it, w, st, c, depth);
         if (ext === 'Chart') { chart(e, it, c); return { it, h: given || 144 }; }
-        it.__drop = `the BIRT item "${ext}" has no ReportWright equivalent, so it was left out.`;
+        it.__drop = `the BIRT item "${ext}" has no ReportLeaf equivalent, so it was left out.`;
         return { it, h: given || 144 };
       }
     }
@@ -671,7 +671,7 @@ function toRdlx(root, notes, reportName, charts) {
   const SERIES_TYPE = { BarSeries: 'column', LineSeries: 'line', AreaSeries: 'area', ScatterSeries: 'scatter' };
   const CHART_AGG = { sum: 'Sum', count: 'Count', distinctcount: 'CountDistinct', average: 'Avg', ave: 'Avg', mean: 'Avg', min: 'Min', max: 'Max', first: 'First', last: 'Last' };
   /**
-   * A BIRT chart (extended item "Chart": its chart model in xmlRepresentation) → a ReportWright chart, placed by
+   * A BIRT chart (extended item "Chart": its chart model in xmlRepresentation) → a ReportLeaf chart, placed by
    * placeCharts (jrxml.js) like a Jasper chart. Category: the base axis series; values: the orthogonal series, each
    * aggregated as its grouping says (Sum by default); a non-empty series query groups the series by it.
    */
@@ -684,7 +684,7 @@ function toRdlx(root, notes, reportName, charts) {
     try { m = parseXml(String(xmlText ?? '')); } catch (er) { it.__drop = `its chart model could not be read (${er instanceof Error ? er.message : er}), so it was left out.`; return; }
     const ctype = (kid(m, 'Type')?.text || '').trim(), sub = (kid(m, 'SubType')?.text || '').trim();
     const pwType = CHART_TYPE[ctype];
-    if (!pwType) { it.__drop = `a BIRT ${ctype || 'unknown'} chart has no ReportWright equivalent, so it was left out.`; return; }
+    if (!pwType) { it.__drop = `a BIRT ${ctype || 'unknown'} chart has no ReportLeaf equivalent, so it was left out.`; return; }
     const txt = (x) => (x?.text ?? '').trim();
     const shown = (x) => x && txt(kid(x, 'Visible')) !== 'false';
     const caption = (t) => (shown(t) ? txt(kid(kid(t, 'Caption'), 'Value')) : '');
@@ -709,7 +709,7 @@ function toRdlx(root, notes, reportName, charts) {
     if (/stacked/i.test(sub)) out.stacked = true;
     if (/percent/i.test(sub)) notes.push('it is a percent-stacked chart in BIRT; here the stacks show the values.');
     if (txt(kid(m, 'Transposed')) === 'true' && pwType === 'column') out.chartType = 'bar';
-    if (txt(kid(m, 'Dimension')) && txt(kid(m, 'Dimension')) !== 'Two_Dimensional') notes.push('it is a 3D chart in BIRT; ReportWright draws it flat.');
+    if (txt(kid(m, 'Dimension')) && txt(kid(m, 'Dimension')) !== 'Two_Dimensional') notes.push('it is a 3D chart in BIRT; ReportLeaf draws it flat.');
     if (/Tube|Cone|Pyramid/.test(ctype)) notes.push(`its ${ctype.toLowerCase()} risers are drawn as columns.`);
     // the base series definitions (category) and, inside them or on the value axes, the orthogonal ones (values)
     const baseAxis = kid(m, 'Axes');
@@ -768,7 +768,7 @@ function toRdlx(root, notes, reportName, charts) {
   const ext = (e, name, kind) => kids(slot(e, name), 'extended-item').filter(x => !kind || x.attrs.extensionName === kind);
   const DATE_LEVEL = { year: (f) => `Year(${f})`, quarter: (f) => `Floor((Month(${f}) + 2) / 3)`, month: (f) => `Month(${f})`, 'day-of-month': (f) => `Day(${f})` };
   /**
-   * A BIRT crosstab becomes a tablix with column groups (rdlx.js: a ReportWright matrix). The cube's levels are the
+   * A BIRT crosstab becomes a tablix with column groups (rdlx.js: a ReportLeaf matrix). The cube's levels are the
    * groups (a date level is its part of the date), its measures the values; in the cells dimension["D"]["L"] is the
    * level's value and measure["m"] the measure's aggregate.
    */
@@ -833,7 +833,7 @@ function toRdlx(root, notes, reportName, charts) {
     const values = mviews.map(mv => ({ label: prop(mv, 'measure') || 'Value', cell: text(ext(mv, 'detail')[0]), total: text(ext(mv, 'aggregations')[0]) }));
     if (!values.length || !values.some(v => v.cell)) { it.Type = 'crosstab'; it.Height = pt(len(prop(e, 'height'), 0, 0)); it.__drop = 'the crosstab has no measure, so it was left out.'; return { it, h: 0 }; }
     for (const v of values) if (!v.cell) v.cell = { Type: 'textbox', Value: '' };
-    if (extra) notes.push(`${extra} other items in its cells are not shown: a ReportWright matrix shows group headers, values and totals.`);
+    if (extra) notes.push(`${extra} other items in its cells are not shown: a ReportLeaf matrix shows group headers, values and totals.`);
     if (ext(e, 'measures', 'ComputedMeasureView').length) notes.push('its computed measures are left out.');
     const w = len(prop(e, 'width'), W, W) || W;
     const tx = crosstabTablix({
@@ -972,13 +972,13 @@ function toRdlx(root, notes, reportName, charts) {
       const key = prop(g, 'keyExpr');
       const k = key && setting(key, it, `The group "${gname}"`, cc);
       if (k) G.Group.GroupExpressions.push(k);
-      if ((prop(g, 'interval') || 'none') !== 'none') (it.__notes ||= []).push(`the group "${gname}" groups by ${prop(g, 'interval')} intervals in BIRT; ReportWright groups by the value.`);
+      if ((prop(g, 'interval') || 'none') !== 'none') (it.__notes ||= []).push(`the group "${gname}" groups by ${prop(g, 'interval')} intervals in BIRT; ReportLeaf groups by the value.`);
       const dir = prop(g, 'sortDirection');
       if (k && dir) G.SortExpressions = [{ Value: k, Direction: dir === 'desc' ? 'Descending' : 'Ascending' }];
       if (/always/.test(prop(g, 'pageBreakBefore') || '') || /always/.test(prop(g, 'pageBreakAfter') || '')) G.Group.PageBreak = { BreakLocation: 'Between' };
       G.Header = { TableRows: rows(kid(g, 'header'), `table-group-header-${i + 1}`, gc), ...(prop(g, 'repeatHeader') === 'true' ? { RepeatOnNewPage: true } : {}) };
       G.Footer = { TableRows: rows(kid(g, 'footer'), `table-group-footer-${i + 1}`, gc) };
-      if (prop(g, 'hideDetail') === 'true') (it.__notes ||= []).push(`the group "${gname}" hides its detail rows in BIRT; ReportWright shows them.`);
+      if (prop(g, 'hideDetail') === 'true') (it.__notes ||= []).push(`the group "${gname}" hides its detail rows in BIRT; ReportLeaf shows them.`);
       return G;
     });
     it.Details = { TableRows: rows(det, 'table-detail', cc) };
@@ -1052,7 +1052,7 @@ function toRdlx(root, notes, reportName, charts) {
     sources.set(s.attrs.name, { jdbc, kind: id });
     if (jdbc) DataSources.push({ Name: s.attrs.name, ConnectionProperties: { DataProvider: 'SQL', ConnectString: '' } });
     else {
-      note(`Data source "${s.attrs.name}" is a ${/flatfile/i.test(id) ? 'flat file (CSV)' : /xml/i.test(id) ? 'XML' : /script/i.test(id) ? 'scripted' : id} source; point the ReportWright data source at the data (JSON or CSV).`);
+      note(`Data source "${s.attrs.name}" is a ${/flatfile/i.test(id) ? 'flat file (CSV)' : /xml/i.test(id) ? 'XML' : /script/i.test(id) ? 'scripted' : id} source; point the ReportLeaf data source at the data (JSON or CSV).`);
       DataSources.push({ Name: s.attrs.name, ConnectionProperties: { DataProvider: 'JSON', ConnectString: 'jsondata=[]' } });
     }
   }
@@ -1094,7 +1094,7 @@ function toRdlx(root, notes, reportName, charts) {
         return `@${p ? prop(p, 'name') : `p${k}`}`;
       });
       set.Query.CommandText = q;
-    } else if (src) note(`Data set "${name}": its query is not converted; point the ReportWright data source at the data and set its path.`);
+    } else if (src) note(`Data set "${name}": its query is not converted; point the ReportLeaf data source at the data and set its path.`);
     const filters = filtersOf(d, set, { inSet: true });
     for (const x of set.__notes || []) note(`Data set "${name}": ${x}`);
     delete set.__notes;
@@ -1122,7 +1122,7 @@ function toRdlx(root, notes, reportName, charts) {
       const field = (ex) => /^\s*(?:row|dataSetRow)\["([^"]+)"\]\s*$/.exec(ex || '')?.[1];
       const vf = field(prop(p, 'valueExpr')), lf = field(prop(p, 'labelExpr'));
       if (ds && vf) rp.ValidValues = { DataSetReference: { DataSetName: ds, ValueField: vf, ...(lf ? { LabelField: lf } : {}) } };
-      else note(`The choices of parameter "${p.attrs.name}" are computed in a way ReportWright cannot read; it takes any value.`);
+      else note(`The choices of parameter "${p.attrs.name}" are computed in a way ReportLeaf cannot read; it takes any value.`);
     } else {
       const sel = listProp(p, 'selectionList');
       if (sel.length) rp.ValidValues = { ParameterValues: sel.map(s => ({ Value: prop(s, 'value'), Label: prop(s, 'label') ?? prop(s, 'value') })) };
@@ -1140,7 +1140,7 @@ function toRdlx(root, notes, reportName, charts) {
   }).filter(Boolean);
 
   scripts -= scriptsDone;
-  if (scripts) note(`The report has ${scripts} event script${scripts > 1 ? 's' : ''} (JavaScript run while it renders); ReportWright does not run them, so what they change is missing.`);
+  if (scripts) note(`The report has ${scripts} event script${scripts > 1 ? 's' : ''} (JavaScript run while it renders); ReportLeaf does not run them, so what they change is missing.`);
   return {
     Name: prop(root, 'title') || reportName, Page: { PageWidth: pt(pw), PageHeight: pt(ph), LeftMargin: pt(lm), RightMargin: pt(rm), TopMargin: pt(tm), BottomMargin: pt(bm) },
     DataSources, DataSets, ReportParameters, EmbeddedImages,

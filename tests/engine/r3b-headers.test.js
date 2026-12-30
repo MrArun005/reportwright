@@ -45,6 +45,6 @@ describe('security headers', () => {
   });
 });
 
-it('our answer headers go out as x-reportwright-* only (x-pagewright-* removed in 1.0)', () => {
-  expect(rwHeaders({ pages: '2' })).toEqual({ 'x-reportwright-pages': '2' });
+it('our answer headers go out as x-reportleaf-* and, from before the rename, x-reportwright-*', () => {
+  expect(rwHeaders({ pages: '2' })).toEqual({ 'x-reportleaf-pages': '2', 'x-reportwright-pages': '2' });
 });

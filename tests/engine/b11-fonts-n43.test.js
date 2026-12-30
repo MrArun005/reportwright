@@ -54,4 +54,4 @@ describe('N43: standard-font metrics without @pdf-lib/standard-fonts', () => {
     }
   });
 });
-const HASH = '77667887523ae6a1e71aa07ac67750a736e6322d44d3c2e61458dc77177f8749'; // the content of 0.13.0's PDF (with @pdf-lib/standard-fonts), the same on Node 20 and 22
+const HASH = 'dc56af7041d633c38b648921312d15954a1b4d637b6a8f80bb0e70b1c17a6761'; // 0.13.0's PDF (with @pdf-lib/standard-fonts), the same on Node 20 and 22, with ReportLeaf as Producer and Creator (with ReportWright there it is still 0.13.0's 77667887…)

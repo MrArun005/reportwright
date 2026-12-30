@@ -18,7 +18,7 @@ export const GLOBALS = [
   ['ReportName', 'The report’s name'],
 ];
 
-/* Tiny tokenizer for the ReportWright expression language. */
+/* Tiny tokenizer for the ReportLeaf expression language. */
 const lang = StreamLanguage.define({
   token(stream) {
     if (stream.eatSpace()) return null;

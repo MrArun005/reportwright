@@ -31,7 +31,7 @@ curl -sS -X POST http://localhost:3000/api/v1/render \
   -D headers.txt -o ledger.csv
 ```
 
-A streamed answer has no `content-length` and `x-reportwright-pages: 0`. If the render fails after the first bytes, the CSV ends with a last line `#ERROR <reference>` and the connection is cut. A failed download is never a short file that looks whole.
+A streamed answer has no `content-length` and `x-reportleaf-pages: 0`. If the render fails after the first bytes, the CSV ends with a last line `#ERROR <reference>` and the connection is cut. A failed download is never a short file that looks whole.
 
 ## Notes
 

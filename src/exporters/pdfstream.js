@@ -632,7 +632,7 @@ function toUnicode(glyphs, tagged = false) {
 }
 
 /** The Info dictionary (both writers). @param {{ title?: string, author?: string, subject?: string, creationDate?: Date }} [I] */
-const infoDict = (I = {}) => `<< /Producer ${pdfText('ReportWright')} /Creator ${pdfText('ReportWright')} /Title ${pdfText(I.title || 'Report')}${I.author ? ` /Author ${pdfText(I.author)}` : ''}${I.subject ? ` /Subject ${pdfText(I.subject)}` : ''} /CreationDate ${pdfDate(I.creationDate || new Date())} /ModDate ${pdfDate(I.creationDate || new Date())} >>`;
+const infoDict = (I = {}) => `<< /Producer ${pdfText('ReportLeaf')} /Creator ${pdfText('ReportLeaf')} /Title ${pdfText(I.title || 'Report')}${I.author ? ` /Author ${pdfText(I.author)}` : ''}${I.subject ? ` /Subject ${pdfText(I.subject)}` : ''} /CreationDate ${pdfDate(I.creationDate || new Date())} /ModDate ${pdfDate(I.creationDate || new Date())} >>`;
 
 /**
  * The entries of a dictionary's body as [key, value] (" /StructTreeRoot 5 0 R /Lang (en)"): values may nest << >>, [ ]

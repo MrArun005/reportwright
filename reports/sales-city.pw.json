@@ -1,5 +1,5 @@
 {
- "$schema": "reportwright/report@1",
+ "$schema": "reportleaf/report@1",
  "name": "City detail",
  "locale": "en-IN",
  "currency": "INR",
@@ -476,7 +476,7 @@
      "y": 0,
      "w": 400,
      "h": 16,
-     "value": "ReportWright Finance · City detail",
+     "value": "ReportLeaf Finance · City detail",
      "canGrow": true,
      "style": {
       "fontSize": 10,

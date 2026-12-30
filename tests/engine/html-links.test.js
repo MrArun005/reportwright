@@ -1,5 +1,5 @@
 // Static HTML export: bookmark jumps and TOC entries are anchors at the target page and height; drill-through
-// opens the ReportWright viewer (or is shown disabled without a server); URLs stay as they were.
+// opens the ReportLeaf viewer (or is shown disabled without a server); URLs stay as they were.
 import { describe, it, expect } from 'vitest';
 import { render } from '../../src/engine/index.js';
 import { exportHtml } from '../../src/exporters/html.js';

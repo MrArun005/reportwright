@@ -61,7 +61,7 @@ for (const f of fs.readdirSync(path.join(root, 'reports')).filter(f => f.endsWit
 // the streaming ledger of tests/engine/pdfstream-paged.test.js, in each streamed form
 const rows = (n) => Array.from({ length: n }, (_, i) => ({ id: i + 1, region: ['North', 'South', 'East', 'West'][i % 4], amount: Math.round(((i * 7919) % 200000 - 100000) * 1.37) / 100, ref: i % 37 ? `REF-${i * 31}` : `Reversal of an earlier transfer between linked accounts, batch ${i}` }));
 const ledger = (n) => ({
-  $schema: 'reportwright/report@1', name: 'Ledger', page: { size: 'A4', margins: [36, 36, 36, 36] },
+  $schema: 'reportleaf/report@1', name: 'Ledger', page: { size: 'A4', margins: [36, 36, 36, 36] },
   dataSources: [{ name: 's', type: 'json', data: { rows: rows(n) } }], dataSets: [{ name: 'Tx', source: 's', path: '$.rows' }],
   sections: {
     pageHeader: { height: 24, items: [{ type: 'textbox', x: 0, y: 0, w: 300, h: 18, value: 'Transactions ledger', bookmark: 'Ledger', style: { fontWeight: 'bold', fontSize: 12 } }] },

@@ -92,7 +92,7 @@ const table = () => ({
   footer: [{ height: 18, cells: [{ value: 'f1' }, { value: 'f2' }, { value: 'f3' }] }],
 });
 const report = (body = [], extra = {}) => ({
-  $schema: 'reportwright/report@1',
+  $schema: 'reportleaf/report@1',
   name: 'U',
   page: { size: 'A4', margins: [36, 36, 36, 36] },
   dataSources: [],

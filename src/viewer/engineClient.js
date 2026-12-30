@@ -9,7 +9,7 @@ import { fontFamilyCss, fontKeysOf } from '@/exporters/svg.js';
 let assetBase = '';
 export function setAssetBase(url) { assetBase = String(url || '').replace(/\/$/, ''); mainStore = null; }
 export const origin = () => assetBase || window.location.origin;
-// Standalone (the npm viewer with no `server`): no /api calls; fonts from `fontsUrl`, a copy of @reportwright/fonts/public/fonts.
+// Standalone (the npm viewer with no `server`): no /api calls; fonts from `fontsUrl`, a copy of @reportleaf/fonts/public/fonts.
 let fontsUrl = null;
 let standalone = false;
 /** @param {{ standalone?: boolean, fontsUrl?: string|null }} o */
@@ -113,7 +113,7 @@ let warned = false;
 function workerFailed(reason) {
   if (warned) return;
   warned = true;
-  console.warn(`[reportwright] worker did not load (${reason}); rendering on the main thread`);
+  console.warn(`[reportleaf] worker did not load (${reason}); rendering on the main thread`);
 }
 
 function getWorker() {
@@ -160,7 +160,7 @@ const bundled = new Map();
 export function registerReports(map) { for (const [k, v] of Object.entries(map || {})) bundled.set(k, v); }
 const loadReport = async (rid) => {
   if (bundled.has(rid)) return structuredClone(bundled.get(rid));
-  if (standalone) throw new Error(`Report "${rid}" is not loaded: pass it in reports: { "${rid}": definition }, or set server (a self-hosted ReportWright server)`);
+  if (standalone) throw new Error(`Report "${rid}" is not loaded: pass it in reports: { "${rid}": definition }, or set server (a self-hosted ReportLeaf server)`);
   const r = await fetch(`${assetBase}/api/reports/${encodeURIComponent(rid)}`);
   if (!r.ok) throw new Error(`Report "${rid}" not found`);
   return r.json();
@@ -181,7 +181,7 @@ async function renderMain(def, params, state, reportId, exportData = false, onRe
  */
 export async function renderReport(def, params = {}, state = {}, reportId = undefined, { onPartial, exportData = false, onRetry, dataOnly = false } = {}) {
   const policyKeys = policyKeysIn(def);
-  if (policyKeys.length) console.warn(`ReportWright: ${policyKeys.join(', ')} in the report definition ignored: only the page's mountViewer options set allowHosts and unsafeFetch`);
+  if (policyKeys.length) console.warn(`ReportLeaf: ${policyKeys.join(', ')} in the report definition ignored: only the page's mountViewer options set allowHosts and unsafeFetch`);
   const w = getWorker();
   if (!w) return renderMain(def, params, state, reportId, exportData, onRetry, dataOnly);
   const fonts = await customFonts(); // the worker has its own copy of the font list

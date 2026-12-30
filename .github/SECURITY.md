@@ -21,7 +21,7 @@ a minimal report or script that shows the problem. You get an answer within 5 wo
 
 ## Scope notes for the npm packages
 
-- `@reportwright/engine` evaluates report expressions (`=Fields.x * 2`) in its own interpreter: no `eval`, no
+- `@reportleaf/engine` evaluates report expressions (`=Fields.x * 2`) in its own interpreter: no `eval`, no
   `new Function`, no access to globals. A report definition that escapes it is a vulnerability.
 - The engine makes no network requests of its own. Images and data come through the `fetchImage` / data callbacks you
   pass in; validate URLs there if definitions come from untrusted users.

@@ -18,7 +18,7 @@ Needs an API key. Create a job with `POST /api/v1/batches`. It answers `202` wit
 curl -sS -X POST http://localhost:3000/api/v1/batches \
   -H "x-api-key: $PW_API_KEY" \
   -H "content-type: application/json" \
-  -d '{"template":"loan-statement","format":"pdf","fileName":"statement-{Parameters.accountId}","items":[{"parameters":{"accountId":"LN-2026-004417"}},{"parameters":{"accountId":"LN-2025-001982"}}],"output":{"type":"zip"},"webhook":"https://your-app/hooks/reportwright"}'
+  -d '{"template":"loan-statement","format":"pdf","fileName":"statement-{Parameters.accountId}","items":[{"parameters":{"accountId":"LN-2026-004417"}},{"parameters":{"accountId":"LN-2025-001982"}}],"output":{"type":"zip"},"webhook":"https://your-app/hooks/reportleaf"}'
 ```
 
 Check the job:
@@ -52,6 +52,6 @@ Webhook body when the job finishes:
 - A batch holds at most 10,000 items. `PW_BATCH_CONCURRENCY` (default 2) sets how many render at once.
 - A `folder` output writes to `data/outputs/<folder>/` on the server. A user's key writes to its own folder.
 - Email on a batch needs `PW_SMTP_URL`, `PW_MAIL_FROM` and `PW_MAIL_ALLOWED_DOMAINS`.
-- Signed webhooks: when `PW_WEBHOOK_SECRET` is set, check the header `x-reportwright-signature` (`sha256=<HMAC-SHA256 hex>` of the raw body).
+- Signed webhooks: when `PW_WEBHOOK_SECRET` is set, check the header `x-reportleaf-signature` (`sha256=<HMAC-SHA256 hex>` of the raw body).
 - A batch's output must fit `PW_BATCH_MAX_OUTPUT_MB` (default 1024) for zip or merged output. Use a folder output for more.
 - Batches stop when the key that made them is removed from `PW_API_KEYS`.

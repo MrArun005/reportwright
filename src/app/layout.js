@@ -2,7 +2,7 @@ import './globals.css';
 import { THEME_BOOT } from '@/theme/theme.js';
 
 export const metadata = {
-  title: 'ReportWright',
+  title: 'ReportLeaf',
   description: 'Report designer, engine and viewer',
 };
 

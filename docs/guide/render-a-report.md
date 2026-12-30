@@ -40,7 +40,7 @@ curl -sS -X POST http://localhost:3000/api/v1/render \
 
 Request body fields (from `docs/API.md`): `template`, `format`, `parameters`, `data`, `fileName`. The `template` is a saved report id (`"loan-statement"`), a saved version (`"loan-statement@3"`), or a full definition.
 
-Response: the PDF bytes. Response headers: `x-reportwright-pages`, `x-reportwright-ms`, `x-reportwright-warnings`.
+Response: the PDF bytes. Response headers: `x-reportleaf-pages`, `x-reportleaf-ms`, `x-reportleaf-warnings`.
 
 Errors are JSON `{ "error": "…" }`: 400 (bad request or missing parameters), 401 (bad key), 404 (unknown template), 429 or 503 (server busy, with `Retry-After`), 504 (render past the time limit).
 

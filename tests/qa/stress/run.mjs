@@ -28,7 +28,7 @@ const qpdfOk = (file) => { try { sh('qpdf', ['--check', file]); return true; } c
 
 /** A flowing table over json rows with "Page N of M" in the footer: the shape planPaged streams. */
 const tableDef = (rows, extra = {}) => ({
-  $schema: 'reportwright/report@1', name: 'QA stress', page: { size: 'A4', margins: [36, 36, 36, 36] },
+  $schema: 'reportleaf/report@1', name: 'QA stress', page: { size: 'A4', margins: [36, 36, 36, 36] },
   dataSources: [{ name: 's', type: 'json', data: { rows } }], dataSets: [{ name: 'R', source: 's', path: '$.rows' }],
   sections: {
     pageHeader: { height: 20, items: [{ type: 'textbox', name: 'H', x: 0, y: 0, w: 300, h: 14, value: 'QA stress' }] },
@@ -100,7 +100,7 @@ const checks = {
     await check('deep nesting', cmd, '10 group levels each print their key; 4-deep subreport chain prints the innermost text', async () => {
       const rows = Array.from({ length: FULL ? 4096 : 1024 }, (_, i) => Object.fromEntries([...Array(10)].map((_, k) => [`g${k}`, `L${k}-${(i >> k) & 1}`]).concat([['v', i]])));
       const groups = [...Array(10)].map((_, k) => ({ name: `G${k}`, expr: `=Fields.g${k}`, header: [{ height: 12, cells: [{ value: `=Fields.g${k}` }, { value: '=Sum(Fields.v)' }] }], footer: [] }));
-      const leaf = (id, inner) => ({ $schema: 'reportwright/report@1', name: id, page: { size: 'A4', margins: [36, 36, 36, 36] },
+      const leaf = (id, inner) => ({ $schema: 'reportleaf/report@1', name: id, page: { size: 'A4', margins: [36, 36, 36, 36] },
         sections: { body: { items: [{ type: 'textbox', name: 'T', x: 0, y: 0, w: 300, h: 14, value: `inside ${id}` },
           ...(inner ? [{ type: 'subreport', name: 'S', x: 0, y: 20, w: 400, h: 100, report: inner }] : [])] } } });
       const subs = { s1: leaf('s1', 's2'), s2: leaf('s2', 's3'), s3: leaf('s3', 's4'), s4: leaf('s4') };
@@ -155,7 +155,7 @@ const checks = {
     const cmd = 'render() + exportPdf() of one textbox per script; pdftotext -raw';
     await check('every script', cmd, 'each string extractable from the PDF (NFC-compared; emoji SKIP-free)', async () => {
       const items = Object.entries(S).map(([k, v], i) => ({ type: 'textbox', name: `t${i}`, x: 0, y: i * 24, w: 500, h: 20, value: `${k}: ${v}`, style: { fontSize: 12 } }));
-      const def = { $schema: 'reportwright/report@1', name: 'Scripts', page: { size: 'A4', margins: [36, 36, 36, 36] }, sections: { body: { items } } };
+      const def = { $schema: 'reportleaf/report@1', name: 'Scripts', page: { size: 'A4', margins: [36, 36, 36, 36] }, sections: { body: { items } } };
       const model = await render(def, { fontStore });
       const file = path.join(OUT, 'scripts.pdf');
       fs.writeFileSync(file, await exportPdf(model, fontStore, { subset }));
@@ -177,7 +177,7 @@ const checks = {
     await check('every font', cmd, `${faces.length} faces in pdffonts (the brief asks 50; the engine bundles ${faces.length})`, async () => {
       const sample = (f) => /Arabic/.test(f.family) ? 'مرحبا' : /Hebrew/.test(f.family) ? 'שלום' : /Devanagari/.test(f.family) ? 'नमस्ते' : /Thai/.test(f.family) ? 'สวัสดี' : /Lao/.test(f.family) ? 'ສະບາຍດີ' : /Khmer/.test(f.family) ? 'សួស្តី' : /Myanmar/.test(f.family) ? 'မင်္ဂလာပါ' : /Tamil/.test(f.family) ? 'வணக்கம்' : /Bengali/.test(f.family) ? 'নমস্কার' : /Telugu/.test(f.family) ? 'నమస్కారం' : /Kannada/.test(f.family) ? 'ನಮಸ್ಕಾರ' : /Gujarati/.test(f.family) ? 'નમસ્તે' : /JP/.test(f.family) ? 'こんにちは' : /KR/.test(f.family) ? '안녕하세요' : /SC/.test(f.family) ? '你好' : /Emoji/.test(f.family) ? '🎉' : /Symbol/.test(f.family) ? 'αβγ' : /Zapf/.test(f.family) ? '✓✔' : `${f.key} Hello`;
       const items = faces.map((f, i) => ({ type: 'textbox', name: `f${i}`, x: (i % 2) * 260, y: Math.floor(i / 2) * 16, w: 250, h: 14, value: sample(f), style: { fontFamily: f.family, fontWeight: f.weight, fontStyle: f.style, fontSize: 9 } }));
-      const model = await render({ $schema: 'reportwright/report@1', name: 'Fonts', page: { size: 'A4', margins: [36, 36, 36, 36] }, sections: { body: { items } } }, { fontStore });
+      const model = await render({ $schema: 'reportleaf/report@1', name: 'Fonts', page: { size: 'A4', margins: [36, 36, 36, 36] }, sections: { body: { items } } }, { fontStore });
       const file = path.join(OUT, 'fonts.pdf');
       fs.writeFileSync(file, await exportPdf(model, fontStore, { subset }));
       const names = sh('pdffonts', [file]).split('\n').slice(2).filter(Boolean).map(l => l.split(/\s+/)[0].replace(/^[A-Z]{6}\+/, ''));
@@ -187,7 +187,7 @@ const checks = {
       record({ check: 'every font', command: cmd, expected: `pdffonts lists ${faces.length} fonts`, actual: `pdffonts lists ${listed}; not matched by name: ${missing.join(', ') || 'none'}; listed: ${names.join(' ')}; warnings: ${model.warnings.slice(0, 3).join(' / ') || 'none'}`, result: listed >= faces.length ? 'PASS' : 'FAIL' });
       // Latin in every family: a face without Latin should fall back (to Inter), never draw boxes
       const latin = faces.map((f, i) => ({ ...items[i], value: `Latin ${f.key}` }));
-      const m2 = await render({ $schema: 'reportwright/report@1', name: 'Fonts latin', page: { size: 'A4', margins: [36, 36, 36, 36] }, sections: { body: { items: latin } } }, { fontStore });
+      const m2 = await render({ $schema: 'reportleaf/report@1', name: 'Fonts latin', page: { size: 'A4', margins: [36, 36, 36, 36] }, sections: { body: { items: latin } } }, { fontStore });
       const boxes = m2.warnings.filter(w => /show as boxes/i.test(w));
       record({ check: 'Latin text in every family falls back', command: 'render() of "Latin <face>" in each family', expected: 'no "show as boxes" warning', actual: boxes.join(' / ').slice(0, 300) || 'none', result: boxes.length ? 'WARN' : 'PASS' });
     });
@@ -202,7 +202,7 @@ const checks = {
         const m = rssSampler();
         const t0 = performance.now();
         const src = `data:image/${mime};base64,${fs.readFileSync(f).toString('base64')}`;
-        const model = await render({ $schema: 'reportwright/report@1', name, page: { size: 'A4', margins: [36, 36, 36, 36] }, sections: { body: { items: [{ type: 'image', name: 'I', x: 0, y: 0, w: 520, h: 350, src, fit: 'contain' }] } } }, { fontStore });
+        const model = await render({ $schema: 'reportleaf/report@1', name, page: { size: 'A4', margins: [36, 36, 36, 36] }, sections: { body: { items: [{ type: 'image', name: 'I', x: 0, y: 0, w: 520, h: 350, src, fit: 'contain' }] } } }, { fontStore });
         const out = path.join(OUT, `${name.replace(/\W+/g, '-')}.pdf`);
         fs.writeFileSync(out, await exportPdf(model, fontStore, { subset }));
         const ms = Math.round(performance.now() - t0), peak = m.stop();

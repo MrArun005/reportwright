@@ -47,7 +47,7 @@ Engine, expressions, data sources, text box / image / line / shape / table, pagi
 |---|---|
 | Designer | Smart guides while dragging (Alt turns them off), rulers, align / distribute, shortcuts dialog (`?`), themes and named styles, version history with restore |
 | Layout | Multi-column body (newspaper columns), table of contents with final page numbers |
-| Embedding | `reportwright-viewer.js`: one script and one call; Shadow DOM, so host styles do not leak in; CORS by `PW_EMBED_ORIGINS` |
+| Embedding | `reportleaf-viewer.js`: one script and one call; Shadow DOM, so host styles do not leak in; CORS by `PW_EMBED_ORIGINS` |
 | Performance | Style cache and windowed paginator: 50k rows in 1.6 s |
 | Automation API | Render API with pushed data; batches (zip / merged PDF / folder / PUT upload); data list from a URL; signed webhooks; cron schedules with time zones; API keys. See [`API.md`](API.md) |
 
@@ -73,9 +73,9 @@ Engine, expressions, data sources, text box / image / line / shape / table, pagi
 | 11 | AI builder: describe → preview → insert | Done. Home page: "Describe a report (AI)" drafts, saves and opens a new report. Designer: "Ask AI" sends the report and its loaded data, shows what changes and a rendered page 1, and applies as one undoable step. Every draft passes validate() and a trial render first (3 tries). Proof: `tests/e2e/ai.mjs` runs both flows through the real SDK against a local mock of the Messages API; no live API call has been made. |
 | 12a | First page fast | Done. The viewer's worker first lays out only enough rows for 2 pages (no totals, "Page 1 of …", "2+" pages in the toolbar), shows them, then the whole report. 50,000 rows: page 1 after 464–768 ms (was 1.7–2.1 s), measured with Playwright (`ROWS=50000 node tests/e2e/progressive.mjs`). |
 | 12b | Word export | Done. `.docx` from the page model: text as paragraphs in reading order, tables as real Word tables (cell text is tagged with its table, row and column) with the header row repeating and the cells' fills; page size and breaks as in the report. Charts, images and shapes are left out (use PDF for an exact copy). In the viewer (Word button), `?format=docx`, `/api/v1/render`, batches and `pw render -f docx`. Checked by reading it back with macOS `textutil`; not opened in Microsoft Word here. PDF/A was Phase C4. |
-| 7a | Smaller embed | Done (partly). The script tag loads a tiny loader; the viewer comes as ES modules in chunks. First load 1.33 MB (was 2.66 MB); PDF export (383 KB) and barcodes (944 KB) load only when used. The 400 KB target is not met: fontkit (962 KB with the engine) is needed to measure text; replacing it with HarfBuzz metrics is the next step. The offline interactive HTML export uses the single-file build (`reportwright-viewer.full.js`). |
+| 7a | Smaller embed | Done (partly). The script tag loads a tiny loader; the viewer comes as ES modules in chunks. First load 1.33 MB (was 2.66 MB); PDF export (383 KB) and barcodes (944 KB) load only when used. The 400 KB target is not met: fontkit (962 KB with the engine) is needed to measure text; replacing it with HarfBuzz metrics is the next step. The offline interactive HTML export uses the single-file build (`reportleaf-viewer.full.js`). |
 | 7b | Docker image | Written (`Dockerfile`, `.dockerignore`; standalone output only when `PW_STANDALONE=1`). Checked by running the standalone server exactly as the image does: PDF, PDF/A, Excel, Word, barcodes, SQL test, signing (pdfsig valid, veraPDF PASS), and the smoke, api and phase4 e2e suites. The image itself was not built here (Docker is not running on this machine). |
-| 7c | npm packages | Published to npm: `@reportwright/engine`, `viewer`, `cli`, `fonts` and the framework wrappers (`latest` 1.0.0); `@reportwright/pdf` 1.0.0. `npm run build:packages` makes `@reportwright/engine` (engine, exporters, `pw` CLI, OFL fonts; 1.3 MB packed) and `@reportwright/viewer` (the viewer as ES modules). Proof: a fresh `npm create vite` app shows the loan statement with 3 lines (`import`, a div, `mountViewer`), checked in a browser; a fresh Node project renders PDF and Word with `npx pw` and the library API. Licence: MIT (`LICENSE`), fonts OFL. |
+| 7c | npm packages | Published to npm: `@reportleaf/engine`, `viewer`, `cli`, `fonts` and the framework wrappers (`latest` 1.0.0); `@reportwright/pdf` 1.0.0. `npm run build:packages` makes `@reportleaf/engine` (engine, exporters, `pw` CLI, OFL fonts; 1.3 MB packed) and `@reportleaf/viewer` (the viewer as ES modules). Proof: a fresh `npm create vite` app shows the loan statement with 3 lines (`import`, a div, `mountViewer`), checked in a browser; a fresh Node project renders PDF and Word with `npx pw` and the library API. Licence: MIT (`LICENSE`), fonts OFL. |
 | 1 | Any font; Hindi, Arabic, Hebrew, CJK | Done. HarfBuzz shaping and Unicode bidi in measurement, SVG and PDF; bundled Noto Devanagari/Arabic/Hebrew as fallback; upload TTF/OTF/WOFF/WOFF2 (designer role). Proof: `reports/loan-statement-hindi.pw.json`, checked visually (PDF raster vs viewer: 0.10% ink difference). Gaps: other Indic scripts and Thai need an uploaded font; Hindi inside PDF form fields shows boxes; perf +9% on 50k rows. |
 | 5–6 | ActiveReports importer | Done. `.rdlx-json` (both layouts, FixedPage, tablix, banded lists, charts, expressions) → 40 real files (9 MESCIUS samples + 30 from GitHub) import, validate and render; 100% of items kept, notes list what changed. Not done: SSRS/XML `.rdl`, repeating group headers, custom `Code.`. Proof: `reports/imported-regional-sales.pw.json`. |
 | 10 | Queue and scheduler across servers | Done (database leases instead of Redis). Proof: `tests/e2e/replicas.mjs`. OIDC sign-in is built (`src/app/api/auth/oidc`). |
@@ -100,14 +100,14 @@ Earlier numbers from a local harness (`~/pw-bench`, not in this repository, so n
 
 **Measured against other engines** (same reports, same data, same Apple M2 laptop; harness in `~/pw-bench`, numbers indicative, not a published benchmark):
 
-| 50,000-row report | ReportWright (Node) | JasperReports | BIRT |
+| 50,000-row report | ReportLeaf (Node) | JasperReports | BIRT |
 |---|---|---|---|
 | PDF end to end | ~1.0–1.2 s | ~2.2–2.4 s | ~2.3–2.9 s |
 | Pagination only | ~0.45–0.56 s | ~0.51–0.60 s | – |
 | PDF size (962 pages) | 2.28 MB | 3.70 MB | 3.47 MB |
 | Peak memory (after the memory work) | ~0.76–0.83 GB | ~0.8–0.95 GB | ~0.57–0.69 GB |
 
-ActiveReportsJS did not finish the 50,000-row reports within 10 minutes; ReportWright renders its charts report ~60× faster and invoices ~25× faster. Telerik, DevExpress, Bold Reports and Stimulsoft were not tested: their licences forbid benchmarking by a competitor.
+ActiveReportsJS did not finish the 50,000-row reports within 10 minutes; ReportLeaf renders its charts report ~60× faster and invoices ~25× faster. Telerik, DevExpress, Bold Reports and Stimulsoft were not tested: their licences forbid benchmarking by a competitor.
 
 **Independent code-only review (5 Oct):** 6.7 / 10 on features, 6.3 overall (no outside users yet). Strong: speed, PDF output, embedding, deny-by-default security. The ranked fix list from five specialist reviews (security, engine correctness, architecture, UX) is being worked through.
 

@@ -1,9 +1,9 @@
 {
-  "name": "reportwright-vscode",
-  "displayName": "ReportWright",
-  "description": "Edit, validate, preview and render ReportWright reports (*.pw.json) in VS Code; import SSRS, JasperReports and BIRT reports.",
+  "name": "reportleaf-vscode",
+  "displayName": "ReportLeaf",
+  "description": "Edit, validate, preview and render ReportLeaf reports (*.pw.json) in VS Code; import SSRS, JasperReports and BIRT reports.",
   "version": "0.1.0",
-  "publisher": "reportwright",
+  "publisher": "reportleaf",
   "license": "MIT",
   "private": false,
   "author": "Arun Mallikarjun",
@@ -17,7 +17,7 @@
     "url": "https://github.com/MrArun005/reportwright/issues"
   },
   "keywords": [
-    "reportwright",
+    "reportleaf",
     "report",
     "reporting",
     "pdf",
@@ -40,46 +40,46 @@
   "contributes": {
     "commands": [
       {
-        "command": "reportwright.openPreview",
-        "title": "ReportWright: Open Preview",
+        "command": "reportleaf.openPreview",
+        "title": "ReportLeaf: Open Preview",
         "icon": "$(preview)"
       },
       {
-        "command": "reportwright.validate",
-        "title": "ReportWright: Validate Report"
+        "command": "reportleaf.validate",
+        "title": "ReportLeaf: Validate Report"
       },
       {
-        "command": "reportwright.renderPdf",
-        "title": "ReportWright: Render to PDF"
+        "command": "reportleaf.renderPdf",
+        "title": "ReportLeaf: Render to PDF"
       },
       {
-        "command": "reportwright.renderXlsx",
-        "title": "ReportWright: Render to Excel"
+        "command": "reportleaf.renderXlsx",
+        "title": "ReportLeaf: Render to Excel"
       },
       {
-        "command": "reportwright.renderDocx",
-        "title": "ReportWright: Render to Word"
+        "command": "reportleaf.renderDocx",
+        "title": "ReportLeaf: Render to Word"
       },
       {
-        "command": "reportwright.renderHtml",
-        "title": "ReportWright: Render to HTML"
+        "command": "reportleaf.renderHtml",
+        "title": "ReportLeaf: Render to HTML"
       },
       {
-        "command": "reportwright.importReport",
-        "title": "ReportWright: Import SSRS / JasperReports / BIRT File\u2026"
+        "command": "reportleaf.importReport",
+        "title": "ReportLeaf: Import SSRS / JasperReports / BIRT File\u2026"
       }
     ],
     "menus": {
       "editor/title": [
         {
-          "command": "reportwright.openPreview",
+          "command": "reportleaf.openPreview",
           "when": "resourceFilename =~ /\\.pw\\.json$/",
           "group": "navigation"
         }
       ],
       "commandPalette": [
         {
-          "command": "reportwright.openPreview",
+          "command": "reportleaf.openPreview",
           "when": "editorLangId == json"
         }
       ]
@@ -97,12 +97,12 @@
       }
     ],
     "configuration": {
-      "title": "ReportWright",
+      "title": "ReportLeaf",
       "properties": {
-        "reportwright.baseUrl": {
+        "reportleaf.baseUrl": {
           "type": "string",
           "default": "",
-          "description": "Base URL of a ReportWright server for relative data URLs in previews (e.g. http://localhost:3000). Empty: previews run without a server, and data sources that need one show the viewer's message."
+          "description": "Base URL of a ReportLeaf server for relative data URLs in previews (e.g. http://localhost:3000). Empty: previews run without a server, and data sources that need one show the viewer's message."
         }
       }
     }
@@ -111,7 +111,7 @@
     "build": "node esbuild.mjs",
     "compile": "tsc -p .",
     "test": "node out/test/runTest.js",
-    "package": "npm run build && vsce package --no-dependencies --out reportwright-vscode.vsix"
+    "package": "npm run build && vsce package --no-dependencies --out reportleaf-vscode.vsix"
   },
   "devDependencies": {
     "@types/mocha": "^10.0.10",

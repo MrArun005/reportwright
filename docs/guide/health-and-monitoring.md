@@ -32,7 +32,7 @@ Metrics (a service key, or an admin's key):
 curl -sS http://localhost:3000/api/v1/metrics -H "x-api-key: $PW_API_KEY"
 ```
 
-`reportwright_http_requests_total` counts answers by status class. Scrape it into Prometheus, or Grafana Cloud.
+`reportleaf_http_requests_total` counts answers by status class. Scrape it into Prometheus, or Grafana Cloud.
 
 ## Notes
 

@@ -61,7 +61,7 @@ export function sheetTail(merges, drawing = false) {
 }
 
 export class Book {
-  constructor({ title = 'Report', creator = 'ReportWright' } = {}) {
+  constructor({ title = 'Report', creator = 'ReportLeaf' } = {}) {
     this.title = title; this.creator = creator; this.fullCalcOnLoad = false;
     /** @type {Sheet[]} */ this.sheets = [];
     // the default style (no number format, not bold, no fill) is xf 0: a plain cell carries no s="…" (it was seeded with

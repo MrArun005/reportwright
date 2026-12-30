@@ -1,14 +1,14 @@
-# ReportWright on one small server. Guide: deploy/compose/README.md
+# ReportLeaf on one small server. Guide: deploy/compose/README.md
 #   cp .env.example .env   # then fill in the values marked REQUIRED
 #   docker compose up -d                    # app only, on 127.0.0.1:3000
 #   docker compose --profile https up -d    # plus Caddy with automatic HTTPS for PW_DOMAIN
-name: reportwright
+name: reportwright # the name before the rename: it names the data volumes, so changing it would start with empty ones
 
 services:
   app:
     # ponytail: no published image yet, so it builds from this repository; swap for `image:` once one ships
     build: { context: ../.., dockerfile: deploy/Dockerfile }
-    image: reportwright:local
+    image: reportleaf:local
     restart: unless-stopped
     environment:
       PW_AUTH: users

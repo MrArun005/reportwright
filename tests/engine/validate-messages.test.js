@@ -6,7 +6,7 @@ import {
   validateCached,
   bareSorts,
   SCHEMA_ID,
-  SCHEMA_ALIAS,
+  SCHEMA_ALIASES,
   didYouMean,
 } from '../../src/engine/schema/validate.js';
 
@@ -41,7 +41,7 @@ const CASES = [
     () => R({ $schema: 'x/y@1' }),
     'warnings',
     `Unknown schema "x/y@1". Expected "${SCHEMA_ID}".`,
-    () => R({ $schema: SCHEMA_ALIAS }),
+    () => R({ $schema: SCHEMA_ALIASES[0] }),
   ],
   [
     'an unknown report property, a near miss',

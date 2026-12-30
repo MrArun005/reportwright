@@ -1,11 +1,11 @@
 'use client';
-// @reportwright/react: the ReportWright viewer and designer as React components.
-// The viewer renders in a shadow root with the app's own React (@reportwright/viewer/react-peer); this only gives it a <div>.
+// @reportleaf/react: the ReportLeaf viewer and designer as React components.
+// The viewer renders in a shadow root with the app's own React (@reportleaf/viewer/react-peer); this only gives it a <div>.
 // It loads on mount (dynamic import), so server rendering never touches `window`.
 import { createElement, forwardRef, useEffect, useRef } from 'react';
 
-const loadViewer = () => import('@reportwright/viewer/react-peer').then(m => m.mountViewer);
-const loadDesigner = () => import('@reportwright/viewer/react-peer/designer').then(m => m.mountDesigner);
+const loadViewer = () => import('@reportleaf/viewer/react-peer').then(m => m.mountViewer);
+const loadDesigner = () => import('@reportleaf/viewer/react-peer/designer').then(m => m.mountDesigner);
 
 // A stable key for options: functions left out, object keys sorted, each object turned to text once (cached by
 // identity), so a big `data` array the app keeps in state costs nothing on a re-render and an inline object with the
@@ -26,7 +26,7 @@ const designerKey = (o) => [o.server, o.report, o.readOnly, keyOf(o.definition)]
 /** The error a viewer that did not load shows in its element. */
 const showError = (el, e) => {
   if (!el) return;
-  el.textContent = `ReportWright did not load: ${e?.message || e}`;
+  el.textContent = `ReportLeaf did not load: ${e?.message || e}`;
   el.setAttribute('role', 'alert');
 };
 
@@ -59,8 +59,8 @@ function useMounted(load, latest, deps, style, outRef) {
   return ref;
 }
 
-/** <ReportWrightViewer server="https://reports.example.com" report="invoice" params={{ id: '42' }} ref={viewerRef} /> — the ref gets the ViewerHandle */
-export const ReportWrightViewer = forwardRef(function ReportWrightViewer({ className, style, ...options }, outRef) {
+/** <ReportLeafViewer server="https://reports.example.com" report="invoice" params={{ id: '42' }} ref={viewerRef} /> — the ref gets the ViewerHandle */
+export const ReportLeafViewer = forwardRef(function ReportLeafViewer({ className, style, ...options }, outRef) {
   const latest = useRef(options);
   latest.current = options;
   // a remount when what is shown changes (not when a callback is a new function)
@@ -68,8 +68,8 @@ export const ReportWrightViewer = forwardRef(function ReportWrightViewer({ class
   return createElement('div', { ref, className, style });
 });
 
-/** <ReportWrightDesigner server="…" definition={def} onSave={(def) => …} /> — remounts only for another report or definition (by content). */
-export function ReportWrightDesigner({ className, style, ...options }) {
+/** <ReportLeafDesigner server="…" definition={def} onSave={(def) => …} /> — remounts only for another report or definition (by content). */
+export function ReportLeafDesigner({ className, style, ...options }) {
   const latest = useRef(options);
   latest.current = options;
   const ref = useMounted(loadDesigner, latest, [designerKey(options)], style);

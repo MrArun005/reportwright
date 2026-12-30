@@ -8,8 +8,8 @@ import { REPORT_SCHEMA } from './report.schema.js';
 import { toDate } from '../expr/format.js';
 import { PAGE_SIZES, normalizePageSize, resolvePage } from '../units.js';
 
-export const SCHEMA_ID = 'reportwright/report@1';
-export const SCHEMA_ALIAS = 'pagewright/report@1'; // deprecated: the name before the rename, still read as the same format
+export const SCHEMA_ID = 'reportleaf/report@1';
+export const SCHEMA_ALIASES = ['reportwright/report@1', 'pagewright/report@1']; // deprecated: the names before the renames, still read as the same format
 
 /** Properties the engine reads on any item, beyond each type's own (its inspector props and defaults). ponytail: a
  *  list; a new item property is added here (or to the type's props) or validate() calls it unknown. */
@@ -158,7 +158,7 @@ export function validate(def) {
   const shape = shapeErrors(def);
   if (shape.length) return { errors: shape, warnings, exprErrors, checkOnly, renderSays: [], hints };
   if (!def.$schema) warnings.push(`The report has no "$schema", so an editor cannot check it; add "$schema": "${SCHEMA_ID}" at the top. It renders as before.`);
-  if (def.$schema && def.$schema !== SCHEMA_ID && def.$schema !== SCHEMA_ALIAS) warnings.push(`Unknown schema "${def.$schema}". Expected "${SCHEMA_ID}".`);
+  if (def.$schema && def.$schema !== SCHEMA_ID && !SCHEMA_ALIASES.includes(def.$schema)) warnings.push(`Unknown schema "${def.$schema}". Expected "${SCHEMA_ID}".`);
   for (const k of Object.keys(def)) if (!DEF_KEYS.has(k) && !k.startsWith('_')) { const g = didYouMean(k, DEF_KEYS); warnings.push(`Unknown report property "${k}"${g ? ` (did you mean "${g}"?)` : ''}; it is ignored`); }
   const body = def.sections?.body;
   if (!body || (Array.isArray(body) && !body.length)) errors.push('The report has no body section');
@@ -230,7 +230,7 @@ export function validate(def) {
     if (err) { errors.push(`${label}: ${err}`); exprErrors.push(`${label}: ${err}`); }
   };
   // PageNumber and TotalPages anywhere in the body (a cell, a group header, an item inside a list or a cell): the body
-  // is laid out before it is paginated, so they show 1 there. SSRS refuses them; ReportWright warns once per item.
+  // is laid out before it is paginated, so they show 1 there. SSRS refuses them; ReportLeaf warns once per item.
   const PAGE_GLOBALS = /Globals\s*[.!]\s*(PageNumber|TotalPages)/i;
   const paged = new Set();
   const scan = (n, label, depth) => {

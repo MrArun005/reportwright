@@ -75,7 +75,7 @@ jobs:
       - name: a signed PDF (throwaway self-signed .p12 through src/server/sign.js)
         run: |
           mkdir -p /tmp/sig && cd /tmp/sig
-          openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out cert.pem -days 2 -subj /CN=ReportWright-QA 2>/dev/null
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out cert.pem -days 2 -subj /CN=ReportLeaf-QA 2>/dev/null
           openssl pkcs12 -export -inkey key.pem -in cert.pem -out signer.p12 -passout pass:qa -certpbe PBE-SHA1-3DES -keypbe PBE-SHA1-3DES -macalg sha1
           cd "$GITHUB_WORKSPACE"
           cat > /tmp/sig/sign.mjs <<'JS'
@@ -88,7 +88,7 @@ jobs:
           const { pdfSigner } = await import(R + '/src/server/sign.js');
           const fontStore = new FontStore(async (k) => fs.readFileSync(R + '/public/fonts/' + fontFile(k)));
           const subset = createSubsetter(() => fs.promises.readFile(R + '/public/harfbuzz-subset.wasm'));
-          const def = { $schema: 'reportwright/report@1', name: 'Signed', page: { size: 'A4', margins: [36, 36, 36, 36] },
+          const def = { $schema: 'reportleaf/report@1', name: 'Signed', page: { size: 'A4', margins: [36, 36, 36, 36] },
             sections: { body: { items: [{ type: 'textbox', name: 'T', x: 0, y: 0, w: 300, h: 18, value: 'Signed by QA' }] } } };
           const s = await pdfSigner({ name: 'QA' });
           const parts = [];

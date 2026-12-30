@@ -3,12 +3,12 @@
     "strict": true, "noEmit": true, "target": "es2022", "module": "esnext", "moduleResolution": "bundler",
     "lib": ["es2022", "dom"], "skipLibCheck": true, "types": [],
     "paths": {
-      "@reportwright/engine": ["../../../packages/engine/index.d.ts"],
-      "@reportwright/viewer": ["../../../packages/viewer/dist/viewer.d.ts"],
-      "@reportwright/viewer/designer": ["../../../packages/viewer/dist/designer.d.ts"],
-      "@reportwright/react": ["../../../packages/react/index.d.ts"],
-      "@reportwright/svelte": ["../../../packages/svelte/index.d.ts"],
-      "@reportwright/angular": ["../../../packages/angular/index.d.ts"]
+      "@reportleaf/engine": ["../../../packages/engine/index.d.ts"],
+      "@reportleaf/viewer": ["../../../packages/viewer/dist/viewer.d.ts"],
+      "@reportleaf/viewer/designer": ["../../../packages/viewer/dist/designer.d.ts"],
+      "@reportleaf/react": ["../../../packages/react/index.d.ts"],
+      "@reportleaf/svelte": ["../../../packages/svelte/index.d.ts"],
+      "@reportleaf/angular": ["../../../packages/angular/index.d.ts"]
     }
   },
   "files": ["consumer.ts"]

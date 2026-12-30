@@ -235,7 +235,7 @@ export const newDesignerStore = () => createStore((set, get) => ({
     if (readOnly) return;
     set({ saving: true, saveError: null });
     try {
-      // embedded: the host app saves (onSave gets a plain copy), or the ReportWright server it named
+      // embedded: the host app saves (onSave gets a plain copy), or the ReportLeaf server it named
       if (embed?.onSave) await embed.onSave(JSON.parse(JSON.stringify(def)));
       else {
         if (!id) throw new Error('This report has no id to save to');

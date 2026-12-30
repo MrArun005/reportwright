@@ -1,4 +1,4 @@
-// One render thread of @reportwright/engine/pool: the engine and the fonts load once, then one job at a time.
+// One render thread of @reportleaf/engine/pool: the engine and the fonts load once, then one job at a time.
 import { parentPort, workerData } from 'node:worker_threads';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -8,7 +8,7 @@ import { compileCacheDir } from './compile-cache.js';
 // Node's compile cache (a private folder; PW_NO_COMPILE_CACHE=1 turns it off) before the engine bundle is compiled, so
 // every worker after the first, in this process or the next, skips compiling it
 try { const dir = compileCacheDir(); if (dir) module.enableCompileCache?.(dir); } catch { /* no cache */ }
-const { render, FontStore, fontFile, defaultFontStore, exportPdf, exportXlsx, exportDocx, exportPptx, exportHtml, exportCsv, needsExportData } = await import('@reportwright/engine');
+const { render, FontStore, fontFile, defaultFontStore, exportPdf, exportXlsx, exportDocx, exportPptx, exportHtml, exportCsv, needsExportData } = await import('@reportleaf/engine');
 
 const fonts = workerData?.fontsDir ? new FontStore((key) => fs.readFile(path.join(workerData.fontsDir, fontFile(key)))) : defaultFontStore();
 const EXPORT = {

@@ -1,17 +1,17 @@
-import type { ViewerOptions, ViewerHandle } from '@reportwright/viewer';
-import type { DesignerOptions, DesignerHandle } from '@reportwright/viewer/designer';
+import type { ViewerOptions, ViewerHandle } from '@reportleaf/viewer';
+import type { DesignerOptions, DesignerHandle } from '@reportleaf/viewer/designer';
 
-/** Register <reportwright-viewer> and <reportwright-designer>. Use them with CUSTOM_ELEMENTS_SCHEMA. */
-export function defineReportWrightElements(): void;
+/** Register <reportleaf-viewer> and <reportleaf-designer>. Use them with CUSTOM_ELEMENTS_SCHEMA. */
+export function defineReportLeafElements(): void;
 
-export interface ReportWrightViewerElement extends HTMLElement { options: ViewerOptions }
-export interface ReportWrightDesignerElement extends HTMLElement { options: DesignerOptions }
-export interface ReportWrightReadyEvent<H> extends CustomEvent<H> {}
+export interface ReportLeafViewerElement extends HTMLElement { options: ViewerOptions }
+export interface ReportLeafDesignerElement extends HTMLElement { options: DesignerOptions }
+export interface ReportLeafReadyEvent<H> extends CustomEvent<H> {}
 export type { ViewerHandle, DesignerHandle };
 
 declare global {
   interface HTMLElementTagNameMap {
-    'reportwright-viewer': ReportWrightViewerElement;
-    'reportwright-designer': ReportWrightDesignerElement;
+    'reportleaf-viewer': ReportLeafViewerElement;
+    'reportleaf-designer': ReportLeafDesignerElement;
   }
 }

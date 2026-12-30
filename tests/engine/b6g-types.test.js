@@ -37,7 +37,7 @@ describe('render() options', () => {
       // the same emit as scripts/build-packages.mjs, into a temp folder
       execFileSync(process.execPath, [TSC, '--allowJs', '--declaration', '--emitDeclarationOnly', '--noCheck', '--skipLibCheck', '--rootDir', ROOT, '--outDir', outDir, path.join(ROOT, 'packages/engine/entry.js')], { cwd: ROOT, stdio: 'pipe' });
       const out = typecheck([path.join(ROOT, 'tests/fixtures/types/engine-options.ts')], {
-        '@reportwright/engine': [path.join(outDir, 'packages/engine/entry.d.ts')],
+        '@reportleaf/engine': [path.join(outDir, 'packages/engine/entry.d.ts')],
       });
       expect(out).toBe('');
     } finally { fs.rmSync(outDir, { recursive: true, force: true }); }

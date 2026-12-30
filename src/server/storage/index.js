@@ -16,7 +16,7 @@ import { logWarn } from '../errors.js';
 /**
  * Vercel's Neon integration stores DATABASE_URL as a sensitive variable that cannot be copied into PW_STORAGE, so on
  * Vercel (or with PW_STORAGE_FROM_DATABASE_URL=1) an unset PW_STORAGE takes DATABASE_URL. Anywhere else DATABASE_URL is
- * the host app's own database and is never used: ReportWright's tables must not land in it.
+ * the host app's own database and is never used: ReportLeaf's tables must not land in it.
  * @param {Record<string, string | undefined>} env @returns {boolean} whether the fallback was applied
  */
 export function applyDatabaseUrlFallback(env = process.env) {

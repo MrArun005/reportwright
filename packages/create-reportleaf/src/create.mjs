@@ -1,5 +1,5 @@
-// create-reportwright: copies a template (built from the repository's examples/ by scripts/build-packages.mjs) into a
-// new folder, names the app and pins @reportwright/* to this package's version (all packages share one version).
+// create-reportleaf: copies a template (built from the repository's examples/ by scripts/build-packages.mjs) into a
+// new folder, names the app and pins @reportleaf/* to this package's version (all packages share one version).
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -12,7 +12,7 @@ export const DESCRIPTIONS = {
   svelte: 'Svelte + Vite with the viewer and the sample report',
   angular: 'Angular (JIT) + Vite with the viewer and the sample report',
 };
-export const USAGE = `Usage: npm create reportwright@latest [dir] -- [--template ${TEMPLATES.join('|')}] [--yes]`;
+export const USAGE = `Usage: npm create reportleaf@latest [dir] -- [--template ${TEMPLATES.join('|')}] [--yes]`;
 
 /** argv (without node and the script) to { dir, template, yes, help }. Throws on an unknown flag or template. */
 export function parseArgs(argv) {
@@ -40,14 +40,14 @@ export function pickTemplate(answer) {
 }
 
 /** An npm package name from a folder name. */
-export const appName = (dir) => path.basename(path.resolve(dir)).toLowerCase().replace(/[^a-z0-9._~-]+/g, '-').replace(/^[._-]+/, '') || 'reportwright-app';
+export const appName = (dir) => path.basename(path.resolve(dir)).toLowerCase().replace(/[^a-z0-9._~-]+/g, '-').replace(/^[._-]+/, '') || 'reportleaf-app';
 
-/** The template's package.json with the app's name and @reportwright/* pinned to version. */
+/** The template's package.json with the app's name and @reportleaf/* pinned to version. */
 export function rewritePackageJson(pkg, name, version) {
   const out = { ...pkg, name };
   for (const k of ['dependencies', 'devDependencies']) {
     if (!pkg[k]) continue;
-    out[k] = Object.fromEntries(Object.entries(pkg[k]).map(([n, v]) => [n, n.startsWith('@reportwright/') ? version : v]));
+    out[k] = Object.fromEntries(Object.entries(pkg[k]).map(([n, v]) => [n, n.startsWith('@reportleaf/') ? version : v]));
   }
   return out;
 }

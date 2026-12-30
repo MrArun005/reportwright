@@ -14,6 +14,8 @@ const nextConfig = {
   outputFileTracingIncludes: { '/api/**': ['./reports/**', './public/fonts/**', './public/harfbuzz-subset.wasm', './public/icc/**', './pw-worker/**'],
     // Vercel: demo/: the demo SQLite database. PW_STORAGE=postgres loads pg by name at run time, which the tracer cannot see; pages read storage too
     '/**': ['./demo/**', './node_modules/pg/**', './node_modules/pg-*/**', './node_modules/pgpass/**', './node_modules/postgres-*/**', './node_modules/split2/**', './node_modules/xtend/**'] },
+  // script tags pasted before the rename from ReportWright
+  async rewrites() { return ['viewer.js', 'viewer.full.js'].map(f => ({ source: `/embed/reportwright-${f}`, destination: `/embed/reportleaf-${f}` })); },
   async headers() {
     return [
       // security headers on every page and answer (src/server/headers.js); routes serving report output add their own

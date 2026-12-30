@@ -1,4 +1,4 @@
-// Crosstabs (JasperReports, BIRT) become ReportWright matrices; SSRS maps become map items. Fixtures hand-written
+// Crosstabs (JasperReports, BIRT) become ReportLeaf matrices; SSRS maps become map items. Fixtures hand-written
 // from the formats' schemas: tests/fixtures/{jrxml,birt,rdl}.
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';

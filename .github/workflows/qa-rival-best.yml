@@ -1,4 +1,4 @@
-# QA suite rival-best: each rival's strongest showcase, done by the rival and reproduced by ReportWright as close as our
+# QA suite rival-best: each rival's strongest showcase, done by the rival and reproduced by ReportLeaf as close as our
 # features allow (tests/qa/rival-best/<rival>/, driver tests/qa/rival-best/run.py). A feature gap is a SKIP that names the gap.
 name: qa-rival-best
 on:

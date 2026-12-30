@@ -14,7 +14,7 @@ import { fontStore } from '../helpers.js';
 
 const now = new Date('2026-01-02T03:04:05Z');
 const ledger = () => ({
-  $schema: 'reportwright/report@1', name: 'L', page: { size: 'A4', margins: [36, 36, 36, 36] },
+  $schema: 'reportleaf/report@1', name: 'L', page: { size: 'A4', margins: [36, 36, 36, 36] },
   dataSources: [{ name: 's', type: 'sql', connection: 'db', query: 'select id from t' }],
   dataSets: [{ name: 'D', source: 's', fields: [{ name: 'id', type: 'number' }] }],
   sections: {
@@ -94,7 +94,7 @@ describe('L1: the V8 flag toggle stays out of worker threads', () => {
 
 describe('L3: the test-only knobs can only lower the built-in caps', () => {
   const long = (n) => ({
-    $schema: 'reportwright/report@1', name: 'Long', page: { size: 'A4', margins: [36, 36, 36, 36] },
+    $schema: 'reportleaf/report@1', name: 'Long', page: { size: 'A4', margins: [36, 36, 36, 36] },
     dataSources: [{ name: 's', type: 'json', data: { rows: Array.from({ length: n }, (_, i) => ({ t: Array.from({ length: 300 }, (_, k) => `w${i}x${k}`).join(' ') })) } }],
     dataSets: [{ name: 'D', source: 's', path: '$.rows' }],
     sections: {
@@ -131,7 +131,7 @@ describe('L2: the compile cache base must be under the home folder', () => {
     const t = fs.mkdtempSync(path.join(os.tmpdir(), 'c132-cc-'));
     try {
       expect(compileCacheDir({ XDG_CACHE_HOME: t })).toBeUndefined();
-      expect(fs.existsSync(path.join(t, 'reportwright'))).toBe(false); // nothing made there either
+      expect(fs.existsSync(path.join(t, 'reportleaf'))).toBe(false); // nothing made there either
       expect(compileCacheDir({ XDG_CACHE_HOME: '/tmp' })).toBeUndefined();
       expect(compileCacheDir({ XDG_CACHE_HOME: path.join(os.homedir(), '..', 'x') })).toBeUndefined();
     } finally { fs.rmSync(t, { recursive: true, force: true }); }

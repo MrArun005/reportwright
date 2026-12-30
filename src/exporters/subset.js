@@ -143,7 +143,7 @@ const SUBSET_WASM_ERROR = 'RW_SUBSET_WASM';
  *   not load, fonts embed in full (the caller warns); otherwise the export throws, never silently many times larger
  */
 export function createSubsetter(loadWasm, opts = {}) {
-  if (typeof loadWasm !== 'function') throw new TypeError('createSubsetter(loadWasm): loadWasm must be a function that returns the bytes of harfbuzz-subset.wasm, such as () => fs.promises.readFile(new URL(subsetWasmUrl)) with subsetWasmUrl from @reportwright/fonts');
+  if (typeof loadWasm !== 'function') throw new TypeError('createSubsetter(loadWasm): loadWasm must be a function that returns the bytes of harfbuzz-subset.wasm, such as () => fs.promises.readFile(new URL(subsetWasmUrl)) with subsetWasmUrl from @reportleaf/fonts');
   /** @type {Promise<any>|null} */
   let hbP = null;
   const hb = () => (hbP ||= (async () => {

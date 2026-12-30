@@ -10,19 +10,19 @@ import { execFileSync } from 'node:child_process';
 const root = path.join(import.meta.dirname, '..');
 const PKGS = ['fonts', 'fonts-cjk', 'engine', 'viewer', 'react', 'vue', 'svelte', 'angular'];
 const ENTRIES = [
-  '@reportwright/engine',
-  '@reportwright/engine/report',
-  '@reportwright/engine/pool',
-  '@reportwright/fonts',
-  '@reportwright/fonts-cjk',
-  '@reportwright/viewer',
-  '@reportwright/viewer/designer',
-  '@reportwright/viewer/react-peer',
-  '@reportwright/viewer/react-peer/designer',
-  '@reportwright/react',
-  '@reportwright/vue',
-  '@reportwright/svelte',
-  '@reportwright/angular',
+  '@reportleaf/engine',
+  '@reportleaf/engine/report',
+  '@reportleaf/engine/pool',
+  '@reportleaf/fonts',
+  '@reportleaf/fonts-cjk',
+  '@reportleaf/viewer',
+  '@reportleaf/viewer/designer',
+  '@reportleaf/viewer/react-peer',
+  '@reportleaf/viewer/react-peer/designer',
+  '@reportleaf/react',
+  '@reportleaf/vue',
+  '@reportleaf/svelte',
+  '@reportleaf/angular',
 ];
 const ver = (n) => JSON.parse(fs.readFileSync(path.join(root, 'node_modules', n, 'package.json'), 'utf8')).version;
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rw-types-'));

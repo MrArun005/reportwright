@@ -12,7 +12,7 @@ const FILES = { '/pw/': path.join(root, 'public/embed/esm/'), '/pw-fonts/': path
 const TYPES = { '.js': 'text/javascript', '.ttf': 'font/ttf', '.wasm': 'application/wasm', '.map': 'application/json' };
 const rows = Array.from({ length: 2000 }, (_, i) => ({ id: i + 1, customer: `Customer ${i % 97}`, city: ['Pune', 'Delhi', 'Kochi'][i % 3], amount: (i * 37.31) % 9000 }));
 const definition = {
-  $schema: 'reportwright/report@1', name: 'Mobile', page: { size: 'A4', margins: [36, 36, 36, 36] },
+  $schema: 'reportleaf/report@1', name: 'Mobile', page: { size: 'A4', margins: [36, 36, 36, 36] },
   dataSources: [{ name: 's', type: 'json', data: { rows } }], dataSets: [{ name: 'D', source: 's', path: '$.rows' }],
   sections: { body: { items: [{ type: 'table', name: 'T', x: 0, y: 0, w: 520, h: 40, dataSet: 'D', columns: [{ width: 60 }, { width: 200 }, { width: 120 }, { width: 140 }],
     header: [{ height: 16, cells: [{ value: 'Id' }, { value: 'Customer' }, { value: 'City' }, { value: 'Amount' }] }],

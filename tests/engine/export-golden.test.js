@@ -50,7 +50,7 @@ const rows = [
   { region: 'West', city: XSS[2], q: 'Q2', amount: 0.5, units: 2, day: '2026-03-04', sku: 'SKU-3002' },
 ];
 const base = (name, body, extra = {}) => ({
-  $schema: 'reportwright/report@1',
+  $schema: 'reportleaf/report@1',
   name,
   page: { size: 'A5', margins: [28, 28, 28, 28] },
   dataSources: [{ name: 'src', type: 'json', data: { rows } }],
@@ -149,7 +149,7 @@ const table = (name, y, extra = {}) => ({
 });
 const tinyJpg = `data:image/jpeg;base64,${fs.readFileSync(path.join(ROOT, 'tests/fixtures/images/photo.jpg')).toString('base64')}`;
 const child = {
-  $schema: 'reportwright/report@1',
+  $schema: 'reportleaf/report@1',
   name: 'Child',
   page: { size: 'A5' },
   parameters: [{ name: 'Region', type: 'string' }],

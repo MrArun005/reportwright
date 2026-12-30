@@ -60,7 +60,7 @@ describe('B10 A1.1 cold start: pdf-lib and fontkit are not top-level imports', (
       const read = [];
       const fonts = new m.FontStore(async (k) => { read.push(k); throw new Error('no font files here'); });
       const st = { fontFamily: 'Helvetica' };
-      const def = { $schema: 'reportwright/report@1', name: 'Invoice', page: { size: 'A4' },
+      const def = { $schema: 'reportleaf/report@1', name: 'Invoice', page: { size: 'A4' },
         dataSources: [{ name: 's', type: 'json', data: { rows: [{ item: 'Bolt', amount: 2.5 }, { item: 'Nut', amount: 0.75 }] } }],
         dataSets: [{ name: 'L', source: 's', path: '$.rows' }],
         sections: { body: { height: 300, items: [

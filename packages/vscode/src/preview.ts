@@ -8,7 +8,7 @@ export interface PreviewPage {
   viewerSrc: string;
   /** the webview URL of the bundled fonts folder, with a trailing slash */
   fontsUrl: string;
-  /** origin of reportwright.baseUrl, when set: the only remote origin the page may call */
+  /** origin of reportleaf.baseUrl, when set: the only remote origin the page may call */
   connectOrigin?: string;
 }
 
@@ -71,7 +71,7 @@ export function previewHtml(p: PreviewPage): string {
     host.appendChild(target);
     dataWas = !!m.data;
     try {
-      handle = window.ReportWright.mountViewer(target, {
+      handle = window.ReportLeaf.mountViewer(target, {
         definition: m.definition, data: m.data || undefined, fontsUrl: FONTS, server: m.server || undefined,
         title: m.title || undefined, height: '100%', showWarnings: true, lang: 'en'
       });
@@ -83,7 +83,7 @@ export function previewHtml(p: PreviewPage): string {
     var m = ev.data || {};
     if (m.type === 'error') return notice(m.message);
     if (m.type !== 'render') return;
-    if (!window.ReportWright || !window.ReportWright.mountViewer) return notice('The viewer did not load.');
+    if (!window.ReportLeaf || !window.ReportLeaf.mountViewer) return notice('The viewer did not load.');
     show(m);
   });
   vscode.postMessage({ type: 'ready' });

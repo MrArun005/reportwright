@@ -12,7 +12,7 @@ import { readPkcs12 } from './pkcs12.js';
  * prepare, save and sign: the pdf-lib + @signpdf way, deprecated (removed in 0.15).
  * @returns {Promise<{ options: { signer: any, name: string, reason: string, location: string, contactInfo: string }, prepare: (doc: any) => void, save: object, sign: (pdf: Uint8Array) => Promise<Uint8Array> }>}
  */
-export async function pdfSigner({ name = 'ReportWright', reason = 'Issued by ReportWright', location = '', contactInfo = '' } = {}) {
+export async function pdfSigner({ name = 'ReportLeaf', reason = 'Issued by ReportLeaf', location = '', contactInfo = '' } = {}) {
   const file = process.env.PW_SIGN_P12;
   if (!file) throw Object.assign(new Error('Signing is not set up: set PW_SIGN_P12 (a .p12 certificate file) and PW_SIGN_PASSWORD'), { status: 400 });
   const unreadable = () => Object.assign(new Error('PW_SIGN_P12 points to a file that cannot be read'), { status: 500 });
