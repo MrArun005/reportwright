@@ -316,7 +316,19 @@ function toRdlx(root, notes, charts, reportName, resolve) {
     const s = styles.get(name);
     if (!s || seen > 10) return {};
     const parent = s.attrs.style ? styleAttrs(s.attrs.style, seen + 1) : {};
-    return { ...parent, ...normAttrs(s.attrs), ...boxAttrs(kid(s, 'box')), ...paraAttrs(kid(s, 'paragraph')), __cond: [...(parent.__cond || []), ...kids(s, 'conditionalStyle')] };
+    return withOwn(parent, { ...normAttrs(s.attrs), ...boxAttrs(kid(s, 'box')), ...paraAttrs(kid(s, 'paragraph')) }, kids(s, 'conditionalStyle').map(cs => {
+      const st1 = kid(cs, 'style');
+      return { cond: exprOf(cs, 'conditionExpression'), sets: { ...normAttrs({ ...cs.attrs, ...(st1?.attrs || {}) }), ...boxAttrs(kid(cs, 'box') || kid(st1, 'box')), ...(kid(cs, 'pen') || kid(st1, 'pen') ? { shapePen: true } : {}) } };
+    }).reverse());
+  }
+  /**
+   * Attributes set by a style, or by the element, over those it inherits. JasperReports (6.21.3, ground truth): an attribute of
+   * its own wins over every inherited one, those of an inherited conditional style too; a style's own conditional styles win
+   * over its own attributes; of two conditions that hold, the first one in the file wins. __cond: weakest first.
+   */
+  function withOwn(from, own, conds = []) {
+    const left = (from.__cond || []).map(k => ({ ...k, sets: Object.fromEntries(Object.entries(k.sets).filter(([a]) => own[a] === undefined)) })).filter(k => Object.keys(k.sets).length);
+    return { ...from, ...own, __cond: [...left, ...conds] };
   }
   const B = (v) => (v == null ? undefined : v === 'true');
   /** element/style attributes → one vocabulary */
@@ -385,10 +397,10 @@ function toRdlx(root, notes, charts, reportName, resolve) {
     const b = border(a.pen);
     if (b) st.Border = b;
     for (const side of ['top', 'left', 'bottom', 'right']) { const x = border(a[`${side}Pen`]); if (x) st[`${side[0].toUpperCase()}${side.slice(1)}Border`] = x; }
-    // conditional styles: colours and bold as IIF(condition, …, …), the last true condition winning as in Jasper
-    for (const cs of a.__cond || []) {
-      const cond = exprOf(cs, 'conditionExpression');
-      const sa = normAttrs({ ...cs.attrs, ...(kid(cs, 'style')?.attrs || {}) });
+    // conditional styles: colours, size… as IIF(condition, …, …), the strongest outermost
+    /** @type {[string, any][]} */
+    const grounds = []; // the conditions that change the background: its mode, its colour
+    for (const { cond, sets: sa } of a.__cond || []) {
       if (!cond) continue;
       let ce;
       try { ce = vb(cond, c); } catch (e) {
@@ -398,14 +410,20 @@ function toRdlx(root, notes, charts, reportName, resolve) {
       }
       const iif = (k, v, base) => { st[k] = `=IIF(${ce}, "${v}", ${base == null ? '""' : String(base).startsWith('=') ? String(base).slice(1) : `"${base}"`})`; };
       if (sa.forecolor) iif('Color', sa.forecolor, st.Color ?? '#000000');
-      if (sa.backcolor && (sa.mode ? sa.mode === 'Opaque' : opaque)) iif('BackgroundColor', sa.backcolor, st.BackgroundColor ?? 'Transparent');
+      if (sa.backcolor || sa.mode) grounds.push([ce, sa]);
       if (sa.bold != null) iif('FontWeight', sa.bold ? 'Bold' : 'Normal', st.FontWeight ?? 'Normal');
       if (sa.italic != null) iif('FontStyle', sa.italic ? 'Italic' : 'Normal', st.FontStyle ?? 'Normal');
       if (sa.fontSize) iif('FontSize', pt(sa.fontSize), st.FontSize ?? '10pt');
       if (sa.underline != null || sa.strike != null) iif('TextDecoration', sa.underline ? 'Underline' : sa.strike ? 'LineThrough' : 'None', st.TextDecoration ?? 'None');
       if (sa.hAlign) iif('TextAlign', sa.hAlign === 'Justified' ? 'Justify' : sa.hAlign, st.TextAlign ?? 'Left');
-      const more = [sa.fontName && 'the font', sa.mode === 'Transparent' && st.BackgroundColor && 'a transparent background', sa.pattern && 'the pattern', sa.rotation && 'the rotation', sa.vAlign && 'the vertical alignment', kid(cs, 'box') || kid(kid(cs, 'style'), 'box') ? 'the borders and padding' : null, kid(cs, 'pen') || kid(kid(cs, 'style'), 'pen') ? 'the pen' : null].filter(Boolean);
+      const more = [sa.fontName && 'the font', sa.pattern && 'the pattern', sa.rotation && 'the rotation', sa.vAlign && 'the vertical alignment', Object.keys(sa).some(k => /^pad|[pP]en$/.test(k) && k !== 'shapePen') && 'the borders and padding', sa.shapePen && 'the pen'].filter(Boolean);
       if (more.length) (item.__notes ||= []).push(`a conditional style also changes ${more.join(', ')}, which is left out.`);
+    }
+    if (grounds.some(([, s]) => s.mode === 'Opaque') || (opaque && grounds.length)) {
+      const chain = (k, base) => grounds.reduce((x, [ce, s]) => (s[k] ? `IIF(${ce}, "${s[k]}", ${x})` : x), `"${base}"`);
+      const colour = chain('backcolor', a.backcolor || '#FFFFFF');
+      st.BackgroundColor = !grounds.some(([, s]) => s.mode) ? `=${colour}` : grounds.length === 1 && grounds[0][1].mode === 'Opaque' && !opaque ? `=IIF(${grounds[0][0]}, "${grounds[0][1].backcolor || a.backcolor || '#FFFFFF'}", "Transparent")`
+        : `=IIF(${chain('mode', opaque ? 'Opaque' : 'Transparent')} = "Opaque", ${colour}, "Transparent")`;
     }
     return st;
   }
@@ -553,7 +571,7 @@ function toRdlx(root, notes, charts, reportName, resolve) {
     const base = { __pos: e.pos, Name: nameFor(n, n.kind), Left: pt(a.x), Top: pt(a.y), Width: pt(a.width), Height: pt(a.height) };
     /** @type {Record<string, any>} */
     const it = { ...base };
-    const st = { ...(defStyle ? styleAttrs(defStyle.attrs.name) : {}), ...(a.style ? styleAttrs(a.style) : {}), ...stripUndef(normAttrs(re.attrs === e.attrs ? e.attrs : { ...re.attrs, ...e.attrs, ...(n.te?.attrs || {}), ...(kid(n.te, 'font')?.attrs || {}) })), ...boxAttrs(kid(e, 'box')) };
+    const st = withOwn({ ...(defStyle ? styleAttrs(defStyle.attrs.name) : {}), ...(a.style ? styleAttrs(a.style) : {}) }, { ...stripUndef(normAttrs(re.attrs === e.attrs ? e.attrs : { ...re.attrs, ...e.attrs, ...(n.te?.attrs || {}), ...(kid(n.te, 'font')?.attrs || {}) })), ...boxAttrs(kid(e, 'box')) });
     if (a.style && !styles.has(a.style)) (it.__notes ||= []).push(`its style "${a.style}" is not in the file (a style template?), so it has the default style.`);
     const evalLater = /^(Report|Group|Page|Column|Auto)$/.test(a.evaluationTime || '');
     const ctx = { ...c, evalLater, evalTime: a.evaluationTime || 'Now', evalGroup: a.evaluationGroup };
@@ -772,11 +790,12 @@ function toRdlx(root, notes, charts, reportName, resolve) {
         const t = all.filter(i => i.Type === 'textbox');
         extra += all.length - t.length;
         // the cell's own colours and borders, or those of its style; a colour without mode Opaque is not painted
-        const ca = { ...(ct.attrs.style ? styleAttrs(ct.attrs.style) : {}), ...normAttrs(ct.attrs), ...boxAttrs(kid(ct, 'box')) };
+        const ca = withOwn(ct.attrs.style ? styleAttrs(ct.attrs.style) : {}, { ...normAttrs(ct.attrs), ...boxAttrs(kid(ct, 'box')) });
         const bg = ca.mode === 'Opaque' && (ca.backcolor || '#FFFFFF'), own = rdlxStyle({ ...ca, mode: 'Transparent', __cond: undefined }, 'frame', it, cc);
         if (ca.__cond?.length) notes.push('a cell of it has a conditional style, which is left out.');
         for (const i of t) {
           i.Style ||= {};
+          i.__behind = bg || 'Transparent'; // what shows when a condition hides the text and its own background
           if (bg && (!i.Style.BackgroundColor || i.Style.BackgroundColor === 'Transparent')) i.Style.BackgroundColor = bg;
           for (const k of ['Border', 'TopBorder', 'LeftBorder', 'BottomBorder', 'RightBorder']) if (own[k]) i.Style[k] ??= own[k];
           i.Style.TextAlign ??= 'Left';
@@ -800,12 +819,13 @@ function toRdlx(root, notes, charts, reportName, resolve) {
         for (const i of list) unused.set(i, true);
         const own = new RegExp(`\\$V\\{${String(g.attrs.name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\}`);
         const src = new Map(elementsOf(el).map(x => [x.pos, exprOf(x, 'expression', 'textFieldExpression') || '']));
-        let hit = list.find(i => own.test(src.get(i.__pos) || '')) || list.find(i => !literal(i));
+        const wide = (i) => values.filter(v => Math.min(parseFloat(v.Left) + parseFloat(v.Width), parseFloat(i.Left) + parseFloat(i.Width)) - Math.max(parseFloat(v.Left), parseFloat(i.Left)) > 0.5 * parseFloat(v.Width)).length > 1;
+        let hit = list.find(i => own.test(src.get(i.__pos) || '')) || list.find(i => !literal(i)) || list.find(wide); // (a text over several value columns heads them all)
         const last = which === 'column' && g === colGs[colGs.length - 1] && values.length > 1; // over several values its texts head the value columns
         if (!hit && !(last && list.length)) hit = list[0];
         if (last) for (const i of list) if (i !== hit) labels.push(i);
         if (hit) { unused.delete(hit); return literal(hit) ? { ...hit, Value: `="${String(hit.Value).replace(/"/g, '""')}"` } : hit; }
-        return { Type: 'textbox', Name: `${g.attrs.name}_header`, Value: '=""' }; // it shows nothing in JasperReports: the bucket's value is not printed either
+        return { Type: 'textbox', Name: `${g.attrs.name}_header`, Value: '=""', __noRow: last && list.length > 0 }; // it shows nothing in JasperReports: the bucket's value is not printed either
       };
       const labels = [];
       const totalHeader = (g, which) => {
@@ -831,16 +851,16 @@ function toRdlx(root, notes, charts, reportName, resolve) {
         const l = parseFloat(v.Left), r = l + parseFloat(v.Width);
         const over = (i) => Math.min(r, parseFloat(i.Left) + parseFloat(i.Width)) - Math.max(l, parseFloat(i.Left));
         const h = labels.filter(i => !taken.has(i) && over(i) > 0.5 * Math.min(parseFloat(v.Width), parseFloat(i.Width))).sort((p, q) => over(q) - over(p))[0];
-        if (h) { taken.add(h); unused.delete(h); return h.Value; }
+        if (h) { taken.add(h); unused.delete(h); return { label: h.Value, header: h }; }
         const m = measures.find(x => { const y = xtab.get(x.attrs.name); return y && String(v.Value).includes(y.s); });
         if (values.length > 1) notes.push(`its value column ${k + 1} has no header text in the design; it is headed "${m?.attrs.name || `Value ${k + 1}`}" here.`);
-        return m?.attrs.name || `Value ${k + 1}`;
+        return { label: m?.attrs.name || `Value ${k + 1}` };
       };
       const widths = values.map(v => parseFloat(v.Width) || 0);
       const tx = crosstabTablix({
         dataSet: ds, repeatHeaders: !(e.attrs.isRepeatColumnHeaders === 'false' || e.attrs.repeatColumnHeaders === 'false'),
         rowHeight: pt(Number(base.attrs.height) || 16), columnWidth: pt(values.length > 1 ? widths.reduce((a, b) => Math.max(a, b), 0) || 60 : Number(base.attrs.width) || 60),
-        rows, columns, values: values.map((v, k) => ({ label: labelOf(v, k) })),
+        rows, columns, values: values.map(labelOf), 
         cell: (r, cl, k) => { const t = cellTexts(r, cl); return t.find(i => i.Value === values[k].Value) || (t.length === values.length ? t[k] : null) || t[0] || values[k]; },
         cornerAt: Math.max(0, rowGs.findIndex(g => g.attrs.width !== '0')),
         corner: texts(kid(e, 'crosstabHeaderCell') || kid(e, 'headerCell'))[0],
@@ -1108,7 +1128,7 @@ function toRdlx(root, notes, charts, reportName, resolve) {
   function tableCell(el, w, h, cc, Name, say) {
     const holder = {}, style = el.attrs.style;
     if (style && !styles.has(style)) say(`a cell's style "${style}" is not in the file (a style template?), so it has the default style.`);
-    const all = rdlxStyle({ ...(style ? styleAttrs(style) : {}), ...boxAttrs(kid(el, 'box')) }, 'cell', holder, cc);
+    const all = rdlxStyle(withOwn(style ? styleAttrs(style) : {}, boxAttrs(kid(el, 'box'))), 'cell', holder, cc);
     const its = items(el, cc);
     for (const i of its) delete i.__blank;
     for (const m of holder.__notes || []) say(`a cell: ${m}`);
@@ -1130,6 +1150,7 @@ function toRdlx(root, notes, charts, reportName, resolve) {
     for (const k of SIDES) { const b = side(all, k); own[`${k}Border`] = b && b.Style !== 'None' ? b : side(st, k) ?? b; }
     delete own.Border;
     one.Style = stripUndef(own);
+    one.__behind = all.BackgroundColor || 'Transparent';
     return { Item: one };
   }
   function tableParts(comp, n, it, tc, { R, leaves, name, say, tell }) {

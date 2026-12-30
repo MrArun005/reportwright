@@ -476,6 +476,7 @@ Also has every property of [ItemBase](#itembase).
 | `sortBy` | Expr |  |  |
 | `total` | "none" \\| "before" \\| "after" |  | a total of this group's instances inside the group above (the first group's total is the grand total) |
 | `totalLabel` | string |  |  |
+| `hideHeader` | boolean |  | a column group without a header row of its own: the value headers under it say it all (several values, no total) |
 | `collapsible` | boolean |  |  |
 | `initiallyCollapsed` | boolean |  |  |
 | `width` | number |  | row groups: the header column's width and title |
@@ -493,6 +494,7 @@ Also has every property of [ItemBase](#itembase).
 | `empty` | Expr |  | shown where a row and a column have no data (blank when absent) |
 | `totalStyle` | [Style](#style) |  | the value's cells in the total rows |
 | `columnTotalStyle` | [Style](#style) |  | the value's cells in the total columns (bold when absent) |
+| `headerStyle` | [Style](#style) |  | the value's header, over the matrix's headerStyle |
 | `format` | string |  |  |
 | `show` | "value" \\| "percentOfTotal" \\| "percentOfRow" \\| "percentOfColumn" |  |  |
 | `width` | number |  |  |

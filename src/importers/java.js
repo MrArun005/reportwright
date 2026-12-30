@@ -570,7 +570,12 @@ function emCall(n, env, d) {
     case 'trim': case 'strip': return fn('Trim', [o], 'str');
     case 'length': return { ...fn('Len', [o], 'num'), i: true };
     case 'isEmpty': return { s: `Len(${o.s}) = 0`, t: 'bool', p: 4 };
-    case 'toString': return jstr(o);
+    case 'toString':
+      if (n.args.length) { // Joda-Time: date.toString("dd-MM-YYYY"), where Y is the year (of the era), not the week's
+        if (n.args[0].k !== 'str' || n.args.length > 1) throw new Untranslatable('.toString() with a pattern that is not a literal');
+        return A(`Format(${o.s}, ${vbStr(`java:${n.args[0].v.replace(/'[^']*'|Y/g, x => (x === 'Y' ? 'y' : x))}`)})`, 'str');
+      }
+      return jstr(o);
     case 'concat': return { s: `${wrap(o, 5)} & ${wrap(a[0], 6)}`, t: 'str', p: 5 };
     case 'substring':
       if (a.length === 1) return A(`${wrap(o, 9)}.Substring(${a[0].s})`, 'str');

@@ -42,7 +42,7 @@ function color(v) {
 }
 
 /** Decode character references in a bounded scan. */
-function decode(s) {
+export function decode(s) {
   if (!s.includes('&')) return s;
   let out = '';
   for (let i = 0; i < s.length; i++) {

@@ -466,6 +466,8 @@ export interface PivotGroup {
   /** a total of this group's instances inside the group above (the first group's total is the grand total) */
   total?: 'none' | 'before' | 'after';
   totalLabel?: string;
+  /** a column group without a header row of its own: the value headers under it say it all (several values, no total) */
+  hideHeader?: boolean;
   collapsible?: boolean;
   initiallyCollapsed?: boolean;
   /** row groups: the header column's width and title */
@@ -485,6 +487,8 @@ export interface PivotValue {
   totalStyle?: Style;
   /** the value's cells in the total columns (bold when absent) */
   columnTotalStyle?: Style;
+  /** the value's header, over the matrix's headerStyle */
+  headerStyle?: Style;
   format?: string;
   show?: 'value' | 'percentOfTotal' | 'percentOfRow' | 'percentOfColumn';
   width?: number;
